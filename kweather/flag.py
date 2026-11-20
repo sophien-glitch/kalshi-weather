@@ -52,15 +52,29 @@ def describe(side, city, date_str, label, prob, p_yes, price, fee, ev_cents, ctx
     return s
 
 
-def evaluate(market, p_yes, ctx, picks_cfg, describe_fn=None, min_ev_cents=None):
+def evaluate(market, p_yes, ctx, picks_cfg, describe_fn=None, min_ev_cents=None, likely=True):
     """Returns two evaluations (Yes and No) for one market.
     describe_fn(side, prob, price, fee, ev_cents) writes the reason for a pick
     (weather's wording is used when it's not given). min_ev_cents overrides
-    the weather bar, for sports and combos."""
+    the weather bar, for sports and combos.
+
+    flagged=1 is a pick. flagged=2 is a "likely, small gain" bet: one the app
+    gives a high chance of winning that still comes out ahead after the fee,
+    just by less than the pick bar. Those pay little each and one loss wipes out
+    several wins, so they're listed separately (likely=False turns them off,
+    for rougher estimates like combos)."""
     stake = int(picks_cfg.get("paper_stake", 10))
     rate = float(picks_cfg.get("fee_rate", 0.07))
     lo = picks_cfg.get("min_price_cents", 3) / 100
     hi = picks_cfg.get("max_price_cents", 97) / 100
+    lk = picks_cfg.get("likely") or {}
+    likely = likely and bool(lk.get("enabled", True))
+    lk_prob = float(lk.get("min_prob", 0.8))
+    lk_ev = float(lk.get("min_ev_cents", 1.5))
+    lk_hi = float(lk.get("max_price_cents", 97)) / 100
+    # Near-certain odds are where a model is least sure of itself, so a likely bet's
+    # gain is counted as if its chance were no higher than this.
+    lk_cap = float(lk.get("max_trusted_prob", 0.97))
     out = []
     no_ask = market.get("no_ask")
     if no_ask is None and market.get("yes_bid") is not None:
@@ -74,22 +88,29 @@ def evaluate(market, p_yes, ctx, picks_cfg, describe_fn=None, min_ev_cents=None)
               "contracts_available": size, "flagged": 0, "skip_reason": None, "reason": None}
         if price is None or price <= 0 or price >= 1:
             ev["skip_reason"] = "no one is selling at the moment"
-        elif not (lo <= price <= hi):
+        elif not (lo <= price <= max(hi, lk_hi if likely else hi)):
             ev["skip_reason"] = f"price {_cents(price)} is outside {_cents(lo)} to {_cents(hi)}"
         else:
             fee = fee_per_contract(price, stake, rate)
             ev_c = (prob - price - fee) * 100
             ev["fee"], ev["ev_cents"] = fee, ev_c
+            bar = min_ev_cents if min_ev_cents is not None else picks_cfg.get("min_ev_cents", 5)
+            lk_ev_c = (min(prob, lk_cap) - price - fee) * 100
+            is_likely = (likely and prob >= lk_prob and lk_ev_c >= lk_ev and price <= lk_hi
+                         and (ev_c < bar or price > hi))
             if not ctx.get("fresh", True):
                 ev["skip_reason"] = ctx.get("stale_reason") or "forecast is out of date"
-            elif ev_c < (min_ev_cents if min_ev_cents is not None else picks_cfg.get("min_ev_cents", 5)):
-                bar = min_ev_cents if min_ev_cents is not None else picks_cfg.get("min_ev_cents", 5)
+            elif price > hi and not is_likely:
+                ev["skip_reason"] = f"price {_cents(price)} is outside {_cents(lo)} to {_cents(hi)}"
+            elif ev_c < bar and not is_likely:
                 ev["skip_reason"] = f"expected gain {ev_c:.1f}¢ is under {bar}¢"
             elif size is None or size < picks_cfg.get("min_contracts_available", 20):
                 have = "unknown" if size is None else f"{size:.0f}"
                 ev["skip_reason"] = f"only {have} contracts available at that price"
             else:
-                ev["flagged"] = 1
+                ev["flagged"] = 2 if is_likely else 1
+                if is_likely:
+                    ev["ev_cents"] = lk_ev_c  # the cautious gain, as shown and tracked
                 ev["reason"] = (describe_fn(side, prob, price, fee, ev_c) if describe_fn else
                                 describe(side, ctx["city"], ctx["date_str"], market["label"],
                                          prob, p_yes, price, fee, ev_c, ctx))

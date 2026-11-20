@@ -487,7 +487,19 @@ def _account_row(ticker, side, price, contracts, fees, status, pnl, res, cities,
             "day": day,
             "city": city["name"] if city else None,
             "settled_value": (m or {}).get("expiration_value") if city else None, "sold_price": None,
-            "kind": kind, "legs": len((m or {}).get("legs") or []) or None}
+            "kind": kind, "legs": len((m or {}).get("legs") or []) or None,
+            "bid_now": _bid_now(m, side) if status == "open" else None}
+
+
+def _bid_now(m, side):
+    """What one contract of an open bet sells for right now (the best bid on your side)."""
+    if not m:
+        return None
+    if side == "yes":
+        return m.get("yes_bid")
+    if m.get("no_bid") is not None:
+        return m["no_bid"]
+    return None if m.get("yes_ask") is None else round(1 - m["yes_ask"], 4)
 
 
 def grade_bets(db, kalshi, cfg, now_utc, root, bets_path=None, account=None, environ=None):
@@ -550,11 +562,12 @@ def _store(db, out, problems, now_iso, res, source):
         b["followed_pick"] = 1 if (b.get("ticker"), b.get("side")) in picks else 0
         db.x("""INSERT OR REPLACE INTO bet_results (key, source, line, day, city, label, ticker, side,
                 price, contracts, fees, sold_price, status, pnl, settled_value, followed_pick, note,
-                problem, graded_at, kind, legs) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                problem, graded_at, kind, legs, bid_now) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
              (b["key"], b["source"], b["line"], b.get("day"), b.get("city"), b.get("label"),
               b.get("ticker"), b.get("side"), b.get("price"), b.get("contracts"), b.get("fees"),
               b.get("sold_price"), b["status"], b.get("pnl"), b.get("settled_value"),
-              b["followed_pick"], b.get("note"), b.get("problem"), now_iso, b.get("kind"), b.get("legs")))
+              b["followed_pick"], b.get("note"), b.get("problem"), now_iso, b.get("kind"), b.get("legs"),
+              b.get("bid_now")))
     db.x("DELETE FROM bet_problems")
     for p in problems:
         db.x("INSERT INTO bet_problems (problem) VALUES (?)", (p,))
@@ -652,6 +665,7 @@ def _grade_one(row, res, cities, today, rate):
         b.update(status=status, pnl=round(pnl, 2), settled_value=m.get("expiration_value"))
     else:
         b["status"] = "open"
+        b["bid_now"] = _bid_now(m, side)
     return b
 
 

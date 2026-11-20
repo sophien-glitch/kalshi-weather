@@ -15,13 +15,64 @@ secret. Without it, nothing here runs. Everything is read-only, and every pick
 is a practice bet.
 """
 from datetime import datetime, timedelta, timezone
+from statistics import NormalDist
 
 from .flag import about, evaluate
 from .sources.kalshi import parse_market
-from .sports import game_date
+from .sports import game_date, game_time
 from .sources.sgo import STATS, fetch_events, norm_name, prop_lines, sgo_key
 
 MODEL_VERSION = "sportsbook-props-v1"
+ESTIMATE_VERSION = "sportsbook-props-estimate-v1"
+N01 = NormalDist()
+# How much a player's total typically swings around the usual number, as
+# spread = k * sqrt(line). Rough rules of thumb, used only to stretch a book's
+# line to Kalshi's nearby rungs (config.yaml can override them).
+SPREAD_K = {"points": 1.45, "rebounds": 1.05, "assists": 1.0, "threes": 0.95,
+            "passing_yards": 4.2, "rushing_yards": 3.9, "receiving_yards": 4.0, "receptions": 0.95}
+
+
+def estimate_over(line, p_over, floor, k):
+    """The chance of going over `floor`, stretched from a book's chance of going
+    over `line`, treating the player's total as a bell curve around the player's
+    usual number. Returns (chance, how many spreads away the rung is)."""
+    sd = max(0.5, k * max(line, 0.5) ** 0.5)
+    p = min(max(p_over, 0.02), 0.98)
+    mu = line + sd * N01.inv_cdf(p)
+    return 1 - N01.cdf((floor - mu) / sd), abs(floor - line) / sd
+
+
+def game_info(db, run_id, series):
+    """This run's games for a league from the sports step:
+    {suffix: {"codes": {code: team}, "away": team, "home": team}}."""
+    out = {}
+    for r in db.q("""SELECT ticker, event_ticker, label FROM market_snapshots
+                     WHERE run_id=? AND category='sports' AND series=?""", (run_id, series)):
+        if "-" not in r["event_ticker"]:
+            continue
+        suf = r["event_ticker"].split("-", 1)[1]
+        code = r["ticker"].rsplit("-", 1)[1]
+        g = out.setdefault(suf, {"codes": {}})
+        g["codes"][code] = r["label"]
+    for suf, g in out.items():
+        teams = suf[7:]  # after the date: away code then home code
+        for code, team in g["codes"].items():
+            if teams.startswith(code):
+                g["away"] = team
+            elif teams.endswith(code):
+                g["home"] = team
+    return out
+
+
+def player_team(ticker, codes):
+    """KXNBAPTS-26NOV20PHXUTA-PHXCGILLESPIE12-5 -> the team whose code starts 'PHXCGILLESPIE12'."""
+    parts = (ticker or "").split("-")
+    if len(parts) < 3:
+        return None
+    for code in sorted(codes, key=len, reverse=True):
+        if parts[2].startswith(code):
+            return codes[code]
+    return None
 STAT_WORDS = {"points": "points", "rebounds": "rebounds", "assists": "assists", "threes": "threes",
               "passing_yards": "passing yards", "rushing_yards": "rushing yards",
               "receiving_yards": "receiving yards", "receptions": "receptions"}
@@ -68,6 +119,7 @@ def run_props(up, run_id, environ=None):
         if not games:
             continue
         suffixes = {g.split("-", 1)[1] for g in games if "-" in g}
+        info = game_info(up.db, run_id, lg["game_series"])
 
         # Sportsbook prop lines: reuse the last fetch if it's recent enough.
         rows = latest_lines(up.db, name, since)
@@ -94,6 +146,14 @@ def run_props(up, run_id, environ=None):
         if not rows:
             continue
         book = {(r["player"], r["stat"], r["line"]): r for r in rows}
+        by_player = {}
+        for r in rows:
+            if r["books"] >= min_books or r["books"] == 0:
+                by_player.setdefault((r["player"], r["stat"]), []).append(r)
+        est_on = bool(pc.get("estimate_nearby", True))
+        est_max = float(pc.get("estimate_max_spreads", 1.5))
+        est_bar = float(pc.get("estimate_min_ev_cents", 8))
+        ks = dict(SPREAD_K, **(pc.get("spread_k") or {}))
         fetched = datetime.fromisoformat(rows[0]["fetched_at"])
         age_h = (up.now - fetched).total_seconds() / 3600
         when = fetched.astimezone(timezone(timedelta(hours=-5))).strftime("%I:%M %p").lstrip("0")
@@ -106,6 +166,8 @@ def run_props(up, run_id, environ=None):
                 except Exception as e:
                     up.problems.append(f"{name} props: Kalshi {kseries} unavailable ({e})")
                     break
+                g = info.get(suf) or {}
+                matchup = (f"{g['away']} at {g['home']}" if g.get("away") and g.get("home") else "")
                 for x in raw:
                     m = parse_market(x)
                     if (m["status"] or "") not in ("active", "open") or m["floor"] is None:
@@ -114,33 +176,53 @@ def run_props(up, run_id, environ=None):
                         continue
                     c["markets"] += 1
                     player = kalshi_player(x)
-                    hit = book.get((norm_name(player), stat, m["floor"]))
-                    if not hit or (hit["books"] < min_books and hit["books"] != 0):
+                    who = norm_name(player)
+                    hit = book.get((who, stat, m["floor"]))
+                    if hit and (hit["books"] < min_books and hit["books"] != 0):
+                        hit = None
+                    estimated = False
+                    if hit:
+                        p_over, line, nbooks, start_s = hit["p_over"], hit["line"], hit["books"], hit["start"]
+                    elif est_on and by_player.get((who, stat)):
+                        # No book has this exact number: stretch the nearest line the books do have.
+                        near = min(by_player[(who, stat)], key=lambda r: (abs(r["line"] - m["floor"]), -r["books"]))
+                        p_over, dist = estimate_over(near["line"], near["p_over"], m["floor"], ks.get(stat_key, 1.0))
+                        if dist > est_max:
+                            continue
+                        line, nbooks, start_s, estimated = near["line"], near["books"], near["start"], True
+                    else:
                         continue
                     c["compared"] += 1
-                    start = datetime.fromisoformat(hit["start"]) if hit["start"] else None
+                    c["estimated"] = c.get("estimated", 0) + (1 if estimated else 0)
+                    start = datetime.fromisoformat(start_s) if start_s else None
                     started = start is not None and start <= up.now + timedelta(minutes=10)
                     ctx = {"fresh": not started and age_h <= every + 1,
                            "stale_reason": "the game has started" if started else "sportsbook odds are out of date"}
                     words = STAT_WORDS.get(stat_key, stat_key)
                     over = int(m["floor"] + 0.5)
-                    label = f"{player} {over}+ {words}"
+                    team = player_team(m["ticker"], g.get("codes") or {})
+                    where = ", ".join(x for x in (matchup, game_time(start)) if x)
+                    label = f"{player}{f' ({team})' if team else ''} {over}+ {words}" + (f", {where}" if where else "")
                     m2 = dict(m, label=label, no_ask_size=m.get("yes_bid_size"))
-                    src = (f"{hit['books']} sportsbooks" if hit["books"] else "the sportsbooks' consensus line")
+                    src = (f"{nbooks} sportsbooks" if nbooks else "the sportsbooks' consensus line")
+                    how = (f"Estimated from the sportsbooks' line of {line:g} {words} (no book has {over}+ "
+                           "exactly, so this is a rougher guess)" if estimated else f"Going by {src}")
 
-                    def describe(side, prob, price, fee, ev_c, label=label, src=src, over=over, who=player,
-                                 words=words):
+                    def describe(side, prob, price, fee, ev_c, how=how, over=over, who=player, words=words):
                         what = f"{who} gets {over}+ {words}" if side == "yes" else f"{who} stays under {over} {words}"
-                        return (f"Going by {src} (odds read {when} ET, their cut removed), {what} "
-                                f"{about(prob)} of the time. Kalshi sells {side.title()} at {price * 100:.0f}¢. "
-                                f"After the {fee * 100:.1f}¢ fee, that's about {ev_c:.1f}¢ expected gain per "
-                                "contract. Check the injury report and minutes before trusting it.")
+                        return (f"{how} (odds read {when} ET, their cut removed), {what} "
+                                f"{about(prob)} of the time. On Kalshi it's \"{who}: {over}+\". Kalshi sells "
+                                f"{side.title()} at {price * 100:.0f}¢. After the {fee * 100:.1f}¢ fee, that's about "
+                                f"{ev_c:.1f}¢ expected gain per contract. Check the injury report and minutes "
+                                "before trusting it.")
 
                     gd = game_date(m["event_ticker"])
                     date = gd.isoformat() if gd else up.now.date().isoformat()
-                    for e in evaluate(m2, hit["p_over"], ctx, up.cfg["picks"], describe_fn=describe,
-                                      min_ev_cents=float(pc.get("min_ev_cents", 5))):
-                        c["picks"] += up.record(run_id, "props", name, m2, date, e, MODEL_VERSION)
+                    bar = est_bar if estimated else float(pc.get("min_ev_cents", 5))
+                    for e in evaluate(m2, p_over, ctx, up.cfg["picks"], describe_fn=describe, min_ev_cents=bar,
+                                      likely=not estimated):
+                        c["picks"] += up.record(run_id, "props", name, m2, date, e,
+                                                ESTIMATE_VERSION if estimated else MODEL_VERSION)
         up.db.commit()
     return out
 

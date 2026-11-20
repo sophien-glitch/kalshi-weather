@@ -201,12 +201,14 @@ class FakeHttp:
         for gs, home, ks, stat, name, line, p, lean in PROPS:
             if ks != series or not suf.endswith(home):
                 continue
-            for k, floor in enumerate((line - 5, line, line + 5)):
+            step = {"points": 5, "rebounds": 2, "passing_yards": 25}[stat]
+            pid = home + name.split()[-1].upper().replace(".", "")
+            for k, floor in enumerate((line - step, line, line + step)):
                 q = p if floor == line else (p + 0.2 if floor < line else p - 0.2)
                 q = min(0.95, max(0.05, q + lean))
                 bid, ask = round(q - 0.01, 2), round(q + 0.01, 2)
                 n = int(floor + 0.5)
-                out.append({"ticker": f"{event_ticker}-P{k}{n}", "event_ticker": event_ticker,
+                out.append({"ticker": f"{event_ticker}-{pid}-{n}", "event_ticker": event_ticker,
                             "market_type": "binary", "title": f"{name}: {n}+ {PROP_WORDS[stat]}",
                             "yes_sub_title": f"{name}: {n}+", "strike_type": "greater",
                             "floor_strike": floor,

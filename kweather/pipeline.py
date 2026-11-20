@@ -173,16 +173,17 @@ class Updater:
                                ev["price"], ev["fee"], ev["ev_cents"], ev["contracts_available"],
                                ev["flagged"], ev["skip_reason"], MODEL_VERSION, ev["reason"]))
                     if ev["flagged"]:
-                        flagged += 1
+                        flagged += 1 if ev["flagged"] == 1 else 0
                         self.db.x("""INSERT OR IGNORE INTO picks
                             (created_at, last_flagged_at, run_id, category, city, ticker, event_ticker,
                              market_date, label, side, prob, price, fee, ev_cents, contracts_available,
-                             stake, model_version, reason)
-                            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                             stake, model_version, reason, tier)
+                            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                             (self.now_iso, self.now_iso, run_id, "weather", city["name"], m["ticker"],
                              m["event_ticker"], d.isoformat(), m["label"], ev["side"], ev["prob"],
                              ev["price"], ev["fee"], ev["ev_cents"], ev["contracts_available"],
-                             int(self.cfg["picks"]["paper_stake"]), MODEL_VERSION, ev["reason"]))
+                             int(self.cfg["picks"]["paper_stake"]), MODEL_VERSION, ev["reason"],
+                             "likely" if ev["flagged"] == 2 else "edge"))
                         self.db.x("UPDATE picks SET last_flagged_at=? WHERE ticker=? AND side=?",
                                   (self.now_iso, m["ticker"], ev["side"]))
         return flagged
@@ -198,15 +199,15 @@ class Updater:
             self.db.x("""INSERT OR IGNORE INTO picks
                 (created_at, last_flagged_at, run_id, category, city, ticker, event_ticker,
                  market_date, label, side, prob, price, fee, ev_cents, contracts_available,
-                 stake, model_version, reason)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                 stake, model_version, reason, tier)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (self.now_iso, self.now_iso, run_id, category, group, m["ticker"], m["event_ticker"],
                  market_date, m["label"], ev["side"], ev["prob"], ev["price"], ev["fee"], ev["ev_cents"],
                  ev["contracts_available"], int(self.cfg["picks"]["paper_stake"]), model_version,
-                 ev["reason"]))
+                 ev["reason"], "likely" if ev["flagged"] == 2 else "edge"))
             self.db.x("UPDATE picks SET last_flagged_at=? WHERE ticker=? AND side=?",
                       (self.now_iso, m["ticker"], ev["side"]))
-            return 1
+            return 1 if ev["flagged"] == 1 else 0
         return 0
 
     # ---------- run ----------
