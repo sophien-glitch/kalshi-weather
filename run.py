@@ -45,6 +45,15 @@ def summarize(up, g):
             continue
         print(f"{city}: {c.get('markets', 0)} ranges, {c.get('forecast_values', 0)} forecast highs, "
               f"{c.get('readings', 0)} readings, {c.get('picks', 0)} pick(s)")
+    sp = up.counts.get("_sports") or {}
+    for name, c in (sp.get("leagues") or {}).items():
+        print(f"{name}: {c['games']} game(s) on Kalshi, {c['matched']} matched to sportsbooks, "
+              f"{c['picks']} pick(s)" + ("" if sp.get("key") else " (no odds key, so no picks)"))
+    co = up.counts.get("_combos")
+    if co:
+        print(f"Combos: {co['scanned']} scanned, {co['priced']} priced, {co['same_game']} same-game, "
+              f"{co['picks']} pick(s)" + (f", Kalshi's Yes typically {co['markup']:.2f}x the legs"
+                                          if co.get("markup") else ""))
     s = up.counts.get("_settled")
     if s:
         print(f"Results: {s['ranges_recorded']} ranges settled, {s['picks_graded']} practice bet(s) graded")

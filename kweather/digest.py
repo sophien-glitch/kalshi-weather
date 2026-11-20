@@ -45,7 +45,12 @@ def gather(db, cfg):
                     p.run_id AS logged_run FROM evaluations e JOIN picks p ON p.ticker=e.ticker AND p.side=e.side
                     WHERE e.run_id=? AND e.flagged=1 ORDER BY e.ev_cents DESC""", (rid,))
     near = db.q("""SELECT * FROM evaluations WHERE run_id=? AND flagged=0 AND ev_cents IS NOT NULL
-                   ORDER BY ev_cents DESC LIMIT ?""", (rid, int(cfg["picks"]["near_misses_to_show"])))
+                   AND category='weather' ORDER BY ev_cents DESC LIMIT ?""",
+                (rid, int(cfg["picks"]["near_misses_to_show"])))
+    # The closest sports games and combos this run, picks or not, so the section
+    # shows what was compared even on a day with no picks.
+    closest = {c: db.q("""SELECT * FROM evaluations WHERE run_id=? AND category=? AND ev_cents IS NOT NULL
+                          ORDER BY ev_cents DESC LIMIT 5""", (rid, c)) for c in ("sports", "combo")}
     detail = db.q("""SELECT e.*, s.yes_ask, s.yes_bid FROM evaluations e
                      JOIN market_snapshots s ON s.run_id=e.run_id AND s.ticker=e.ticker
                      WHERE e.run_id=? AND e.side='yes' AND e.category='weather'
@@ -63,7 +68,8 @@ def gather(db, cfg):
     odds_meta = {r["league"]: dict(r) for r in db.q("SELECT * FROM sports_meta")}
     return {"run": run, "notes": notes, "picks": picks, "near": near, "detail": detail,
             "results": results, "totals": totals, "open": open_n, "calibration": calibration(db),
-            "bets": bets_summary(db), "by_cat": by_cat, "my_combos": my_combos, "odds_meta": odds_meta}
+            "bets": bets_summary(db), "by_cat": by_cat, "my_combos": my_combos, "odds_meta": odds_meta,
+            "closest": closest}
 
 
 def calibration(db):
@@ -229,6 +235,27 @@ def render_by_kind(kinds):
     return "".join(h)
 
 
+def _closest_table(rows, title, odds_head):
+    """The best few compared this run, picks or not. Gap: expected gain per
+    contract after the fee (negative means Kalshi's price is too high to buy)."""
+    if not rows:
+        return ""
+    h = [f"<table><tr><th>{title}</th><th class='r'>{odds_head}</th><th class='r'>Kalshi</th>"
+         "<th class='r'>Gap</th></tr>"]
+    for r in rows:
+        who = r["label"] if r["side"] == "yes" else f"No: {r['label']}"
+        gap = r["ev_cents"]
+        cls = "won" if r["flagged"] else "muted"
+        h.append(f"<tr><td>{E(who)}<br><span class='muted'>{E(_nice(r['market_date'])[4:])}</span></td>"
+                 f"<td class='r'>{_pct(r['prob'])}</td>"
+                 f"<td class='r'>{_c(r['price'])}</td>"
+                 f"<td class='r'><span class='{cls}'>{'+' if gap >= 0 else '−'}{abs(gap):.1f}¢</span></td></tr>")
+    h.append("</table><p class='muted'>Gap: expected gain per contract after Kalshi's fee. "
+             "A pick needs a gap of at least the minimum in config.yaml; below zero means "
+             "Kalshi charges more than the odds say it's worth.</p>")
+    return "".join(h)
+
+
 def render_sports_combos(g, cfg):
     """What the sports and combo checks found this run."""
     counts = (g["notes"].get("counts") or {})
@@ -249,6 +276,7 @@ def render_sports_combos(g, cfg):
                          f"sportsbooks, {c['picks']} pick(s){left}</li>")
         if lines:
             h.append("<ul class='muted'>" + "".join(lines) + "</ul>")
+        h.append(_closest_table(g.get("closest", {}).get("sports"), "Closest games", "Books say"))
     if cc.get("enabled"):
         mk = co.get("markup")
         line = (f"Combos looked at: {co.get('scanned', 0)} recent ones on Kalshi, {co.get('priced', 0)} "
@@ -257,6 +285,7 @@ def render_sports_combos(g, cfg):
             line += (f" Kalshi's Yes price was typically {mk:.2f}× what the legs' own prices say "
                      "it's worth" + (", so buying Yes on a combo starts behind." if mk > 1.02 else "."))
         h.append(f"<p class='muted'>{line}</p>")
+        h.append(_closest_table(g.get("closest", {}).get("combo"), "Closest combos", "Legs say"))
         mine = g["my_combos"]
         if mine:
             h.append("<table><tr><th>Your open combos</th><th class='r'>Paid</th>"
