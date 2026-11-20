@@ -54,7 +54,7 @@ cities:
     lon: -80.3169
     utc_offset_standard: -5
     bias_f: 0
-    enabled: false
+    enabled: true
   - name: Austin
     series: KXHIGHAUS
     station: KAUS
@@ -64,7 +64,7 @@ cities:
     lon: -97.6799
     utc_offset_standard: -6
     bias_f: 0
-    enabled: false
+    enabled: true
   - name: Denver
     series: KXHIGHDEN
     station: KDEN
@@ -74,7 +74,7 @@ cities:
     lon: -104.6562
     utc_offset_standard: -7
     bias_f: 0
-    enabled: false
+    enabled: true
 
 # Forecast settings.
 forecast:
