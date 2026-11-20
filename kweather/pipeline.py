@@ -239,6 +239,12 @@ class Updater:
         except Exception as e:
             self.problems.append(f"Sports: couldn't finish ({e})")
         self.db.commit()
+        # Your open combos come from the last time your bets were graded (an hour ago at most).
+        try:
+            self.counts["_combos"] = run_combos(self, run_id)
+        except Exception as e:
+            self.problems.append(f"Combos: couldn't finish ({e})")
+        self.db.commit()
         try:
             c = settle_pending(self.db, self.kalshi, self.now, self.cfg)
             self.counts["_settled"] = c
@@ -254,11 +260,5 @@ class Updater:
                                                   self.root, self.bets_path)
             except Exception as e:
                 self.problems.append(f"Couldn't grade your bets ({e})")
-        # After grading, so your open combos are the current ones.
-        try:
-            self.counts["_combos"] = run_combos(self, run_id)
-        except Exception as e:
-            self.problems.append(f"Combos: couldn't finish ({e})")
-        self.db.commit()
         self.db.finish_run(run_id, {"problems": self.problems, "counts": self.counts})
         return run_id

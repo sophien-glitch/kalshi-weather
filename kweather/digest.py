@@ -146,7 +146,9 @@ def render_bets(b, cfg):
         h.append(f"<div class='nums'><span>Settled <b>{a['n']}</b></span><span>Won <b>{a['won']}</b></span>"
                  f"<span>Open <b>{b['open']}</b></span>"
                  f"<span>Result <b class='{cls}'>{_money(a['pnl'])}</b></span></div>")
-        h.append(f"<p class='muted'>Real money, after fees, on ${a['staked']:.2f} put in.</p>")
+        h.append(f"<p class='muted'>Real money, after fees. Your bets added up to ${a['staked']:.2f} "
+                 "wagered, counting the same money each time you bet it again, so that's more than "
+                 "you deposited.</p>")
         h.append(render_by_kind(b.get("by_kind") or []))
         if b.get("partial"):
             h.append(f"<p class='muted'>{b['partial']} older bet(s) are left out: some of their trades "
