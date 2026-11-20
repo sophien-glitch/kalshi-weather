@@ -23,6 +23,7 @@ def _c(x):
 
 from .flag import pct as _pct
 from .icon import APP_NAME, head_tags, write_icons
+from .bets import summary as bets_summary
 
 
 def _nice(dstr):
@@ -52,7 +53,8 @@ def gather(db, cfg):
                      SUM(price*stake) staked FROM picks WHERE result IS NOT NULL""")[0]
     open_n = db.q("SELECT COUNT(*) n FROM picks WHERE result IS NULL")[0]["n"]
     return {"run": run, "notes": notes, "picks": picks, "near": near, "detail": detail,
-            "results": results, "totals": totals, "open": open_n, "calibration": calibration(db)}
+            "results": results, "totals": totals, "open": open_n, "calibration": calibration(db),
+            "bets": bets_summary(db)}
 
 
 def calibration(db):
@@ -108,7 +110,78 @@ details{background:var(--card);border:1px solid var(--line);border-radius:14px;p
 summary{cursor:pointer;font-weight:600}
 .won{color:var(--good);font-weight:650}.lost{color:var(--bad);font-weight:650}
 .foot{color:var(--mute);font-size:13px;margin-top:28px}
+.btn{display:inline-block;background:var(--accent);color:#fff;border-radius:10px;padding:8px 14px;
+font-weight:600;text-decoration:none;font-size:15px;margin:4px 0}
+@media (prefers-color-scheme:dark){.btn{color:#141416}}
+.split{font-size:14px;margin:6px 0 2px}.split div{display:flex;justify-content:space-between;padding:2px 0}
+.tag{font-size:12px;color:var(--accent);font-weight:600}
 """
+
+
+def _money(v):
+    v = v or 0
+    return f"{'+' if v >= 0 else '−'}${abs(v):.2f}"
+
+
+def render_bets(b, cfg):
+    """The "Your bets" section: your real bets, graded from Kalshi's result."""
+    h = ["<h2>Your bets</h2><div class='card'>"]
+    url = ((cfg.get("bets") or {}).get("edit_url") or "").strip()
+    a, rows = b["all"], b["rows"]
+    acct = b.get("source") == "account"
+    h.append("<p class='muted'>" + ("Read from your Kalshi account with your view-only key."
+                                    if acct else "From bets.csv.") + "</p>")
+    if a["n"]:
+        cls = "won" if a["pnl"] >= 0 else "lost"
+        h.append(f"<div class='nums'><span>Settled <b>{a['n']}</b></span><span>Won <b>{a['won']}</b></span>"
+                 f"<span>Open <b>{b['open']}</b></span>"
+                 f"<span>Result <b class='{cls}'>{_money(a['pnl'])}</b></span></div>")
+        h.append(f"<p class='muted'>Real money, after fees, on ${a['staked']:.2f} put in.</p>")
+        f, o = b["followed"], b["own"]
+        if f["n"] and o["n"]:
+            h.append("<div class='split'>"
+                     f"<div><span>Following the app's picks ({f['won']} of {f['n']} won)</span>"
+                     f"<b class='{'won' if f['pnl'] >= 0 else 'lost'}'>{_money(f['pnl'])}</b></div>"
+                     f"<div><span>Your own calls ({o['won']} of {o['n']} won)</span>"
+                     f"<b class='{'won' if o['pnl'] >= 0 else 'lost'}'>{_money(o['pnl'])}</b></div></div>")
+    elif rows:
+        h.append(f"<p class='muted'>{b['open']} bet(s) logged, waiting on Kalshi's result.</p>")
+    elif acct:
+        h.append("<p class='muted'>No bets found in your Kalshi account for the last few months.</p>")
+    else:
+        h.append("<p class='muted'>No bets logged yet. Add a line to bets.csv after you place one, "
+                 "and it shows up here, graded the morning after.</p>")
+    shown = [r for r in rows if r["status"] != "problem"][:12]
+    if shown:
+        h.append("<table><tr><th>Bet</th><th class='r'>Paid</th><th class='r'>Result</th></tr>")
+        for r in shown:
+            day = E(_nice(r["day"])[4:]) if r["day"] else ""
+            tag = " <span class='tag'>app pick</span>" if r["followed_pick"] else ""
+            note = f"<br><span class='muted'>{E(r['note'])}</span>" if r["note"] else ""
+            who = E(r["city"] or "")
+            h.append(f"<tr><td>{who} {day}{tag}<br><span class='muted'>{(r['side'] or '').upper()} "
+                     f"{E(r['label'] or '')}</span>{note}</td>"
+                     f"<td class='r'>{r['contracts']} × {_c(r['price'])}</td>")
+            st = r["status"]
+            if st in ("won", "lost"):
+                val = f" (high {E(str(r['settled_value']))}°)" if r["settled_value"] else ""
+                h.append(f"<td class='r'><span class='{st}'>{st}</span>{val}<br>"
+                         f"<span class='muted'>{_money(r['pnl'])}</span></td></tr>")
+            elif st == "sold":
+                h.append(f"<td class='r'>sold at {_c(r['sold_price'])}<br>"
+                         f"<span class='muted'>{_money(r['pnl'])}</span></td></tr>")
+            else:
+                h.append("<td class='r'><span class='muted'>waiting</span></td></tr>")
+        h.append("</table>")
+    if b["problems"]:
+        h.append("<p class='muted'><b>Couldn't read:</b></p><ul class='muted'>")
+        for p in b["problems"][:8]:
+            h.append(f"<li>{E(p)}</li>")
+        h.append("</ul>")
+    if url.startswith("https://") and not acct:
+        h.append(f"<a class='btn' href='{E(url)}'>Log a bet</a>")
+    h.append("</div>")
+    return "".join(h)
 
 
 # Keeps the page current on a phone: reloads every 15 minutes while it's on
@@ -186,6 +259,8 @@ def render_html(g, cfg, demo=False):
                          f"<td class='r'>{_pct(r['prob'])}</td><td class='r'>{_c(mk)}</td></tr>")
             h.append("</table></details>")
 
+    h.append(render_bets(g["bets"], cfg))
+
     t = g["totals"]
     h.append("<h2>Practice tracker</h2><div class='card'>")
     if t["n"]:
@@ -224,7 +299,7 @@ def render_html(g, cfg, demo=False):
         for p in problems[:12]:
             h.append(f"<li>{E(p)}</li>")
         h.append("</ul></div>")
-    h.append("<p class='foot'>Read-only: this app never signs in to Kalshi or places a bet. "
+    h.append("<p class='foot'>Read-only: this app can't place, change or cancel a bet. "
              "Odds are estimates, not advice.</p></main>" + REFRESH_JS + "</body></html>")
     return "".join(h)
 
@@ -241,6 +316,10 @@ def render_text(g, cfg):
     t = g["totals"]
     if t["n"]:
         lines.append(f"Practice tracker: {t['w']} of {t['n']} won, ${t['pnl'] or 0:+.2f} after fees.")
+    b = g.get("bets")
+    if b and b["all"]["n"]:
+        lines.append(f"Your bets: {b['all']['won']} of {b['all']['n']} won, "
+                     f"${b['all']['pnl']:+.2f} after fees. {b['open']} open.")
     return "\n".join(lines)
 
 

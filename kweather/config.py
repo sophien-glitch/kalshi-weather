@@ -25,6 +25,7 @@ DEFAULTS = {
         "near_misses_to_show": 4,
     },
     "email": {"enabled": False},
+    "bets": {"file": "bets.csv", "edit_url": "", "account_days": 120, "kalshi_export": {"file": ""}},
 }
 
 

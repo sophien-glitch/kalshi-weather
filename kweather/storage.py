@@ -48,6 +48,17 @@ CREATE TABLE IF NOT EXISTS picks (
   result TEXT, settled_value TEXT, settled_at TEXT, pnl_dollars REAL,
   UNIQUE (ticker, side)
 );
+CREATE TABLE IF NOT EXISTS bet_markets (
+  ticker TEXT PRIMARY KEY, event_ticker TEXT, label TEXT, strike_type TEXT, floor REAL, cap REAL,
+  status TEXT, result TEXT, expiration_value TEXT, fetched_at TEXT, market_date TEXT
+);
+CREATE TABLE IF NOT EXISTS bet_results (
+  key TEXT PRIMARY KEY, source TEXT, line INTEGER, day TEXT, city TEXT, label TEXT, ticker TEXT,
+  side TEXT, price REAL, contracts INTEGER, fees REAL, sold_price REAL, status TEXT, pnl REAL,
+  settled_value TEXT, followed_pick INTEGER, note TEXT, problem TEXT, graded_at TEXT
+);
+CREATE TABLE IF NOT EXISTS bet_problems (id INTEGER PRIMARY KEY, problem TEXT);
+CREATE TABLE IF NOT EXISTS bet_meta (source TEXT, updated_at TEXT);
 CREATE TABLE IF NOT EXISTS settlements (
   ticker TEXT PRIMARY KEY, event_ticker TEXT, result TEXT, settled_value TEXT, recorded_at TEXT
 );

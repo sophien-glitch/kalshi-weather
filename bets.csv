@@ -1,0 +1,9 @@
+day,city,range,side,price,contracts,fees,sold_price,ticker,note
+# Add one line per bet, under the first line. Lines starting with # are ignored.
+# day: the day the high temperature is for (11/20 or 2026-11-20)
+# city: New York or Chicago (NYC and Chi work too)
+# range: as Kalshi shows it, typed simply: 56-57, 57 or above, 48 or below
+# side: yes or no. price: cents you paid per contract (31 means 31c). contracts: how many.
+# fees, sold_price, ticker, note: leave blank unless you need them (see README).
+# Example (remove the # to use it):
+# 11/20,New York,56-57,yes,31,10,,,,followed the app

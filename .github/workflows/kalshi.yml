@@ -1,6 +1,7 @@
 # Runs the Kalshi weather app in the cloud and publishes the page to Cloudflare Pages.
-# Read-only: no Kalshi login, nothing is ever bet. The only secrets it uses are the
-# two Cloudflare repository secrets below, read from GitHub, never stored in a file.
+# Read-only: nothing is ever bet. Secrets come from GitHub's repository secrets,
+# never from a file: the two Cloudflare ones for publishing, and (optional) the
+# view-only Kalshi key that lets the app read your own fills and settlements.
 name: Kalshi weather
 
 on:
@@ -11,6 +12,9 @@ on:
     # runs can still start a few minutes late.
     - cron: "5 11-23,0-2 * * *"
   workflow_dispatch: # the "Run workflow" button on the Actions tab
+  push: # re-grade and republish as soon as you add a line to bets.csv
+    branches: [main]
+    paths: [bets.csv]
 
 # Never two copies at once: a new run waits for the current one to finish.
 concurrency:
@@ -49,6 +53,11 @@ jobs:
         run: python run.py check
 
       - name: Update
+        env:
+          # Optional view-only Kalshi key. The app only reads /portfolio/fills and
+          # /portfolio/settlements with it and never prints it.
+          KALSHI_API_KEY_ID: ${{ secrets.KALSHI_API_KEY_ID }}
+          KALSHI_PRIVATE_KEY: ${{ secrets.KALSHI_PRIVATE_KEY }}
         run: python run.py
 
       - name: Save the database

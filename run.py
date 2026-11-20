@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Kalshi weather app. Read-only: it never signs in to Kalshi or places a bet.
+"""Kalshi weather app. Read-only: it can never place, change or cancel a bet.
+With an optional view-only key it reads your own fills and settlements.
 
   python run.py check    test the live data sources once (saves nothing)
   python run.py          update: collect, price, log practice bets, grade results, write the page
   python run.py demo     try the whole thing on made-up data, no internet needed
-  python run.py report   print the practice tracker and calibration
+  python run.py bets     grade your own bets in bets.csv now and print them
+  python run.py report   print the practice tracker, your bets and calibration
   python run.py test     run the built-in tests
 """
 import argparse
@@ -27,7 +29,7 @@ def cmd_update(cfg, open_page):
     from kweather.http import Http
     from kweather.pipeline import Updater
     db = DB(DB_PATH)
-    up = Updater(cfg, Http(user_agent(cfg)), db)
+    up = Updater(cfg, Http(user_agent(cfg)), db, root=ROOT)
     up.run()
     path, g = write_digest(db, cfg, PAGE_PATH)
     summarize(up, g)
@@ -49,6 +51,10 @@ def summarize(up, g):
     pr = up.counts.get("_pruned")
     if pr:
         print(f"Cleared {pr['raw_replies']} saved raw replies older than the keep_raw_days setting")
+    b = up.counts.get("_bets")
+    if b and b["bets"]:
+        print(f"Your bets: {b['bets']} logged, {b['graded']} graded"
+              + (f", {b['problems']} line(s) need a look (see the page)" if b["problems"] else ""))
     for p in up.problems:
         print(f"  note: {p}")
     if g:
@@ -72,6 +78,15 @@ def cmd_demo(cfg, open_page):
     for i, when in enumerate([now - timedelta(days=2), now - timedelta(days=1), now]):
         up = Updater(cfg, FakeHttp(when, cities), db, now_utc=when)
         up.run()
+    # Made-up bets, graded the same way your real bets.csv is.
+    from kweather.bets import grade_bets
+    from kweather.demo import demo_bets_csv
+    from kweather.sources.kalshi import KalshiClient
+    bets_path = os.path.join(ROOT, "data", "demo_bets.csv")
+    with open(bets_path, "w") as f:
+        f.write(demo_bets_csv(db))
+    up.counts["_bets"] = grade_bets(db, KalshiClient(FakeHttp(now, cities), cfg["kalshi"]["base_urls"]),
+                                    cfg, now, ROOT, bets_path)
     db.x("UPDATE runs SET kind='demo' WHERE id=(SELECT MAX(id) FROM runs)")
     db.commit()
     path, g = write_digest(db, cfg, os.path.join(ROOT, "output", "demo.html"), demo=True)
@@ -87,6 +102,40 @@ def cmd_check(cfg):
     return run_check(cfg, Http(user_agent(cfg)), datetime.now(timezone.utc))
 
 
+def print_bets(db):
+    from kweather.bets import summary
+    b = summary(db)
+    a = b["all"]
+    if a["n"]:
+        print(f"Your bets: {a['won']} of {a['n']} won, {a['pnl']:+.2f} dollars after fees. {b['open']} open.")
+        for label, t in (("  following picks", b["followed"]), ("  your own calls", b["own"])):
+            if t["n"]:
+                print(f"{label}: {t['won']} of {t['n']} won, {t['pnl']:+.2f} dollars")
+    elif b["rows"]:
+        print(f"Your bets: {b['open']} logged, none settled yet.")
+    else:
+        print("Your bets: none in bets.csv yet.")
+    for r in b["rows"]:
+        if r["status"] == "problem":
+            continue
+        res = f"{r['status']} {r['pnl']:+.2f}" if r["pnl"] is not None else r["status"]
+        print(f"  {r['day'] or '':10} {r['city'] or '':9} {(r['side'] or '').upper():3} "
+              f"{r['label'] or '':16} {r['contracts']} x {round((r['price'] or 0) * 100)}c  {res}")
+    for p in b["problems"]:
+        print(f"  !! {p}")
+
+
+def cmd_bets(cfg):
+    """Grades bets.csv right away, without the rest of the update."""
+    from kweather.bets import grade_bets
+    from kweather.http import Http
+    from kweather.sources.kalshi import KalshiClient
+    db = DB(DB_PATH)
+    grade_bets(db, KalshiClient(Http(user_agent(cfg)), cfg["kalshi"]["base_urls"]),
+               cfg, datetime.now(timezone.utc), ROOT)
+    print_bets(db)
+
+
 def cmd_report(cfg):
     db = DB(DB_PATH)
     t = db.q("""SELECT COUNT(*) n, SUM(result='won') w, SUM(pnl_dollars) pnl FROM picks
@@ -96,6 +145,7 @@ def cmd_report(cfg):
         print(f"Practice bets: {t['w']} of {t['n']} won, {t['pnl']:+.2f} dollars after fees. {open_n} open.")
     else:
         print(f"No settled practice bets yet. {open_n} open.")
+    print_bets(db)
     for c in calibration(db):
         print(f"  said {c['band']:>8}: {c['n']:4d} ranges, happened {c['happened']:.0%}")
 
@@ -108,7 +158,7 @@ def cmd_test():
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("command", nargs="?", default="update",
-                    choices=["update", "check", "demo", "report", "test"])
+                    choices=["update", "check", "demo", "report", "bets", "test"])
     ap.add_argument("--open", action="store_true", help="open the page in your browser afterwards")
     args = ap.parse_args()
     os.chdir(ROOT)
@@ -121,6 +171,8 @@ def main():
         cmd_demo(cfg, args.open)
     elif args.command == "report":
         cmd_report(cfg)
+    elif args.command == "bets":
+        cmd_bets(cfg)
     else:
         cmd_update(cfg, args.open)
 
