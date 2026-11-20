@@ -52,9 +52,14 @@ def summarize(up, g):
     if pr:
         print(f"Cleared {pr['raw_replies']} saved raw replies older than the keep_raw_days setting")
     b = up.counts.get("_bets")
-    if b and b["bets"]:
-        print(f"Your bets: {b['bets']} logged, {b['graded']} graded"
+    if b:
+        where = "your Kalshi account" if b.get("source") == "account" else "bets.csv"
+        print(f"Your bets (from {where}): {b['bets']} found, {b['graded']} graded, "
+              f"{b.get('pnl', 0):+.2f} dollars after fees"
+              + (f", {b['partial']} older one(s) left out" if b.get("partial") else "")
               + (f", {b['problems']} line(s) need a look (see the page)" if b["problems"] else ""))
+        for n in b.get("notes") or []:
+            print(f"  note: {n}")
     for p in up.problems:
         print(f"  note: {p}")
     if g:

@@ -137,6 +137,9 @@ def render_bets(b, cfg):
                  f"<span>Open <b>{b['open']}</b></span>"
                  f"<span>Result <b class='{cls}'>{_money(a['pnl'])}</b></span></div>")
         h.append(f"<p class='muted'>Real money, after fees, on ${a['staked']:.2f} put in.</p>")
+        if b.get("partial"):
+            h.append(f"<p class='muted'>{b['partial']} older bet(s) are left out: some of their trades "
+                     "are further back than Kalshi lets the app read.</p>")
         f, o = b["followed"], b["own"]
         if f["n"] and o["n"]:
             h.append("<div class='split'>"
@@ -170,6 +173,8 @@ def render_bets(b, cfg):
             elif st == "sold":
                 h.append(f"<td class='r'>sold at {_c(r['sold_price'])}<br>"
                          f"<span class='muted'>{_money(r['pnl'])}</span></td></tr>")
+            elif st == "partial":
+                h.append("<td class='r'><span class='muted'>not counted</span></td></tr>")
             else:
                 h.append("<td class='r'><span class='muted'>waiting</span></td></tr>")
         h.append("</table>")

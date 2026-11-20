@@ -219,6 +219,70 @@ class Account(unittest.TestCase):
             self.assertEqual((o["status"], o["side"], o["contracts"]), ("open", "no", 4))
             self.assertEqual(summary(db)["source"], "account")
 
+    def test_account_profit_counts_sales_and_older_trades(self):
+        """Kalshi's settlement cost includes contracts you'd already sold; profit
+        has to come from the fills. Mirrors trading in and out before settlement."""
+        with tempfile.TemporaryDirectory() as d:
+            cfg, cities, db, kalshi = demo_setup(d)
+
+            def fill(t, outcome, n, yes_price, fee, when):
+                return {"ticker": t, "outcome_side": outcome, "book_side": "bid" if outcome == "yes" else "ask",
+                        "count_fp": f"{n:.2f}", "yes_price_dollars": f"{yes_price:.4f}",
+                        "no_price_dollars": f"{1 - yes_price:.4f}", "fee_cost": f"{fee:.4f}",
+                        "created_time": when}
+
+            def settle(t, result, yes_n, no_n, cost, revenue_cents, when="2026-11-18T23:00:00Z"):
+                return {"ticker": t, "market_result": result, "yes_count_fp": f"{yes_n:.2f}",
+                        "no_count_fp": f"{no_n:.2f}", "yes_total_cost_dollars": f"{cost:.4f}",
+                        "no_total_cost_dollars": "0.0000", "revenue": revenue_cents, "fee_cost": "0.0000",
+                        "settled_time": when}
+
+            fills = [
+                # A: buy 10 Yes at 40c, sell 6 at 70c (a fill toward No at Yes price 70c), keep 4; Yes wins.
+                fill("KXNFLGAME-26NOV16BUFKC-KC", "yes", 10, 0.40, 0.17, "2026-11-16T18:00:00Z"),
+                fill("KXNFLGAME-26NOV16BUFKC-KC", "no", 6, 0.70, 0.13, "2026-11-16T20:00:00Z"),
+                # B: buy 5 No at 80c (Yes price 20c), sell all 5 at 90c (Yes price 10c); market later settles.
+                fill("KXNBAGAME-26NOV17LALBOS-LAL", "no", 5, 0.20, 0.06, "2026-11-17T23:00:00Z"),
+                fill("KXNBAGAME-26NOV17LALBOS-LAL", "yes", 5, 0.10, 0.04, "2026-11-18T01:00:00Z"),
+                # C: a year-end market still open.
+                fill("KXFEDDECISION-26DEC31-H0", "yes", 3, 0.55, 0.05, "2026-11-19T15:00:00Z"),
+                # D: an older-style fill with only side/action.
+                {"ticker": "KXNHLGAME-26NOV18NYRBOS-NYR", "side": "no", "action": "buy", "count_fp": "2.00",
+                 "yes_price_dollars": "0.3000", "no_price_dollars": "0.7000", "fee_cost": "0.0300",
+                 "created_time": "2026-11-18T22:00:00Z"},
+            ]
+            settlements = [
+                settle("KXNFLGAME-26NOV16BUFKC-KC", "yes", 4, 0, 4.00, 400, "2026-11-17T05:00:00Z"),
+                settle("KXNBAGAME-26NOV17LALBOS-LAL", "no", 0, 0, 0.0, 0),
+                settle("KXNHLGAME-26NOV18NYRBOS-NYR", "yes", 0, 2, 1.40, 0),
+                # E: settled, but its buys are older than the app can read.
+                settle("KXMLBGAME-26OCT01NYYBOS-NYY", "yes", 7, 0, 3.50, 700),
+            ]
+            grade_bets(db, kalshi, cfg, NOW, d, account=FakeAccount(settlements, fills))
+            rows = {r["ticker"]: r for r in db.q("SELECT * FROM bet_results")}
+            a = rows["KXNFLGAME-26NOV16BUFKC-KC"]
+            # -4.00 + 4.20 - 0.30 fees + 4 x $1
+            self.assertEqual((a["status"], a["side"], a["contracts"]), ("won", "yes", 4))
+            self.assertAlmostEqual(a["pnl"], 3.90)
+            self.assertEqual(a["day"], "2026-11-17")
+            b = rows["KXNBAGAME-26NOV17LALBOS-LAL"]
+            # paid 5 x 80c, got 5 x 90c back, 10c fees
+            self.assertEqual((b["status"], b["side"]), ("sold", "no"))
+            self.assertAlmostEqual(b["pnl"], 0.40)
+            self.assertAlmostEqual(b["price"], 0.80)
+            self.assertAlmostEqual(b["sold_price"], 0.90)
+            c = rows["KXFEDDECISION-26DEC31-H0"]
+            self.assertEqual((c["status"], c["day"]), ("open", "2026-11-19"))
+            dd = rows["KXNHLGAME-26NOV18NYRBOS-NYR"]
+            self.assertEqual((dd["status"], dd["side"]), ("lost", "no"))
+            self.assertAlmostEqual(dd["pnl"], -1.43)
+            self.assertEqual(rows["KXMLBGAME-26OCT01NYYBOS-NYY"]["status"], "partial")
+            sm = summary(db)
+            self.assertEqual((sm["all"]["n"], sm["partial"], sm["open"]), (3, 1, 1))
+            self.assertAlmostEqual(sm["all"]["pnl"], 3.90 + 0.40 - 1.43)
+            # newest activity first, so year-end markets don't float to the top
+            self.assertEqual([r["ticker"] for r in sm["rows"]][0], "KXFEDDECISION-26DEC31-H0")
+
     def test_falls_back_to_csv_without_a_working_key(self):
         with tempfile.TemporaryDirectory() as d:
             cfg, cities, db, kalshi = demo_setup(d)

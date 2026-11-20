@@ -12,7 +12,7 @@ import hashlib
 import io
 import os
 import re
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 from .fees import taker_fee_total
 from .model import label_range, yes_range
@@ -318,70 +318,163 @@ def _f(v):
         return 0.0
 
 
+def _fill_time(f):
+    t = f.get("created_time")
+    if t:
+        try:
+            return datetime.fromisoformat(str(t).replace("Z", "+00:00"))
+        except ValueError:
+            pass
+    ts = f.get("ts")
+    if ts:
+        ts = float(ts)
+        return datetime.fromtimestamp(ts / 1000 if ts > 1e11 else ts, tz=timezone.utc)
+    return None
+
+
+def _et_day(t):
+    return (t - timedelta(hours=5)).date().isoformat() if t else None
+
+
+def _outcome(f):
+    """Which way a fill moved you: 'yes' for buy-yes or sell-no, 'no' for buy-no
+    or sell-yes. Uses outcome_side, falling back to the older side/action pair."""
+    o = f.get("outcome_side")
+    if o in ("yes", "no"):
+        return o
+    side, action = f.get("side"), f.get("action")
+    if side in ("yes", "no") and action in ("buy", "sell"):
+        return side if action == "buy" else ("no" if side == "yes" else "yes")
+    b = f.get("book_side")
+    return "yes" if b == "bid" else "no" if b == "ask" else None
+
+
 def account_bets(account, res, cities, now_utc, days):
     """Your real bets straight from Kalshi (view-only key): one row per market.
-    Settled markets use Kalshi's settlement record; markets not settled yet use
-    your fills. Returns finished rows in the same shape as graded bets.csv rows."""
+
+    Profit is worked out from every fill in the market plus the final result.
+    Counting in Yes terms (holding a No is the same as being short a Yes plus
+    $1), a fill toward Yes costs its Yes price, a fill toward No pays its Yes
+    price, and at settlement each net Yes is worth $1 if Yes won. That gets buys,
+    sells before settlement and fees right, which Kalshi's settlement record
+    alone doesn't (its cost covers contracts you'd already sold).
+    Markets whose trades go back further than Kalshi lets the app read are
+    marked 'partial' and left out of the totals rather than guessed."""
     since = (now_utc - timedelta(days=days)).timestamp()
     settlements = account.settlements(since)
-    fills = account.fills(since)
-    out, settled = [], set()
-    for i, s in enumerate(settlements, start=1):
-        t = (s.get("ticker") or "").upper()
-        if not t:
-            continue
-        settled.add(t)
-        yc, nc = _f(s.get("yes_count_fp")), _f(s.get("no_count_fp"))
-        ycost, ncost = _f(s.get("yes_total_cost_dollars")), _f(s.get("no_total_cost_dollars"))
-        fee = _f(s.get("fee_cost"))
-        revenue = _f(s.get("revenue")) / 100  # Kalshi reports revenue in cents
-        side = "yes" if yc >= nc and yc > 0 else "no" if nc > 0 else None
-        held, cost = (yc, ycost) if side == "yes" else (nc, ncost) if side == "no" else (0, 0)
-        pnl = revenue - ycost - ncost - fee
-        result = s.get("market_result")
-        status = ("won" if result == side else "lost") if side and result in ("yes", "no") else "sold"
-        out.append(_account_row(i, t, side, cost / held if held else None, held, fee, status, pnl, res, cities))
-    groups = {}
+    # Fills start a month earlier, so bets placed before the window still add up.
+    fills = account.fills(since - 30 * 86400)
+    per = {}
     for f in fills:
         t = (f.get("ticker") or f.get("market_ticker") or "").upper()
-        side = f.get("outcome_side") or f.get("side")
-        if not t or t in settled or side not in ("yes", "no"):
+        o = _outcome(f)
+        if not t or o is None:
             continue
-        g = groups.setdefault((t, side), {"buy": 0.0, "cost": 0.0, "sell": 0.0, "proceeds": 0.0, "fee": 0.0})
         n = _f(f.get("count_fp") or f.get("count"))
-        price = _f(f.get(f"{side}_price_dollars"))
-        action = f.get("action") or ("buy" if f.get("book_side") == "bid" else "sell")
-        if action == "buy":
-            g["buy"] += n
-            g["cost"] += n * price
+        y = f.get("yes_price_dollars")
+        y = _f(y) if y not in (None, "") else 1 - _f(f.get("no_price_dollars"))
+        g = per.setdefault(t, {"net": 0.0, "cash": 0.0, "fee": 0.0, "first": None, "last": None,
+                               "yes_n": 0.0, "yes_cost": 0.0, "no_n": 0.0, "no_cost": 0.0})
+        if o == "yes":
+            g["net"] += n
+            g["cash"] -= y * n
+            g["yes_n"] += n
+            g["yes_cost"] += y * n
         else:
-            g["sell"] += n
-            g["proceeds"] += n * price
+            g["net"] -= n
+            g["cash"] += y * n
+            g["no_n"] += n
+            g["no_cost"] += (1 - y) * n
         g["fee"] += _f(f.get("fee_cost"))
-    for j, ((t, side), g) in enumerate(sorted(groups.items()), start=len(out) + 1):
-        avg = g["cost"] / g["buy"] if g["buy"] else None
-        net = round(g["buy"] - g["sell"], 2)
-        if net > 0:
-            out.append(_account_row(j, t, side, avg, net, g["fee"], "open", None, res, cities))
+        ft = _fill_time(f)
+        if ft and (g["first"] is None or ft < g["first"]):
+            g["opened"] = o  # the side of your first trade is the side you bet
+        g.setdefault("opened", o)
+        if ft:
+            g["first"] = ft if g["first"] is None or ft < g["first"] else g["first"]
+            g["last"] = ft if g["last"] is None or ft > g["last"] else g["last"]
+
+    def side_price(g, side):
+        if side == "yes":
+            return g["yes_cost"] / g["yes_n"] if g["yes_n"] else None
+        return g["no_cost"] / g["no_n"] if g["no_n"] else None
+
+    def exit_price(g, side):
+        # Leaving a Yes means fills toward No (and the reverse).
+        if side == "yes":
+            return 1 - g["no_cost"] / g["no_n"] if g["no_n"] else None
+        return 1 - g["yes_cost"] / g["yes_n"] if g["yes_n"] else None
+
+    out, seen = [], set()
+    for s in settlements:
+        t = (s.get("ticker") or "").upper()
+        if not t or t in seen:
+            continue
+        seen.add(t)
+        held = _f(s.get("yes_count_fp")) - _f(s.get("no_count_fp"))
+        result = s.get("market_result")
+        r = 1.0 if result == "yes" else 0.0 if result == "no" else (
+            _f(s.get("value")) / 100 if s.get("value") is not None else None)
+        st = None
+        try:
+            st = datetime.fromisoformat(str(s.get("settled_time")).replace("Z", "+00:00"))
+        except ValueError:
+            pass
+        g = per.get(t)
+        if held > 0.005:
+            side = "yes"
+        elif held < -0.005:
+            side = "no"
         else:
-            row = _account_row(j, t, side, avg, g["sell"], g["fee"], "sold",
-                               g["proceeds"] - g["cost"] - g["fee"], res, cities)
-            row["sold_price"] = g["proceeds"] / g["sell"] if g["sell"] else None
+            side = g["opened"] if g else None
+        day = _et_day(st) or _et_day(g and g["last"])
+        if not g or abs(g["net"] - held) > 0.005 or r is None:
+            out.append(_account_row(t, side, None, abs(held), 0.0, "partial", None, res, cities, day))
+            continue
+        pnl = g["cash"] - g["fee"] + held * r
+        if abs(held) <= 0.005:
+            status, n = "sold", max(g["yes_n"], g["no_n"])
+        else:
+            status, n = ("won" if (r >= 0.5) == (side == "yes") else "lost"), abs(held)
+        row = _account_row(t, side, side_price(g, side), n, g["fee"], status, pnl, res, cities, day)
+        if status == "sold":
+            row["sold_price"] = exit_price(g, side)
+        out.append(row)
+    for t, g in sorted(per.items()):
+        if t in seen:
+            continue
+        if g["first"] and g["first"].timestamp() < since and abs(g["net"]) <= 0.005:
+            continue  # closed out before the window
+        if abs(g["net"]) > 0.005:
+            side = "yes" if g["net"] > 0 else "no"
+            out.append(_account_row(t, side, side_price(g, side), abs(g["net"]), g["fee"], "open",
+                                    None, res, cities, _et_day(g["last"])))
+        else:
+            side = g["opened"]
+            row = _account_row(t, side, side_price(g, side), max(g["yes_n"], g["no_n"]), g["fee"],
+                               "sold", g["cash"] - g["fee"], res, cities, _et_day(g["last"]))
+            row["sold_price"] = exit_price(g, side)
             out.append(row)
+    for i, row in enumerate(out, start=1):
+        row["line"] = i
     return out
 
 
-def _account_row(n, ticker, side, price, contracts, fees, status, pnl, res, cities):
+def _account_row(ticker, side, price, contracts, fees, status, pnl, res, cities, day):
     m = res.market(ticker) if TICKER_RE.match(ticker) else None
     city = next((c for c in cities if ticker.startswith(c["series"] + "-")), None)
-    return {"key": f"acct-{ticker}-{side}", "source": "Kalshi account", "line": n, "note": None,
+    note = ("Some of these trades are older than Kalshi lets the app read, so this one is left "
+            "out of the totals." if status == "partial" else None)
+    return {"key": f"acct-{ticker}", "source": "Kalshi account", "line": 0, "note": note,
             "ticker": ticker, "side": side, "price": price,
-            "contracts": int(contracts) if contracts == int(contracts) else round(contracts, 2),
+            "contracts": int(round(contracts)) if abs(contracts - round(contracts)) < 0.005 else round(contracts, 2),
             "fees": round(fees, 2), "status": status, "pnl": None if pnl is None else round(pnl, 2),
             "label": (m or {}).get("label") or ticker,
-            "day": m["market_date"].isoformat() if m and m.get("market_date") else None,
+            # The day you last traded it (or it settled), not the market's own date:
+            # season-long and year-end markets would otherwise all read Dec 31.
+            "day": day,
             "city": city["name"] if city else None,
-            "settled_value": (m or {}).get("expiration_value"), "sold_price": None}
+            "settled_value": (m or {}).get("expiration_value") if city else None, "sold_price": None}
 
 
 def grade_bets(db, kalshi, cfg, now_utc, root, bets_path=None, account=None, environ=None):
@@ -456,6 +549,9 @@ def _store(db, out, problems, now_iso, res, source):
     db.commit()
     graded = sum(1 for b in out if b["status"] in ("won", "lost", "sold"))
     return {"bets": len(out), "graded": graded, "source": source,
+            "partial": sum(1 for b in out if b["status"] == "partial"),
+            "pnl": round(sum(b.get("pnl") or 0 for b in out if b["status"] in ("won", "lost", "sold")), 2),
+            "notes": list(problems),
             "problems": sum(1 for b in out if b["status"] == "problem") + len(problems)}
 
 
@@ -556,6 +652,7 @@ def summary(db):
             "followed": tot([r for r in done if r["followed_pick"]]),
             "own": tot([r for r in done if not r["followed_pick"]]),
             "open": sum(1 for r in rows if r["status"] in ("open", "waiting")),
+            "partial": sum(1 for r in rows if r["status"] == "partial"),
             "source": (db.q("SELECT source FROM bet_meta") or [{"source": "csv"}])[0]["source"],
             "problems": [r["problem"] for r in rows if r["status"] == "problem" and r["problem"]]
             + [p["problem"] for p in db.q("SELECT problem FROM bet_problems")]}
