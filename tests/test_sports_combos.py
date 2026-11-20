@@ -151,6 +151,8 @@ class EndToEnd(unittest.TestCase):
             page = open(path).read()
             self.assertIn("Sports and combos", page)
             self.assertIn("to beat", page)
+            self.assertIn("Closest games", page)
+            self.assertIn("Closest combos", page)
             self.assertNotIn("test-key-123", page)
 
     def test_no_key_no_sports_picks(self):
@@ -161,6 +163,7 @@ class EndToEnd(unittest.TestCase):
             self.assertFalse([u for u in http.calls if "the-odds-api" in u])
             path, g = write_digest(db, cfg, os.path.join(d, "p.html"))
             self.assertIn("Sports picks are off", open(path).read())
+            self.assertNotIn("Closest games", open(path).read())  # nothing compared without a key
 
     def test_bets_split_by_kind(self):
         with tempfile.TemporaryDirectory() as d:
