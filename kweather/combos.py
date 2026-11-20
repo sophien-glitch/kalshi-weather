@@ -165,7 +165,7 @@ def run_combos(up, run_id):
                     "fast: check them before trusting this.")
 
         evs = evaluate(m2, p["chance"], {"fresh": True}, up.cfg["picks"], describe_fn=describe,
-                       min_ev_cents=float(cc.get("min_ev_cents", 5)))
+                       min_ev_cents=float(cc.get("min_ev_cents", 5)), likely=False)
         best = max((e["ev_cents"] for e in evs if e["ev_cents"] is not None), default=None)
         scored.append((best if best is not None else -999, m2, p, evs))
     scored.sort(key=lambda x: -x[0])

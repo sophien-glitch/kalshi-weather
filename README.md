@@ -251,10 +251,15 @@ game prices are still saved):
 2. On GitHub, open the repository, then **Settings → Secrets and variables →
    Actions → New repository secret**. Name it `ODDS_API_KEY` and paste the key.
 
-The free plan gives 500 credits a month. The app asks for each league's odds at
-most every 4 hours and only when Kalshi has games coming up: up to 6 credits a
-day per league, so NFL and NBA (on by default) use at most about 360 a month.
-Adding a third league can run past the free plan. Turn leagues on or off under `sports:` in
+Four leagues are on by default: NFL, NBA, college football and college
+basketball. Each pick names both teams and the start time, so the game is easy
+to find on Kalshi.
+
+The free plan gives 500 credits a month, one per league fetch. The app asks
+for NFL and NBA odds at most every 6 hours and for the college leagues every 12,
+and only when Kalshi has games coming up: at most about 360 credits a month for
+all four. Adding a league or asking more often can run past the free plan (a
+check in the tests catches that). Turn leagues on or off under `sports:` in
 `config.yaml`. The key goes in a request header, never in a web address, and is
 never printed or saved.
 
@@ -266,9 +271,16 @@ model of its own, just Kalshi's price next to what the sportsbooks' over/under
 odds say once their cut is taken out. It covers NBA points, rebounds, assists
 and threes, and NFL passing, rushing and receiving yards and receptions.
 
-It only compares a Kalshi rung when a sportsbook offers the exact same line
-(Kalshi's "25+" is an over/under at 24.5). Most of Kalshi's ladder has no exact
-match and is skipped, so expect few picks. Sportsbook prop lines also move fast
+Each prop names the player's team and the game, for example "Marcus Hale (New
+York) 25+ points, Atlanta at New York, Sat 7:20 PM ET". On Kalshi it's listed as
+"Marcus Hale: 25+" under that game.
+
+When a sportsbook offers the exact same line (Kalshi's "25+" is an over/under at
+24.5), the app uses it directly. For nearby rungs ("20+" or "30+" when the books
+only offer 24.5) it stretches the books' line into an estimate, and the pick
+says so. Estimates are rougher, so they need a bigger gap (8¢, under `props:` in
+`config.yaml`) and only reach rungs close to the books' line. Kalshi has no
+college player props, so those are NBA and NFL only. Sportsbook prop lines also move fast
 on injury and minutes news, so every prop pick says to check the injury report
 first. Picks are practice bets, tracked like the others; nothing is ever bought.
 
@@ -286,6 +298,32 @@ at most every 8 hours per league, only for games in the next 30 hours, and only
 when Kalshi has games coming up: about 900 a month for NBA and a few hundred for
 NFL. Turn leagues on or off under `props:` in `config.yaml`. The key goes in a
 request header, never in a web address, and is never printed or saved.
+
+## Likely, small-gain bets
+
+Below the picks, the page lists bets the app gives at least an 80% chance that
+still come out ahead after Kalshi's fee, just by less than a pick. The table
+shows the chance, the price and the expected gain on $10. They pay little, and
+one loss can wipe out several wins, so keep them small. The app never trusts its
+own odds above 97% for these, since a "sure thing" at 98¢ leaves no room for a
+surprise. They're tracked as practice bets in their own row of the tracker, so
+you can see whether they actually pay. Settings are under `picks: likely:`.
+
+## Open bets: sell or hold
+
+The "Your open bets" table lists each bet you still hold, what you paid, what
+Kalshi would pay you to sell it now (after the fee), and the gain or loss if you
+sold. When the app can price that bet itself (weather, single NBA or NFL games,
+and player props), it adds a call:
+
+- **Sell**: Kalshi pays more now than the bet is worth by the app's odds.
+- **Hold**: the bet is worth more than Kalshi pays to sell it.
+- **Either way**: within 2¢ a contract (`bets: sell_margin_cents`).
+
+Combos and markets the app doesn't cover say "Can't judge". Below that, "Closed:
+sold or settled" shows profit today and over the last 7 days, and each closed
+bet's result. The app only reads your account; selling is always yours to do on
+Kalshi.
 
 ## Changing settings
 

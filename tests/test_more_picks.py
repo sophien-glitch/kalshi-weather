@@ -1,0 +1,104 @@
+"""Checks for likely small-gain bets, open-bet sell or hold calls, and the
+college leagues in the settings."""
+import os
+import tempfile
+import unittest
+
+from kweather.config import load_config
+from kweather.digest import sell_advice
+from kweather.flag import evaluate
+from kweather.storage import DB
+
+CFG = {"paper_stake": 10, "fee_rate": 0.07, "min_price_cents": 3, "max_price_cents": 97,
+       "min_ev_cents": 5, "min_contracts_available": 20,
+       "likely": {"enabled": True, "min_prob": 0.8, "min_ev_cents": 1.5, "max_price_cents": 97,
+                  "max_trusted_prob": 0.97}}
+
+
+def market(yes_ask, no_ask, size=100):
+    return {"yes_ask": yes_ask, "no_ask": no_ask, "yes_ask_size": size, "no_ask_size": size, "label": "x"}
+
+
+def side(evs, s):
+    return next(e for e in evs if e["side"] == s)
+
+
+class Likely(unittest.TestCase):
+    def test_small_sure_gain_is_listed_apart(self):
+        # 93% to win, sold at 90c: about 2.5c after the fee, under the 5c pick bar.
+        e = side(evaluate(market(0.90, 0.12), 0.93, {"fresh": True}, CFG, describe_fn=lambda *a: "r"), "yes")
+        self.assertEqual(e["flagged"], 2)
+        self.assertGreater(e["ev_cents"], 1.5)
+
+    def test_big_gain_is_still_a_pick(self):
+        e = side(evaluate(market(0.80, 0.22), 0.95, {"fresh": True}, CFG, describe_fn=lambda *a: "r"), "yes")
+        self.assertEqual(e["flagged"], 1)
+
+    def test_near_certain_odds_are_not_trusted(self):
+        # The app says 99.9%, but the gain is counted as if it were 97%: at 96c that's nothing left.
+        e = side(evaluate(market(0.96, 0.05), 0.999, {"fresh": True}, CFG, describe_fn=lambda *a: "r"), "yes")
+        self.assertEqual(e["flagged"], 0)
+
+    def test_off_for_combos_and_when_disabled(self):
+        e = side(evaluate(market(0.90, 0.12), 0.93, {"fresh": True}, CFG, describe_fn=lambda *a: "r",
+                          likely=False), "yes")
+        self.assertEqual(e["flagged"], 0)
+        off = dict(CFG, likely=dict(CFG["likely"], enabled=False))
+        e = side(evaluate(market(0.90, 0.12), 0.93, {"fresh": True}, off, describe_fn=lambda *a: "r"), "yes")
+        self.assertEqual(e["flagged"], 0)
+
+    def test_stale_odds_never_count(self):
+        e = side(evaluate(market(0.90, 0.12), 0.93, {"fresh": False}, CFG, describe_fn=lambda *a: "r"), "yes")
+        self.assertEqual(e["flagged"], 0)
+
+
+class SellOrHold(unittest.TestCase):
+    def advice(self, prob, bid, ev_side="yes"):
+        with tempfile.TemporaryDirectory() as d:
+            db = DB(os.path.join(d, "t.db"))
+            db.x("""INSERT INTO evaluations (run_id, category, ticker, side, prob) VALUES (1,'sports','T',?,?)""",
+                 (ev_side, prob))
+            rows = [{"status": "open", "ticker": "T", "side": "yes", "contracts": 10, "price": 0.40,
+                     "bid_now": bid}]
+            return sell_advice(db, 1, rows, load_config())["T"]
+
+    def test_sell_when_kalshi_pays_more_than_it_is_worth(self):
+        a = self.advice(0.55, 0.70)
+        self.assertEqual(a["call"], "sell")
+        self.assertGreater(a["gain"], 2.5)  # bought at 40c, sells at 70c less the fee, 10 contracts
+
+    def test_hold_when_worth_more(self):
+        self.assertEqual(self.advice(0.80, 0.60)["call"], "hold")
+
+    def test_close_call(self):
+        self.assertEqual(self.advice(0.68, 0.70)["call"], "even")
+
+    def test_uses_the_other_side_when_only_that_was_priced(self):
+        self.assertEqual(self.advice(0.20, 0.70, ev_side="no")["call"], "hold")  # Yes worth 80%
+
+    def test_no_call_without_a_price_from_the_app(self):
+        with tempfile.TemporaryDirectory() as d:
+            db = DB(os.path.join(d, "t.db"))
+            rows = [{"status": "open", "ticker": "T", "side": "yes", "contracts": 10, "price": 0.4,
+                     "bid_now": 0.5}]
+            a = sell_advice(db, 1, rows, load_config())["T"]
+            self.assertIsNone(a["call"])
+            self.assertIsNotNone(a["gain"])
+
+
+class Settings(unittest.TestCase):
+    def test_college_leagues_are_on(self):
+        names = {l["name"]: l for l in load_config()["sports"]["leagues"] if l.get("enabled")}
+        self.assertIn("College football", names)
+        self.assertIn("College basketball", names)
+        self.assertEqual(names["College basketball"]["odds_sport"], "basketball_ncaab")
+
+    def test_odds_credits_fit_the_free_plan(self):
+        sc = load_config()["sports"]
+        per_day = sum(24 / float(l.get("odds_every_hours", sc["odds_every_hours"]))
+                      for l in sc["leagues"] if l.get("enabled"))
+        self.assertLessEqual(per_day * 31, 500)
+
+
+if __name__ == "__main__":
+    unittest.main()

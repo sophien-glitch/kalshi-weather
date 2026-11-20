@@ -80,6 +80,38 @@ class Reading(unittest.TestCase):
         self.assertNotIn("secret-abc", s.url + str(s.params))
 
 
+class Estimates(unittest.TestCase):
+    def test_stretching_a_line(self):
+        from kweather.props import estimate_over
+        p, d = estimate_over(24.5, 0.5, 24.5, 1.45)
+        self.assertAlmostEqual(p, 0.5, places=6)
+        self.assertEqual(d, 0)
+        lo, _ = estimate_over(24.5, 0.5, 19.5, 1.45)
+        hi, far = estimate_over(24.5, 0.5, 29.5, 1.45)
+        self.assertGreater(lo, 0.7)
+        self.assertLess(hi, 0.3)
+        self.assertGreater(far, 0.5)
+
+    def test_player_team(self):
+        from kweather.props import player_team
+        codes = {"PHX": "Phoenix", "UTA": "Utah"}
+        self.assertEqual(player_team("KXNBAPTS-26NOV20PHXUTA-PHXCGILLESPIE12-5", codes), "Phoenix")
+        self.assertEqual(player_team("KXNBAPTS-26NOV20PHXUTA-UTALMARKKANEN23-25", codes), "Utah")
+        self.assertIsNone(player_team("KXNBAPTS-26NOV20PHXUTA", codes))
+
+    def test_estimates_can_be_turned_off(self):
+        with tempfile.TemporaryDirectory() as d:
+            cfg = load_config()
+            cfg = dict(cfg, props=dict(cfg["props"], estimate_nearby=False),
+                       cities=[dict(c, enabled=c["name"] == "New York") for c in cfg["cities"]])
+            db = DB(os.path.join(d, "t.db"))
+            up = Updater(cfg, FakeHttp(NOW, cfg["cities"]), db, now_utc=NOW, environ=KEYS)
+            up.run()
+            nba = up.counts["_props"]["leagues"]["NBA"]
+            # Only the rung at the books' exact line is compared.
+            self.assertEqual(nba["compared"] * 3, nba["markets"])
+
+
 class Pipeline(unittest.TestCase):
     def test_props_picks_with_a_key(self):
         with tempfile.TemporaryDirectory() as d:
@@ -87,12 +119,17 @@ class Pipeline(unittest.TestCase):
             c = up.counts["_props"]
             self.assertTrue(c["key"])
             nba = c["leagues"]["NBA"]
-            # Each made-up player has 3 rungs; only the rung at the books' line is compared.
-            self.assertEqual(nba["compared"] * 3, nba["markets"])
+            # Each made-up player has 3 rungs: one at the books' line, two stretched from it.
+            self.assertEqual(nba["compared"], nba["markets"])
+            self.assertEqual(nba["estimated"] * 3, nba["markets"] * 2)
             picks = db.q("SELECT * FROM picks WHERE category='props'")
             self.assertEqual({p["side"] for p in picks}, {"yes"})
             self.assertTrue(all("Marcus Hale" in p["label"] for p in picks))
-            self.assertTrue(all(abs(p["prob"] - 0.55) < 0.02 for p in picks))
+            exact = [p for p in picks if p["model_version"] == "sportsbook-props-v1"]
+            self.assertTrue(exact and all(abs(p["prob"] - 0.55) < 0.02 for p in exact))
+            # The team and the game are in the label, so the bet can be found on Kalshi.
+            self.assertTrue(all("(New York)" in p["label"] and "Atlanta at New York" in p["label"]
+                                for p in picks))
             # The odds are reused within odds_every_hours, not fetched every run.
             sgo_calls = [u for u in up.http.calls if "sportsgameodds" in u]
             Updater(cfg, up.http, db, now_utc=NOW + timedelta(hours=1), environ=KEYS).run()
@@ -100,7 +137,7 @@ class Pipeline(unittest.TestCase):
             path, _ = write_digest(db, cfg, os.path.join(d, "p.html"))
             page = open(path).read()
             self.assertIn("Closest player props", page)
-            self.assertIn("Marcus Hale 25+ points", page)
+            self.assertIn("Marcus Hale (New York) 25+ points", page)
             self.assertNotIn("props-secret-456", page)
 
     def test_no_key_no_props(self):

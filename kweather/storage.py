@@ -93,6 +93,8 @@ class DB:
         # them here, so the cloud's saved copy keeps working.
         self._add_columns("bet_results", {"kind": "TEXT", "legs": "INTEGER"})
         self._add_columns("bet_markets", {"mve_collection": "TEXT", "legs_json": "TEXT"})
+        self._add_columns("picks", {"tier": "TEXT"})          # NULL/'edge' = pick, 'likely' = small gain
+        self._add_columns("bet_results", {"bid_now": "REAL"})  # what an open bet sells for right now
 
     def _add_columns(self, table, cols):
         have = {r["name"] for r in self.conn.execute(f"PRAGMA table_info({table})")}

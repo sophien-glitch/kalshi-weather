@@ -102,6 +102,15 @@ picks:
   paper_stake: 10              # contracts counted per practice bet
   fee_rate: 0.07               # Kalshi taker fee rate (0.07 x C x P x (1-P), rounded up)
   near_misses_to_show: 4       # closest non-picks shown on quiet days
+  # "Likely, small gain": bets the app gives a high chance that still come out
+  # ahead after the fee, just by less than the pick bar. Listed apart from picks.
+  likely:
+    enabled: true
+    min_prob: 0.80             # the app's chance of winning, at least
+    min_ev_cents: 1.5          # expected gain per contract after fees, at least
+    max_price_cents: 97        # skip ones costing more (almost nothing left to win)
+    max_trusted_prob: 0.97     # count the chance as no higher than this (models are least sure near 100%)
+    show: 8                    # how many to list
 
 # Sports, single games. The app has no sports model of its own: it compares
 # Kalshi's price for each team with the sportsbooks' odds (their cut removed).
@@ -111,13 +120,14 @@ sports:
   enabled: true
   odds_key_env: ODDS_API_KEY   # the name of the secret, not the key itself
   odds_regions: us             # US sportsbooks
-  odds_every_hours: 4          # ask for odds at most this often per league (1 credit each time)
+  odds_every_hours: 6          # ask for odds at most this often per league (1 credit each time)
   lookahead_hours: 48          # games starting within this many hours
   min_books: 3                 # skip games fewer sportsbooks have priced
   min_ev_cents: 4              # smallest expected gain per contract, after fees
   # kalshi_series: the ticker start on Kalshi. odds_sport: the league's name at the odds site.
-  # Each enabled league costs up to 6 credits a day (about 180 a month, less on days
-  # with no games); the free plan's 500 a month covers 2 leagues comfortably.
+  # Each odds check costs 1 credit, and the free plan has 500 a month. NFL and NBA
+  # every 6 hours plus college every 12 is at most about 360 a month (less on days
+  # with no games).
   leagues:
     - name: NFL
       kalshi_series: KXNFLGAME
@@ -134,7 +144,13 @@ sports:
     - name: College football
       kalshi_series: KXNCAAFGAME
       odds_sport: americanfootball_ncaaf
-      enabled: false
+      odds_every_hours: 12       # college costs credits too: checked less often
+      enabled: true
+    - name: College basketball
+      kalshi_series: KXNCAAMBGAME
+      odds_sport: basketball_ncaab
+      odds_every_hours: 12
+      enabled: true
 
 # Player props (points, rebounds, passing yards...). Like single games, there's no
 # player model here: Kalshi's price is compared with the sportsbooks' over/under
@@ -150,6 +166,12 @@ props:
   lookahead_hours: 30          # games starting within this many hours
   min_books: 2                 # sportsbooks that must list the same line
   min_ev_cents: 5              # smallest expected gain per contract, after fees
+  # Kalshi's ladders (5+, 10+, 15+...) rarely match a book's line exactly. When
+  # they don't, the app stretches the nearest book line to Kalshi's rung with a
+  # rough bell curve, only for rungs close to that line, and asks for a bigger gap.
+  estimate_nearby: true
+  estimate_max_spreads: 1.5    # how far from the book's line (in typical swings)
+  estimate_min_ev_cents: 8     # bigger bar, because it's a rougher guess
   leagues:
     - name: NBA
       game_series: KXNBAGAME   # the league's game series under sports: (must be on there)
@@ -193,6 +215,9 @@ bets:
   # Kalshi account"), bets come from your account instead of this file, going
   # back this many days.
   account_days: 120
+  # Open bets get a Sell or Hold call when the app prices the same market. It
+  # says Sell only when selling beats holding by at least this much per contract.
+  sell_margin_cents: 2
   # Optional: a CSV you download from Kalshi's account history, instead of
   # typing bets. Off while file is blank. The app never guesses columns: copy
   # the exact column names from the first line of your file into `columns`.

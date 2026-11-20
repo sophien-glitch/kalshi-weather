@@ -23,6 +23,14 @@ GAME_DATE_RE = re.compile(r"-(\d{2})([A-Z]{3})(\d{2})")
 EASTERN = timezone(timedelta(hours=-5))
 
 
+def game_time(start):
+    """A game's start for people, Eastern time: 'Fri 7:30 PM'."""
+    if not start:
+        return ""
+    t = start.astimezone(EASTERN)
+    return f"{t.strftime('%a')} {t.strftime('%I:%M %p').lstrip('0')} ET"
+
+
 def game_date(event_ticker):
     """KXNFLGAME-25OCT06KCJAC -> date(2025, 10, 6)."""
     m = GAME_DATE_RE.search(event_ticker or "")
@@ -103,12 +111,13 @@ def run_sports(up, run_id, environ=None):
         return out
     key = odds_key(sc, environ)
     out["key"] = bool(key)
-    every = float(sc.get("odds_every_hours", 4))
+    every_default = float(sc.get("odds_every_hours", 4))
     lookahead = timedelta(hours=float(sc.get("lookahead_hours", 48)))
     min_books = int(sc.get("min_books", 3))
     today_et = up.now.astimezone(EASTERN).date()
     for lg in _leagues(up.cfg):
         name = lg["name"]
+        every = float(lg.get("odds_every_hours", every_default))
         c = out["leagues"].setdefault(name, {"games": 0, "matched": 0, "picks": 0})
         try:
             raw = up.kalshi.open_markets(lg["kalshi_series"])
@@ -178,7 +187,7 @@ def run_sports(up, run_id, environ=None):
                 ctx = {"fresh": not started and age_h <= every + 1,
                        "stale_reason": "the game has started" if started else "sportsbook odds are out of date"}
                 team, opp = m["label"], other[m["label"]]
-                label = f"{team} to beat {opp}"
+                label = f"{team} to beat {opp}, {game_time(start)}"
                 m2 = dict(m, label=label)
 
                 def describe(side, prob, price, fee, ev_c, team=team, opp=opp, n=ev["_books"]):
