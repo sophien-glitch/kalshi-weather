@@ -1,0 +1,111 @@
+# Runs the Kalshi weather app in the cloud and publishes the page to Cloudflare Pages.
+# Read-only: no Kalshi login, nothing is ever bet. The only secrets it uses are the
+# two Cloudflare repository secrets below, read from GitHub, never stored in a file.
+name: Kalshi weather
+
+on:
+  schedule:
+    # Cron times are UTC. 11:00-23:00 and 00:00-02:00 UTC = 6 AM-9 PM Eastern in
+    # winter (EST). In summer (EDT) the same runs land an hour later: 7 AM-10 PM ET.
+    # Minute 5 avoids GitHub's busiest moment at the top of the hour; scheduled
+    # runs can still start a few minutes late.
+    - cron: "5 11-23,0-2 * * *"
+  workflow_dispatch: # the "Run workflow" button on the Actions tab
+
+# Never two copies at once: a new run waits for the current one to finish.
+concurrency:
+  group: kalshi-weather
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: write # lets the run delete its own old database caches
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install
+        run: pip install -r requirements.txt
+
+      - name: Restore the database
+        uses: actions/cache/restore@v6
+        with:
+          path: data/weather.db
+          key: weather-db-${{ github.run_id }}
+          restore-keys: weather-db-
+
+      - name: Check the live data sources (manual runs only)
+        if: github.event_name == 'workflow_dispatch'
+        continue-on-error: true # a failed check is shown in the log but doesn't stop the update
+        run: python run.py check
+
+      - name: Update
+        run: python run.py
+
+      - name: Save the database
+        if: always() && hashFiles('data/weather.db') != ''
+        uses: actions/cache/save@v6
+        with:
+          path: data/weather.db
+          key: weather-db-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Delete older database caches (keeps the newest 5)
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh cache list --repo "$GITHUB_REPOSITORY" --key weather-db- --sort created_at --order desc \
+            --limit 100 --json id --jq '.[5:][].id' |
+            xargs -r -n1 gh cache delete --repo "$GITHUB_REPOSITORY"
+
+      # Weekly backup: the first scheduled run on Monday (11:xx UTC).
+      - name: Is this the weekly backup run?
+        id: weekly
+        run: |
+          if [ "${{ github.event_name }}" = schedule ] && [ "$(date -u +%u%H)" = 111 ]; then
+            echo "yes=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload weekly database backup
+        if: steps.weekly.outputs.yes == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: weather-db-${{ github.run_id }}
+          path: data/weather.db
+          retention-days: 14
+
+      - name: Prepare the page
+        run: cp output/today.html output/index.html
+
+      - name: Publish to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER: npx --yes wrangler@4.156.2
+          PROJECT: kalshi-weather
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::Add the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID repository secrets first."
+            exit 1
+          fi
+          status=$(curl -s -o /dev/null -w '%{http_code}' \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/$PROJECT")
+          if [ "$status" = 404 ]; then
+            echo "Creating Cloudflare Pages project $PROJECT"
+            $WRANGLER pages project create "$PROJECT" --production-branch main
+          elif [ "$status" != 200 ]; then
+            echo "::error::Cloudflare answered $status when looking up the project. Check both secrets."
+            exit 1
+          fi
+          $WRANGLER pages deploy output --project-name "$PROJECT" --branch main --commit-dirty=true

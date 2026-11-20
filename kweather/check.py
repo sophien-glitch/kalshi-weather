@@ -1,0 +1,103 @@
+"""`python run.py check`: tests every live data source once and explains
+what it found in plain words. Saves nothing. Run it first on a new computer."""
+from datetime import timedelta
+
+from .config import enabled_cities
+from .pipeline import city_today, lst_midnight_utc
+from .sources import nws, openmeteo
+from .model import yes_range
+from .sources.kalshi import KalshiClient, parse_market
+
+OK, BAD, NOTE = "  OK  ", "  !!  ", "  ..  "
+
+
+def run_check(cfg, http, now_utc, out=print):
+    problems = 0
+    k = KalshiClient(http, cfg["kalshi"]["base_urls"])
+    for city in enabled_cities(cfg):
+        out(f"\n{city['name']} ({city['series']}, station {city['station']})")
+        today = city_today(city, now_utc)
+        days = {today, today + timedelta(days=1)}
+
+        # Kalshi
+        try:
+            raw = k.open_markets(city["series"])
+            ms = [parse_market(m) for m in raw]
+            mine = [m for m in ms if m["market_date"] in days]
+            if not raw:
+                problems += 1
+                out(f"{BAD}Kalshi: no open markets in series {city['series']}. Check the series name on Kalshi.")
+            else:
+                out(f"{OK}Kalshi: {len(raw)} open ranges, {len(mine)} for today/tomorrow (via {k.working_base})")
+                missing = [f for f in ("strike_type", "yes_ask", "yes_bid") if mine and mine[0][f] is None]
+                if missing:
+                    problems += 1
+                    out(f"{BAD}Kalshi fields missing: {', '.join(missing)}. The field names may have changed.")
+                for m in sorted(mine, key=lambda m: (m["market_date"], m["floor"] if m["floor"] is not None else -999))[:8]:
+                    rng, note = yes_range(m)
+                    out(f"{NOTE}{m['market_date']} {m['label']:<16} type={m['strike_type']} "
+                        f"floor={m['floor']} cap={m['cap']} -> Yes if high in {rng}; "
+                        f"Yes {m['yes_bid']}/{m['yes_ask']}, {m['yes_ask_size']} available")
+                    if note:
+                        problems += 1
+                        out(f"{BAD}{note}")
+                    elif rng is None:
+                        problems += 1
+                        out(f"{BAD}Can't tell which temperatures win '{m['label']}'; it will be skipped")
+                rules = (ms[0]["rules_primary"] or "")
+                names = [city["station_name"], city.get("rules_code") or ""]
+                hit = next((n for n in names if n and n.lower() in rules.lower()), None)
+                if hit:
+                    out(f"{OK}Rules name {hit}, which matches config.yaml")
+                else:
+                    problems += 1
+                    out(f"{BAD}Rules don't mention '{city['station_name']}'. Read them and fix the station:")
+                    out(f"      {rules[:300]}")
+        except Exception as e:
+            problems += 1
+            out(f"{BAD}Kalshi: {e}")
+
+        # Open-Meteo
+        for ens, cands in cfg["forecast"]["models"].items():
+            try:
+                name, raw = openmeteo.fetch_model(http, city["lat"], city["lon"], cands)
+                series = list(openmeteo.member_series(raw))
+                highs = {}
+                for _, s in series:
+                    for d, v in openmeteo.daily_highs(s, city["utc_offset_standard"]).items():
+                        highs.setdefault(d, []).append(v)
+                cover = ", ".join(f"{d}: {len(v)} highs, avg {sum(v) / len(v):.0f}°F"
+                                  for d, v in sorted(highs.items()) if d in days)
+                out(f"{OK}Forecast {ens}: model '{name}', {len(series)} members. {cover or 'no full days for today/tomorrow'}")
+                if name != cands[0]:
+                    out(f"{NOTE}  '{cands[0]}' didn't work; consider moving '{name}' to the front in config.yaml")
+            except Exception as e:
+                problems += 1
+                out(f"{BAD}Forecast {ens}: none of {cands} worked ({e})")
+
+        # NWS
+        try:
+            highs, _ = nws.forecast_highs(http, city["lat"], city["lon"])
+            txt = ", ".join(f"{d}: {h:.0f}°F" for d, h in sorted(highs.items()) if d in days)
+            out(f"{OK}NWS forecast: {txt or 'no daytime highs for today/tomorrow'}")
+        except Exception as e:
+            problems += 1
+            out(f"{BAD}NWS forecast: {e}")
+        try:
+            start = lst_midnight_utc(city, today).strftime("%Y-%m-%dT%H:%M:%SZ")
+            obs, _ = nws.observations(http, city["station"], start)
+            if obs:
+                hi = max(v for _, v in obs)
+                out(f"{OK}Live readings at {city['station']}: {len(obs)} today, highest so far {hi:.0f}°F")
+            else:
+                out(f"{NOTE}Live readings at {city['station']}: none yet today (normal just after midnight)")
+        except Exception as e:
+            problems += 1
+            out(f"{BAD}Live readings: {e}")
+
+    out("")
+    if problems:
+        out(f"{problems} thing(s) need a look. Copy this output into Claude Code and ask it to fix them.")
+    else:
+        out("Everything answered. You're ready for: python run.py")
+    return problems

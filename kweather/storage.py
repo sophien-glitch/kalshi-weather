@@ -1,0 +1,102 @@
+"""Everything the app sees is saved here (SQLite, one file), with timestamps,
+so a better model can be tested on past days later.
+
+Picks use a general shape (market, side, probability, price, model version,
+result) that works for any Kalshi market, not just weather."""
+import json
+import os
+import sqlite3
+import zlib
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS runs (
+  id INTEGER PRIMARY KEY, started_at TEXT, kind TEXT, notes TEXT
+);
+CREATE TABLE IF NOT EXISTS raw_responses (
+  id INTEGER PRIMARY KEY, run_id INTEGER, fetched_at TEXT, source TEXT, key TEXT, body BLOB
+);
+CREATE TABLE IF NOT EXISTS market_snapshots (
+  run_id INTEGER, fetched_at TEXT, category TEXT, city TEXT, series TEXT,
+  ticker TEXT, event_ticker TEXT, market_date TEXT, label TEXT,
+  strike_type TEXT, floor REAL, cap REAL,
+  yes_bid REAL, yes_ask REAL, no_bid REAL, no_ask REAL,
+  yes_ask_size REAL, no_ask_size REAL, volume REAL, status TEXT
+);
+CREATE TABLE IF NOT EXISTS forecast_members (
+  run_id INTEGER, fetched_at TEXT, city TEXT, station TEXT, market_date TEXT,
+  ensemble TEXT, model_name TEXT, member TEXT, high_f REAL
+);
+CREATE TABLE IF NOT EXISTS official_forecasts (
+  run_id INTEGER, fetched_at TEXT, city TEXT, market_date TEXT, high_f REAL
+);
+CREATE TABLE IF NOT EXISTS observations (
+  run_id INTEGER, fetched_at TEXT, city TEXT, station TEXT, obs_time TEXT, temp_f REAL,
+  UNIQUE (station, obs_time)
+);
+CREATE TABLE IF NOT EXISTS evaluations (
+  run_id INTEGER, evaluated_at TEXT, category TEXT, city TEXT, ticker TEXT,
+  event_ticker TEXT, market_date TEXT, label TEXT, side TEXT,
+  prob REAL, price REAL, fee REAL, ev_cents REAL, contracts_available REAL,
+  flagged INTEGER, skip_reason TEXT, model_version TEXT, reason TEXT
+);
+CREATE TABLE IF NOT EXISTS picks (
+  id INTEGER PRIMARY KEY, created_at TEXT, last_flagged_at TEXT, run_id INTEGER,
+  category TEXT, city TEXT, ticker TEXT, event_ticker TEXT, market_date TEXT,
+  label TEXT, side TEXT, prob REAL, price REAL, fee REAL, ev_cents REAL,
+  contracts_available REAL, stake INTEGER, model_version TEXT, reason TEXT,
+  mode TEXT DEFAULT 'practice',
+  result TEXT, settled_value TEXT, settled_at TEXT, pnl_dollars REAL,
+  UNIQUE (ticker, side)
+);
+CREATE TABLE IF NOT EXISTS settlements (
+  ticker TEXT PRIMARY KEY, event_ticker TEXT, result TEXT, settled_value TEXT, recorded_at TEXT
+);
+"""
+
+
+class DB:
+    def __init__(self, path):
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+        self.conn = sqlite3.connect(path)
+        self.conn.row_factory = sqlite3.Row
+        self.conn.executescript(SCHEMA)
+
+    def q(self, sql, args=()):
+        return self.conn.execute(sql, args).fetchall()
+
+    def x(self, sql, args=()):
+        cur = self.conn.execute(sql, args)
+        return cur.lastrowid
+
+    def many(self, sql, rows):
+        self.conn.executemany(sql, rows)
+
+    def commit(self):
+        self.conn.commit()
+
+    def start_run(self, now_iso, kind):
+        rid = self.x("INSERT INTO runs (started_at, kind) VALUES (?, ?)", (now_iso, kind))
+        self.commit()
+        return rid
+
+    def finish_run(self, run_id, notes):
+        self.x("UPDATE runs SET notes=? WHERE id=?", (json.dumps(notes), run_id))
+        self.commit()
+
+    def save_raw(self, run_id, now_iso, source, key, obj):
+        body = zlib.compress(json.dumps(obj).encode())
+        self.x("INSERT INTO raw_responses (run_id, fetched_at, source, key, body) VALUES (?,?,?,?,?)",
+               (run_id, now_iso, source, key, body))
+
+    def prune_raw(self, cutoff_iso):
+        """Deletes saved raw replies fetched before cutoff_iso and shrinks the
+        file. Returns how many were deleted."""
+        n = self.conn.execute("DELETE FROM raw_responses WHERE fetched_at < ?", (cutoff_iso,)).rowcount
+        self.commit()
+        if n:
+            self.conn.execute("VACUUM")
+        return n
+
+    def load_raw(self, raw_id):
+        row = self.q("SELECT body FROM raw_responses WHERE id=?", (raw_id,))
+        return json.loads(zlib.decompress(row[0]["body"])) if row else None

@@ -1,0 +1,92 @@
+"""Prices every range on both sides and decides which are worth showing you.
+
+A pick needs all of these: expected gain per contract after fees at or above
+your minimum, enough contracts at that price, a price that isn't a near-sure
+thing, and a fresh forecast. Every range is saved either way, flagged or not,
+so the log can later show whether the app's percentages come true."""
+from .fees import fee_per_contract
+
+
+def _cents(x):
+    return f"{x * 100:.0f}¢"
+
+
+def pct(x):
+    """Percent for people: never shows a flat 0% or 100% for something uncertain."""
+    if x is None:
+        return ""
+    if x >= 0.995:
+        return "99%+"
+    if x < 0.005:
+        return "under 1%"
+    return f"{x:.0%}"
+
+
+def about(x):
+    if x >= 0.995:
+        return "over 99%"
+    if x < 0.005:
+        return "less than 1%"
+    return f"about {x:.0%}"
+
+
+def describe(side, city, date_str, label, prob, p_yes, price, fee, ev_cents, ctx):
+    if side == "yes":
+        s = (f"Forecasts put {city}'s high on {date_str} at {label} {about(prob)} of the time. "
+             f"Kalshi sells Yes at {_cents(price)}.")
+    else:
+        s = (f"Forecasts give {city}'s high on {date_str} {about(p_yes)} odds of landing at {label}, "
+             f"so No should win {about(prob)} of the time. Kalshi sells No at {_cents(price)}.")
+    s += f" After the {fee * 100:.1f}¢ fee, that's about {ev_cents:.1f}¢ expected gain per contract."
+    extras = []
+    summ = ctx.get("summary")
+    if summ:
+        extras.append(f"Most likely high {summ['most_likely']}°F, likely range "
+                      f"{summ['low']} to {summ['high']}°F ({ctx.get('members', 0)} forecast runs)")
+    if ctx.get("nws_high") is not None:
+        extras.append(f"official NWS forecast {ctx['nws_high']:.0f}°F")
+    if ctx.get("obs_max") is not None:
+        extras.append(f"highest reading so far today {ctx['obs_max']:.0f}°F")
+    if extras:
+        s += " " + "; ".join(extras)[0].upper() + "; ".join(extras)[1:] + "."
+    return s
+
+
+def evaluate(market, p_yes, ctx, picks_cfg):
+    """Returns two evaluations (Yes and No) for one market."""
+    stake = int(picks_cfg.get("paper_stake", 10))
+    rate = float(picks_cfg.get("fee_rate", 0.07))
+    lo = picks_cfg.get("min_price_cents", 3) / 100
+    hi = picks_cfg.get("max_price_cents", 97) / 100
+    out = []
+    no_ask = market.get("no_ask")
+    if no_ask is None and market.get("yes_bid") is not None:
+        no_ask = 1 - market["yes_bid"]
+    sides = [
+        ("yes", p_yes, market.get("yes_ask"), market.get("yes_ask_size")),
+        ("no", 1 - p_yes, no_ask, market.get("no_ask_size")),
+    ]
+    for side, prob, price, size in sides:
+        ev = {"side": side, "prob": prob, "price": price, "fee": None, "ev_cents": None,
+              "contracts_available": size, "flagged": 0, "skip_reason": None, "reason": None}
+        if price is None or price <= 0 or price >= 1:
+            ev["skip_reason"] = "no one is selling at the moment"
+        elif not (lo <= price <= hi):
+            ev["skip_reason"] = f"price {_cents(price)} is outside {_cents(lo)} to {_cents(hi)}"
+        else:
+            fee = fee_per_contract(price, stake, rate)
+            ev_c = (prob - price - fee) * 100
+            ev["fee"], ev["ev_cents"] = fee, ev_c
+            if not ctx.get("fresh", True):
+                ev["skip_reason"] = "forecast is out of date"
+            elif ev_c < picks_cfg.get("min_ev_cents", 5):
+                ev["skip_reason"] = f"expected gain {ev_c:.1f}¢ is under {picks_cfg.get('min_ev_cents', 5)}¢"
+            elif size is None or size < picks_cfg.get("min_contracts_available", 20):
+                have = "unknown" if size is None else f"{size:.0f}"
+                ev["skip_reason"] = f"only {have} contracts available at that price"
+            else:
+                ev["flagged"] = 1
+                ev["reason"] = describe(side, ctx["city"], ctx["date_str"], market["label"],
+                                        prob, p_yes, price, fee, ev_c, ctx)
+        out.append(ev)
+    return out

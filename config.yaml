@@ -1,0 +1,116 @@
+# Settings for your Kalshi weather app.
+# Change anything here and save. No code edits needed.
+
+# The National Weather Service asks apps to include a way to reach the person
+# running them. Your email is only sent to weather.gov in the request header.
+# Optional, but polite. Leave blank to skip.
+contact_email: ""
+
+# Every raw reply from Kalshi, Open-Meteo and the Weather Service is saved in
+# data/weather.db. Each run deletes saved replies older than this many days to
+# keep the database small. The forecasts, prices and results pulled out of them
+# are kept forever. Set to 0 to keep every raw reply.
+keep_raw_days: 30
+
+# Kalshi's public market data (read-only, no account, no keys).
+kalshi:
+  base_urls:
+    - https://api.elections.kalshi.com/trade-api/v2
+    - https://external-api.kalshi.com/trade-api/v2
+
+# Cities to watch. Each one must match the station named in that market's
+# rules on Kalshi. `python run.py check` prints the rules so you can confirm.
+#   utc_offset_standard: the city's offset from UTC in winter (standard time).
+#   Climate reports use standard time all year, so this never changes in summer.
+#   bias_f: add this many degrees to every forecast for this city. Leave at 0
+#   until a few weeks of results show the forecasts run warm or cold here.
+cities:
+  - name: New York
+    series: KXHIGHNY
+    station: KNYC
+    station_name: Central Park
+    rules_code: CLINYC
+    lat: 40.7789
+    lon: -73.9692
+    utc_offset_standard: -5
+    bias_f: 0
+    enabled: true
+  - name: Chicago
+    series: KXHIGHCHI
+    station: KMDW
+    station_name: Midway
+    rules_code: CLIMDW
+    lat: 41.7861
+    lon: -87.7522
+    utc_offset_standard: -6
+    bias_f: 0
+    enabled: true
+  - name: Miami
+    series: KXHIGHMIA
+    station: KMIA
+    station_name: Miami International
+    rules_code: CLIMIA
+    lat: 25.7881
+    lon: -80.3169
+    utc_offset_standard: -5
+    bias_f: 0
+    enabled: false
+  - name: Austin
+    series: KXHIGHAUS
+    station: KAUS
+    station_name: Austin-Bergstrom
+    rules_code: CLIAUS
+    lat: 30.1831
+    lon: -97.6799
+    utc_offset_standard: -6
+    bias_f: 0
+    enabled: false
+  - name: Denver
+    series: KXHIGHDEN
+    station: KDEN
+    station_name: Denver International
+    rules_code: CLIDEN
+    lat: 39.8466
+    lon: -104.6562
+    utc_offset_standard: -7
+    bias_f: 0
+    enabled: false
+
+# Forecast settings.
+forecast:
+  # Each ensemble is listed with names to try, in order. Open-Meteo has renamed
+  # models before; the app uses the first name that works and `check` tells you which.
+  models:
+    gfs: [gfs025, ncep_gefs025, gfs_seamless]
+    ecmwf: [ecmwf_ifs025, ecmwf_ifs025_ensemble, ecmwf_ifs04]
+    icon: [icon_seamless, dwd_icon_seamless_eps, icon_global]
+  # Forecast runs tend to agree with each other more than reality does.
+  # Each run is spread over a few degrees either side by this much (in °F).
+  member_spread_f: 1.5
+  # Skip a city if its newest saved forecast is older than this.
+  max_forecast_age_hours: 6
+  # Live readings come from hourly reports and can be off by a degree after
+  # rounding, so the "can't go lower than" floor sits this far below them.
+  obs_floor_margin_f: 1
+
+# When a bet is worth showing you.
+picks:
+  min_ev_cents: 5              # smallest expected gain per contract, after fees
+  min_contracts_available: 20  # skip prices with too little behind them
+  min_price_cents: 3           # ignore near-certain long shots and sure things
+  max_price_cents: 97
+  paper_stake: 10              # contracts counted per practice bet
+  fee_rate: 0.07               # Kalshi taker fee rate (0.07 x C x P x (1-P), rounded up)
+  near_misses_to_show: 4       # closest non-picks shown on quiet days
+
+# Morning email. Off until you set it up (see README, "Turning on the email").
+email:
+  enabled: false
+  to: ""
+  from: ""
+  send_at_hour_et: 7   # one email a day, on the first run at or after this hour (Eastern)
+  smtp_host: smtp.gmail.com
+  smtp_port: 587
+  # The app password is read from the environment variable named here,
+  # never stored in this file.
+  password_env: KALSHI_WEATHER_EMAIL_PASSWORD
