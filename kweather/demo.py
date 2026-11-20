@@ -25,6 +25,20 @@ CITY_SETUP = {
 }
 
 
+# Made-up games: (series, away code, home code, away label, home label,
+# away full name, home full name, home team's true chance, Kalshi crowd lean on home).
+GAMES = [
+    ("KXNFLGAME", "KC", "JAC", "Kansas City", "Jacksonville", "Kansas City Chiefs",
+     "Jacksonville Jaguars", 0.38, 0.0),
+    ("KXNFLGAME", "NYG", "PHI", "New York", "Philadelphia", "New York Giants",
+     "Philadelphia Eagles", 0.78, -0.08),   # Kalshi too low on Philadelphia: a pick
+    ("KXNBAGAME", "ATL", "NYK", "Atlanta", "New York", "Atlanta Hawks", "New York Knicks", 0.66, 0.01),
+    ("KXNBAGAME", "LAL", "BOS", "Los Angeles L", "Boston", "Los Angeles Lakers",
+     "Boston Celtics", 0.61, 0.0),
+]
+ODDS_SPORT = {"americanfootball_nfl": "KXNFLGAME", "basketball_nba": "KXNBAGAME"}
+
+
 def _seed(*parts):
     return zlib.crc32("|".join(str(p) for p in parts).encode())
 
@@ -59,6 +73,8 @@ class FakeHttp:
         host, path = urlparse(url).netloc, urlparse(url).path
         if "kalshi" in host:
             return self._kalshi(path, params)
+        if "the-odds-api" in host:
+            return self._odds(path)
         if "open-meteo" in host:
             return self._openmeteo(params)
         if "weather.gov" in host:
@@ -115,9 +131,132 @@ class FakeHttp:
             out.append(m)
         return out
 
+    # ---------- sports and combos ----------
+    def _game_day(self):
+        return (self.now - timedelta(hours=5)).date()
+
+    def _game_events(self, series, days, settled_before=None):
+        out = []
+        for d in days:
+            for g in GAMES:
+                if g[0] != series:
+                    continue
+                s_, a, h, al, hl, af, hf, p_home, lean = g
+                evt = f"{series}-{d.year % 100:02d}{MONTH_NAMES[d.month]}{d.day:02d}{a}{h}"
+                settled = settled_before is not None and d < settled_before
+                home_won = random.Random(_seed("game", evt)).random() < p_home
+                for code, label, p in ((a, al, 1 - p_home - lean), (h, hl, p_home + lean)):
+                    bid, ask = round(p - 0.01, 2), round(p + 0.01, 2)
+                    m = {"ticker": f"{evt}-{code}", "event_ticker": evt, "market_type": "binary",
+                         "yes_sub_title": label, "no_sub_title": label,
+                         "yes_bid_dollars": f"{bid:.4f}", "yes_ask_dollars": f"{ask:.4f}",
+                         "no_bid_dollars": f"{1 - ask:.4f}", "no_ask_dollars": f"{1 - bid:.4f}",
+                         "yes_bid_size_fp": "400.00", "yes_ask_size_fp": "350.00", "volume_fp": "25000.00",
+                         "status": "active", "result": "", "expiration_value": "",
+                         "close_time": f"{(d + timedelta(days=14)).isoformat()}T00:00:00Z",
+                         "expected_expiration_time": f"{(d + timedelta(days=1)).isoformat()}T04:00:00Z",
+                         "rules_primary": f"If {label} wins the game, the market resolves to Yes."}
+                    if settled:
+                        won = (code == h) == home_won
+                        m.update(status="finalized", result="yes" if won else "no")
+                    out.append(m)
+        return out
+
+    def _odds(self, path):
+        sport = path.rstrip("/").split("/")[-2]
+        series = ODDS_SPORT.get(sport)
+        d = self._game_day() + timedelta(days=1)
+        out = []
+        for g in GAMES:
+            if g[0] != series:
+                continue
+            s_, a, h, al, hl, af, hf, p_home, lean = g
+            books = []
+            for i, key in enumerate(("draftkings", "fanduel", "betmgm", "caesars")):
+                wob = random.Random(_seed("book", key, h)).uniform(-0.01, 0.01)
+                ph, pa = p_home + wob + 0.0225, 1 - p_home - wob + 0.0225
+                books.append({"key": key, "title": key, "markets": [{"key": "h2h", "outcomes": [
+                    {"name": hf, "price": round(1 / ph, 3)}, {"name": af, "price": round(1 / pa, 3)}]}]})
+            out.append({"id": f"demo{a}{h}", "sport_key": sport,
+                        "commence_time": f"{(d + timedelta(days=1)).isoformat()}T00:20:00Z",
+                        "home_team": hf, "away_team": af, "bookmakers": books})
+        return out
+
+    def _all_sports_markets(self):
+        t = self._game_day()
+        ms = []
+        for series in {g[0] for g in GAMES}:
+            ms += self._game_events(series, (t - timedelta(days=1), t + timedelta(days=1)), settled_before=t)
+        return {m["ticker"]: m for m in ms}
+
+    def _combos(self):
+        """Three made-up combos: one fairly priced, one cheap, one from a single game."""
+        sm = self._all_sports_markets()
+        d = self._game_day() + timedelta(days=1)
+        tag = f"{d.year % 100:02d}{MONTH_NAMES[d.month]}{d.day:02d}"
+        open_ = {t: m for t, m in sm.items() if m["status"] == "active"}
+
+        def leg(t, side="yes"):
+            return {"event_ticker": open_[t]["event_ticker"], "market_ticker": t, "side": side}
+
+        nfl = sorted(t for t in open_ if t.startswith("KXNFLGAME"))
+        nba = sorted(t for t in open_ if t.startswith("KXNBAGAME"))
+        specs = [("A", [nfl[-1], nba[-1]], 1.30), ("B", [nfl[0], nba[0]], 0.45),
+                 ("C", [nfl[0], nfl[1]], 1.20)]
+        out = []
+        for name, legs, mult in specs:
+            p = 1.0
+            for t in legs:
+                m = open_[t]
+                p *= (float(m["yes_bid_dollars"]) + float(m["yes_ask_dollars"])) / 2
+            ask = min(0.97, round(p * mult, 2))
+            bid = max(0.01, round(ask - 0.02, 2))
+            evt = f"KXMVEDEMOSPORTS-{tag}{name}"
+            out.append({"ticker": f"{evt}-1", "event_ticker": evt, "market_type": "binary",
+                        "yes_sub_title": "combo", "mve_collection_ticker": "KXMVEDEMOSPORTS",
+                        "mve_selected_legs": [leg(t) for t in legs],
+                        "yes_bid_dollars": f"{bid:.4f}", "yes_ask_dollars": f"{ask:.4f}",
+                        "no_bid_dollars": f"{1 - ask:.4f}", "no_ask_dollars": f"{1 - bid:.4f}",
+                        "yes_bid_size_fp": "60.00", "yes_ask_size_fp": "80.00", "volume_fp": "900.00",
+                        "status": "active", "result": "", "expiration_value": "",
+                        "expected_expiration_time": f"{(d + timedelta(days=1)).isoformat()}T04:00:00Z",
+                        "close_time": f"{(d + timedelta(days=14)).isoformat()}T00:00:00Z"})
+        return {m["ticker"]: m for m in out}
+
     def _kalshi(self, path, params):
         if path.endswith("/markets/orderbooks"):
             return {"orderbooks": []}
+        if "/series/" in path:
+            s = path.rsplit("/", 1)[1]
+            if any(g[0] == s for g in GAMES):
+                return {"series": {"ticker": s, "category": "Sports", "title": s}}
+            if s in self.cities:
+                return {"series": {"ticker": s, "category": "Climate and Weather", "title": s}}
+            raise HttpError(path, 404, "demo: no such series")
+        if path.endswith("/events/multivariate"):
+            combos = self._combos()
+            return {"events": [{"event_ticker": m["event_ticker"], "series_ticker": "KXMVEDEMOSPORTS",
+                                "markets": [m]} for m in combos.values()], "cursor": ""}
+        if path.endswith("/markets") and params.get("tickers"):
+            pool = dict(self._all_sports_markets(), **self._combos())
+            want = str(params["tickers"]).split(",")
+            return {"markets": [pool[t] for t in want if t in pool], "cursor": ""}
+        if "/markets/" in path and (path.rsplit("/", 1)[1].startswith("KXMVE") or
+                                    any(path.rsplit("/", 1)[1].startswith(g[0]) for g in GAMES)):
+            pool = dict(self._all_sports_markets(), **self._combos())
+            t = path.rsplit("/", 1)[1]
+            if t in pool:
+                return {"market": pool[t]}
+            raise HttpError(path, 404, "demo: no such market")
+        if path.endswith("/markets") and any(params.get("series_ticker") == g[0] for g in GAMES):
+            t = self._game_day()
+            ms = self._game_events(params["series_ticker"], (t - timedelta(days=1), t + timedelta(days=1)),
+                                   settled_before=t)
+            return {"markets": [m for m in ms if m["status"] == "active"], "cursor": ""}
+        if path.endswith("/markets") and str(params.get("event_ticker", "")).startswith(("KXNFL", "KXNBA", "KXMVE")):
+            pool = dict(self._all_sports_markets(), **self._combos())
+            return {"markets": [m for m in pool.values() if m["event_ticker"] == params["event_ticker"]],
+                    "cursor": ""}
         if "/markets/" in path and not path.endswith("/markets/orderbooks"):
             ticker = path.rsplit("/", 1)[1]
             evt = "-".join(ticker.split("-")[:2])
@@ -230,8 +369,10 @@ def demo_bets_csv(db):
         return f"{int(m)}/{int(dd)}"
 
     rows = ["day,city,range,side,price,contracts,fees,sold_price,ticker,note"]
-    settled = (db.q("""SELECT * FROM picks WHERE result='won' ORDER BY market_date LIMIT 1""")
-               + db.q("""SELECT * FROM picks WHERE result='lost' ORDER BY market_date LIMIT 1"""))
+    settled = (db.q("""SELECT * FROM picks WHERE result='won' AND category='weather'
+                       ORDER BY market_date LIMIT 1""")
+               + db.q("""SELECT * FROM picks WHERE result='lost' AND category='weather'
+                         ORDER BY market_date LIMIT 1"""))
     for i, p in enumerate(settled):
         fees = "0" if i == 1 else ""
         note = "limit order, no fee" if i == 1 else "followed the app"
@@ -239,16 +380,26 @@ def demo_bets_csv(db):
                     f"{round(p['price'] * 100)},{10 if i == 0 else 5},{fees},,,{note}")
     own = db.q("""SELECT e.* FROM evaluations e JOIN settlements s ON s.ticker=e.ticker
                   LEFT JOIN picks p ON p.ticker=e.ticker AND p.side=e.side
-                  WHERE p.id IS NULL AND e.side='yes' AND e.price BETWEEN 0.15 AND 0.6
+                  WHERE p.id IS NULL AND e.side='yes' AND e.category='weather' AND e.price BETWEEN 0.15 AND 0.6
                   ORDER BY e.market_date, e.price DESC LIMIT 1""")
     for e in own:
         rows.append(f"{short(e['market_date'])},{e['city']},{rng(e['label'])},yes,"
                     f"{round(e['price'] * 100)},8,,,,my own hunch")
     open_picks = db.q("""SELECT p.* FROM picks p LEFT JOIN settlements s ON s.ticker=p.ticker
-                         WHERE s.ticker IS NULL ORDER BY p.market_date, p.ev_cents DESC LIMIT 2""")
+                         WHERE s.ticker IS NULL AND p.category='weather'
+                         ORDER BY p.market_date, p.ev_cents DESC LIMIT 2""")
     for i, p in enumerate(open_picks):
         sold = f"{min(95, round(p['price'] * 100) + 9)}" if i == 0 else ""
         note = "sold early" if i == 0 else ""
         rows.append(f"{short(p['market_date'])},{p['city']},{rng(p['label'])},{p['side']},"
                     f"{round(p['price'] * 100)},6,,{sold},,{note}")
+    # One bet on a game that has finished, and one combo still open.
+    game = db.q("""SELECT ticker, yes_ask FROM market_snapshots WHERE category='sports'
+                   AND market_date < (SELECT MAX(market_date) FROM market_snapshots WHERE category='sports')
+                   ORDER BY ticker LIMIT 1""")
+    for g in game:
+        rows.append(f",,,yes,{round(g['yes_ask'] * 100)},12,,,{g['ticker']},game bet")
+    combo = db.q("SELECT ticker, yes_ask FROM combo_checks WHERE same_game=1 ORDER BY run_id DESC LIMIT 1")
+    for c in combo:
+        rows.append(f",,,yes,{round(c['yes_ask'] * 100)},20,,,{c['ticker']},my parlay")
     return "\n".join(rows) + "\n"

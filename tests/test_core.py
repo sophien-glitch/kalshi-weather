@@ -137,7 +137,7 @@ class EndToEnd(unittest.TestCase):
             self.assertGreaterEqual(graded, 1)
             path, g = write_digest(db, cfg, os.path.join(d, "p.html"))
             page = open(path).read()
-            self.assertIn("Today's weather picks", page)
+            self.assertIn("Today's picks", page)
             self.assertIn("<title>Kalshi weather</title>", page)
             self.assertIn("apple-touch-icon", page)
             self.assertIn("location.reload()", page)

@@ -10,11 +10,13 @@ scratch, so nothing here depends on the saved database surviving.
 import csv
 import hashlib
 import io
+import json
 import os
 import re
 from datetime import date, datetime, timedelta, timezone
 
 from .fees import taker_fee_total
+from .kinds import KINDS, Kinds, is_combo_ticker
 from .model import label_range, yes_range
 from .sources.kalshi import MONTHS, event_date, parse_market
 
@@ -249,16 +251,20 @@ class Resolver:
     """Looks markets up once per run and keeps what it learns in the database,
     so a settled day is never fetched again."""
 
-    def __init__(self, db, kalshi, now_iso):
+    def __init__(self, db, kalshi, now_iso, kinds=None):
         self.db, self.kalshi, self.now_iso = db, kalshi, now_iso
+        self.kinds = kinds or Kinds(db, kalshi)
         self.fetched = set()
         self.unreachable = None
 
     def _save(self, m):
-        self.db.x("""INSERT OR REPLACE INTO bet_markets VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+        self.db.x("""INSERT OR REPLACE INTO bet_markets (ticker, event_ticker, label, strike_type, floor,
+                     cap, status, result, expiration_value, fetched_at, market_date, mve_collection,
+                     legs_json) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                   (m["ticker"], m["event_ticker"], m["label"], m["strike_type"], m["floor"], m["cap"],
                    m["status"], m["result"], m["expiration_value"], self.now_iso,
-                   m["market_date"].isoformat() if m["market_date"] else None))
+                   m["market_date"].isoformat() if m["market_date"] else None,
+                   m.get("mve_collection"), json.dumps(m.get("legs") or [])))
         if m["result"] in ("yes", "no"):
             self.db.x("INSERT OR REPLACE INTO settlements VALUES (?,?,?,?,?)",
                       (m["ticker"], m["event_ticker"], m["result"], m["expiration_value"], self.now_iso))
@@ -270,7 +276,11 @@ class Resolver:
                         "strike_type": r["strike_type"], "floor": r["floor"], "cap": r["cap"],
                         "status": r["status"], "result": r["result"],
                         "expiration_value": r["expiration_value"],
-                        "market_date": date.fromisoformat(r["market_date"]) if r["market_date"] else None})
+                        "market_date": date.fromisoformat(r["market_date"]) if r["market_date"] else None,
+                        "mve_collection": r["mve_collection"],
+                        "legs": json.loads(r["legs_json"]) if r["legs_json"] else [],
+                        # Saved before combos were tracked: legs not known yet.
+                        "_legs_unknown": r["legs_json"] is None})
         return out
 
     def event(self, event_ticker):
@@ -291,7 +301,8 @@ class Resolver:
 
     def market(self, ticker):
         cached = self._cached("ticker=?", (ticker,))
-        if cached and cached[0]["result"] in ("yes", "no"):
+        if cached and cached[0]["result"] in ("yes", "no") and not (
+                cached[0]["_legs_unknown"] and is_combo_ticker(ticker)):
             return cached[0]
         if ticker not in self.fetched and not self.unreachable:
             self.fetched.add(ticker)
@@ -462,6 +473,7 @@ def account_bets(account, res, cities, now_utc, days):
 
 def _account_row(ticker, side, price, contracts, fees, status, pnl, res, cities, day):
     m = res.market(ticker) if TICKER_RE.match(ticker) else None
+    kind = res.kinds.kind(ticker, m)
     city = next((c for c in cities if ticker.startswith(c["series"] + "-")), None)
     note = ("Some of these trades are older than Kalshi lets the app read, so this one is left "
             "out of the totals." if status == "partial" else None)
@@ -474,7 +486,8 @@ def _account_row(ticker, side, price, contracts, fees, status, pnl, res, cities,
             # season-long and year-end markets would otherwise all read Dec 31.
             "day": day,
             "city": city["name"] if city else None,
-            "settled_value": (m or {}).get("expiration_value") if city else None, "sold_price": None}
+            "settled_value": (m or {}).get("expiration_value") if city else None, "sold_price": None,
+            "kind": kind, "legs": len((m or {}).get("legs") or []) or None}
 
 
 def grade_bets(db, kalshi, cfg, now_utc, root, bets_path=None, account=None, environ=None):
@@ -485,8 +498,8 @@ def grade_bets(db, kalshi, cfg, now_utc, root, bets_path=None, account=None, env
     bc = cfg.get("bets") or {}
     rate = float(cfg["picks"].get("fee_rate", 0.07))
     now_iso = now_utc.isoformat(timespec="seconds")
-    res = Resolver(db, kalshi, now_iso)
     cities = cfg.get("cities") or []
+    res = Resolver(db, kalshi, now_iso, Kinds(db, kalshi, cities))
     if account is None and bets_path is None:
         from .sources.kalshi_account import AccountKeyError, KalshiAccount, key_configured
         if key_configured(environ):
@@ -535,11 +548,13 @@ def _store(db, out, problems, now_iso, res, source):
     db.x("DELETE FROM bet_results")
     for b in out:
         b["followed_pick"] = 1 if (b.get("ticker"), b.get("side")) in picks else 0
-        db.x("""INSERT OR REPLACE INTO bet_results VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+        db.x("""INSERT OR REPLACE INTO bet_results (key, source, line, day, city, label, ticker, side,
+                price, contracts, fees, sold_price, status, pnl, settled_value, followed_pick, note,
+                problem, graded_at, kind, legs) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
              (b["key"], b["source"], b["line"], b.get("day"), b.get("city"), b.get("label"),
               b.get("ticker"), b.get("side"), b.get("price"), b.get("contracts"), b.get("fees"),
               b.get("sold_price"), b["status"], b.get("pnl"), b.get("settled_value"),
-              b["followed_pick"], b.get("note"), b.get("problem"), now_iso))
+              b["followed_pick"], b.get("note"), b.get("problem"), now_iso, b.get("kind"), b.get("legs")))
     db.x("DELETE FROM bet_problems")
     for p in problems:
         db.x("INSERT INTO bet_problems (problem) VALUES (?)", (p,))
@@ -620,7 +635,8 @@ def _grade_one(row, res, cities, today, rate):
         if not m:
             b["problem"] = f"{where}: {why}"
             return b
-    b.update(ticker=m["ticker"], label=m["label"])
+    b.update(ticker=m["ticker"], label=m["label"], kind=res.kinds.kind(m["ticker"], m),
+             legs=len(m.get("legs") or []) or None)
 
     fees_typed = parse_money(row.get("fees"))
     if sold is not None:
@@ -648,7 +664,30 @@ def summary(db):
                 "pnl": round(sum(r["pnl"] or 0 for r in rs), 2),
                 "staked": round(sum((r["price"] or 0) * (r["contracts"] or 0) for r in rs), 2)}
 
-    return {"rows": rows, "all": tot(done),
+    def by_kind():
+        out = []
+        for k in KINDS:
+            rs = [r for r in done if (r["kind"] or "other") == k]
+            if not rs:
+                continue
+            t = tot(rs)
+            # Average price of bets held to the end, per contract: the chance Kalshi's price
+            # gave them. Compare it with how often they won.
+            settled = [r for r in rs if r["status"] in ("won", "lost")]
+            n_c = sum(r["contracts"] or 0 for r in settled if r["price"] is not None)
+            paid = sum((r["price"] or 0) * (r["contracts"] or 0) for r in settled if r["price"] is not None)
+            t.update(kind=k, avg_price=(paid / n_c) if n_c else None,
+                     # share of contracts that paid out (same footing as avg_price)
+                     win_rate=(sum(r["contracts"] or 0 for r in settled if r["status"] == "won"
+                                   and r["price"] is not None) / n_c) if n_c else None,
+                     held=len(settled), sold=len(rs) - len(settled))
+            if k == "combo":
+                legs = [r["legs"] for r in rs if r["legs"]]
+                t["avg_legs"] = sum(legs) / len(legs) if legs else None
+            out.append(t)
+        return out
+
+    return {"rows": rows, "all": tot(done), "by_kind": by_kind(),
             "followed": tot([r for r in done if r["followed_pick"]]),
             "own": tot([r for r in done if not r["followed_pick"]]),
             "open": sum(1 for r in rows if r["status"] in ("open", "waiting")),

@@ -58,6 +58,8 @@ jobs:
           # /portfolio/settlements with it and never prints it.
           KALSHI_API_KEY_ID: ${{ secrets.KALSHI_API_KEY_ID }}
           KALSHI_PRIVATE_KEY: ${{ secrets.KALSHI_PRIVATE_KEY }}
+          # Optional free sportsbook-odds key (the-odds-api.com) for sports picks.
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
         run: python run.py
 
       - name: Save the database

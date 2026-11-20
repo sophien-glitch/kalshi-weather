@@ -1,4 +1,4 @@
-# Kalshi weather app (version 1)
+# Kalshi picks app: weather, sports and combos
 
 Every time it runs, this app reads Kalshi's daily high-temperature markets, pulls
 over 100 weather forecasts for the same day, and works out the odds for every
@@ -24,6 +24,10 @@ API key that only reads your fills and settlements.
 | `bets.csv` | Your real bets, one line each (see "Logging your bets") |
 | `kweather/bets.py` | Grades your real bets from Kalshi's results, after fees |
 | `kweather/sources/kalshi_account.py` | Optional: reads your own fills and settlements with a view-only key |
+| `kweather/kinds.py` | Sorts any market into weather, sports, combo or other |
+| `kweather/sports.py` | Single games: Kalshi's price next to the sportsbooks' no-cut odds |
+| `kweather/sources/odds.py` | Optional: sportsbook odds from the-odds-api.com |
+| `kweather/combos.py` | Combos: what the legs say a combo is worth, next to Kalshi's price |
 | `kweather/digest.py` | Writes the phone-sized summary page, and the email when you turn it on |
 | `kweather/storage.py` | Saves everything to `data/weather.db` so a better model can be tested on past days |
 | `kweather/demo.py` | Made-up data so you can try the app with no internet |
@@ -220,6 +224,37 @@ Add it to your phone's home screen from there and it opens like an app.
 
 The password never goes in `config.yaml`. The app sends one email a day, on the
 first run at or after 7 AM Eastern (change `send_at_hour_et` to move it).
+
+## Sports and combos
+
+Both are read-only and practice-tracked, the same as weather.
+
+**Be clear about the limits.** The app has no sports model of its own. For single
+games it compares Kalshi's price with what the big sportsbooks' odds say, once
+their cut is taken out. Those books are about the best public guess there is, so
+a gap is only worth a look when it's bigger than Kalshi's fee, and gaps that big
+are rare and close fast. Expect few sports picks, and treat the practice tracker
+as the judge: if they don't win money on paper over a few weeks, there's no edge.
+
+Combos usually cost more than their legs say they're worth. The page shows that
+markup (for example "Kalshi charges about 1.3× what the legs say"). Combos with
+legs from the same game are shown but never made picks, because those legs move
+together. If you log a combo you bought, the page shows what its legs say it's
+worth now.
+
+**Sportsbook odds need a free key** (sports picks are off without one; Kalshi's
+game prices are still saved):
+
+1. Sign up for the free plan at the-odds-api.com. The key comes by email.
+2. On GitHub, open the repository, then **Settings → Secrets and variables →
+   Actions → New repository secret**. Name it `ODDS_API_KEY` and paste the key.
+
+The free plan gives 500 credits a month. The app asks for each league's odds at
+most every 4 hours and only when Kalshi has games coming up: up to 6 credits a
+day per league, so NFL and NBA (on by default) use at most about 360 a month.
+Adding a third league can run past the free plan. Turn leagues on or off under `sports:` in
+`config.yaml`. The key goes in a request header, never in a web address, and is
+never printed or saved.
 
 ## Changing settings
 

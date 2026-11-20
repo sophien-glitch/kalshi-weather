@@ -81,7 +81,8 @@ def cmd_demo(cfg, open_page):
     now = datetime.now(timezone.utc).replace(microsecond=0)
     up = None
     for i, when in enumerate([now - timedelta(days=2), now - timedelta(days=1), now]):
-        up = Updater(cfg, FakeHttp(when, cities), db, now_utc=when)
+        up = Updater(cfg, FakeHttp(when, cities), db, now_utc=when,
+                     environ={"ODDS_API_KEY": "demo-key"})  # the demo's made-up odds need no real key
         up.run()
     # Made-up bets, graded the same way your real bets.csv is.
     from kweather.bets import grade_bets
@@ -92,6 +93,11 @@ def cmd_demo(cfg, open_page):
         f.write(demo_bets_csv(db))
     up.counts["_bets"] = grade_bets(db, KalshiClient(FakeHttp(now, cities), cfg["kalshi"]["base_urls"]),
                                     cfg, now, ROOT, bets_path)
+    # Price the demo's own open combo too (a real run does this right after grading).
+    from kweather.combos import run_combos
+    up.cfg = dict(cfg, combos=dict(cfg["combos"], scan=False))
+    run_combos(up, db.q("SELECT MAX(id) id FROM runs")[0]["id"])
+    up.cfg = cfg
     db.x("UPDATE runs SET kind='demo' WHERE id=(SELECT MAX(id) FROM runs)")
     db.commit()
     path, g = write_digest(db, cfg, os.path.join(ROOT, "output", "demo.html"), demo=True)

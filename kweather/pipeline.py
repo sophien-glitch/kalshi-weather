@@ -10,6 +10,8 @@ from .sources import nws, openmeteo
 from .sources.kalshi import KalshiClient, depth_from_orderbook, parse_market
 from .settle import settle_pending
 from .bets import grade_bets
+from .sports import run_sports
+from .combos import run_combos
 
 
 def city_today(city, now_utc):
@@ -27,8 +29,9 @@ def nice_date(d):
 
 
 class Updater:
-    def __init__(self, cfg, http, db, now_utc=None, root=None, bets_path=None):
+    def __init__(self, cfg, http, db, now_utc=None, root=None, bets_path=None, environ=None):
         self.cfg, self.http, self.db = cfg, http, db
+        self.environ = environ  # None: read keys from the real environment
         self.root, self.bets_path = root, bets_path
         self.now = now_utc or datetime.now(timezone.utc)
         self.now_iso = self.now.isoformat(timespec="seconds")
@@ -183,6 +186,28 @@ class Updater:
                                   (self.now_iso, m["ticker"], ev["side"]))
         return flagged
 
+    def record(self, run_id, category, group, m, market_date, ev, model_version):
+        """Saves one evaluation, and a practice bet if it's a pick. Used by
+        sports and combos; weather saves its own the same way."""
+        self.db.x("""INSERT INTO evaluations VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                  (run_id, self.now_iso, category, group, m["ticker"], m["event_ticker"], market_date,
+                   m["label"], ev["side"], ev["prob"], ev["price"], ev["fee"], ev["ev_cents"],
+                   ev["contracts_available"], ev["flagged"], ev["skip_reason"], model_version, ev["reason"]))
+        if ev["flagged"]:
+            self.db.x("""INSERT OR IGNORE INTO picks
+                (created_at, last_flagged_at, run_id, category, city, ticker, event_ticker,
+                 market_date, label, side, prob, price, fee, ev_cents, contracts_available,
+                 stake, model_version, reason)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (self.now_iso, self.now_iso, run_id, category, group, m["ticker"], m["event_ticker"],
+                 market_date, m["label"], ev["side"], ev["prob"], ev["price"], ev["fee"], ev["ev_cents"],
+                 ev["contracts_available"], int(self.cfg["picks"]["paper_stake"]), model_version,
+                 ev["reason"]))
+            self.db.x("UPDATE picks SET last_flagged_at=? WHERE ticker=? AND side=?",
+                      (self.now_iso, m["ticker"], ev["side"]))
+            return 1
+        return 0
+
     # ---------- run ----------
     def prune_raw(self):
         days = self.cfg.get("keep_raw_days") or 0
@@ -210,6 +235,11 @@ class Updater:
             c["picks"] = self.model_and_flag(run_id, city, markets, today) if markets else 0
             self.db.commit()
         try:
+            self.counts["_sports"] = run_sports(self, run_id, self.environ)
+        except Exception as e:
+            self.problems.append(f"Sports: couldn't finish ({e})")
+        self.db.commit()
+        try:
             c = settle_pending(self.db, self.kalshi, self.now, self.cfg)
             self.counts["_settled"] = c
         except Exception as e:
@@ -224,5 +254,11 @@ class Updater:
                                                   self.root, self.bets_path)
             except Exception as e:
                 self.problems.append(f"Couldn't grade your bets ({e})")
+        # After grading, so your open combos are the current ones.
+        try:
+            self.counts["_combos"] = run_combos(self, run_id)
+        except Exception as e:
+            self.problems.append(f"Combos: couldn't finish ({e})")
+        self.db.commit()
         self.db.finish_run(run_id, {"problems": self.problems, "counts": self.counts})
         return run_id

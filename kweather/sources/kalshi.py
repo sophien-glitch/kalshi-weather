@@ -70,7 +70,13 @@ def parse_market(m):
         "result": m.get("result") or None,
         "expiration_value": m.get("expiration_value") or None,
         "close_time": m.get("close_time"),
+        "expected_expiration": m.get("expected_expiration_time") or m.get("close_time"),
         "rules_primary": m.get("rules_primary") or "",
+        # Combos (Kalshi calls them multivariate markets) list the markets they bundle.
+        "mve_collection": m.get("mve_collection_ticker") or None,
+        "legs": [{"event_ticker": l.get("event_ticker"), "market_ticker": l.get("market_ticker"),
+                  "side": (l.get("side") or "yes").lower()}
+                 for l in (m.get("mve_selected_legs") or []) if l.get("market_ticker")],
     }
 
 
@@ -140,6 +146,35 @@ class KalshiClient:
     def market(self, ticker):
         """One market by ticker, whatever its status (for grading your own bets)."""
         return self._get(f"/markets/{ticker}").get("market") or {}
+
+    def markets_by_ticker(self, tickers):
+        """Current data for a list of markets (up to 100 per request)."""
+        out = {}
+        tickers = list(dict.fromkeys(tickers))
+        for i in range(0, len(tickers), 100):
+            chunk = tickers[i:i + 100]
+            data = self._get("/markets", {"tickers": ",".join(chunk), "limit": 1000})
+            for m in data.get("markets") or []:
+                out[m.get("ticker")] = m
+        return out
+
+    def series(self, series_ticker):
+        """One series' details (its category, like Sports or Climate)."""
+        return self._get(f"/series/{series_ticker}").get("series") or {}
+
+    def combo_events(self, limit=100, pages=2):
+        """Recently made combo (multivariate) events, with their markets."""
+        out, cursor = [], None
+        for _ in range(pages):
+            p = {"limit": limit, "with_nested_markets": "true"}
+            if cursor:
+                p["cursor"] = cursor
+            data = self._get("/events/multivariate", p)
+            out.extend(data.get("events") or [])
+            cursor = data.get("cursor")
+            if not cursor:
+                break
+        return out
 
     def orderbooks(self, tickers):
         books = {}
