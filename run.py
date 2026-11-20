@@ -49,6 +49,9 @@ def summarize(up, g):
     for name, c in (sp.get("leagues") or {}).items():
         print(f"{name}: {c['games']} game(s) on Kalshi, {c['matched']} matched to sportsbooks, "
               f"{c['picks']} pick(s)" + ("" if sp.get("key") else " (no odds key, so no picks)"))
+    pr = up.counts.get("_props") or {}
+    for name, c in (pr.get("leagues") or {}).items():
+        print(f"{name} props: {c['markets']} Kalshi market(s), {c['compared']} compared, {c['picks']} pick(s)")
     co = up.counts.get("_combos")
     if co:
         print(f"Combos: {co['scanned']} scanned, {co['priced']} priced, {co['same_game']} same-game, "
@@ -95,7 +98,7 @@ def cmd_demo(cfg, open_page):
     up = None
     for i, when in enumerate([now - timedelta(days=2), now - timedelta(days=1), now]):
         up = Updater(cfg, FakeHttp(when, cities), db, now_utc=when,
-                     environ={"ODDS_API_KEY": "demo-key"})  # the demo's made-up odds need no real key
+                     environ={"ODDS_API_KEY": "demo-key", "SPORTSGAMEODDS_API_KEY": "demo-key"})  # the demo's made-up odds need no real key
         up.run()
     # Made-up bets, graded the same way your real bets.csv is.
     from kweather.bets import grade_bets

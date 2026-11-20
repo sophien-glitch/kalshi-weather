@@ -136,6 +136,41 @@ sports:
       odds_sport: americanfootball_ncaaf
       enabled: false
 
+# Player props (points, rebounds, passing yards...). Like single games, there's no
+# player model here: Kalshi's price is compared with the sportsbooks' over/under
+# odds, their cut removed, and only where a book has the exact same line as
+# Kalshi (Kalshi's "25+ points" is over 24.5). Needs a free key from
+# sportsgameodds.com saved as the SPORTSGAMEODDS_API_KEY secret (README,
+# "Player props"). Their free plan counts one per game fetched, 2,500 a month.
+# Every 8 hours, NBA uses roughly 900 a month and NFL a few hundred.
+props:
+  enabled: true
+  odds_key_env: SPORTSGAMEODDS_API_KEY   # the name of the secret, not the key itself
+  odds_every_hours: 8          # ask for prop odds at most this often per league
+  lookahead_hours: 30          # games starting within this many hours
+  min_books: 2                 # sportsbooks that must list the same line
+  min_ev_cents: 5              # smallest expected gain per contract, after fees
+  leagues:
+    - name: NBA
+      game_series: KXNBAGAME   # the league's game series under sports: (must be on there)
+      sgo_league: NBA
+      enabled: true
+      kalshi_series:           # Kalshi series -> stat
+        KXNBAPTS: points
+        KXNBAREB: rebounds
+        KXNBAAST: assists
+        KXNBA3PT: threes
+    - name: NFL
+      game_series: KXNFLGAME
+      sgo_league: NFL
+      enabled: true
+      kalshi_series:
+        KXNFLPASSYDS: passing_yards
+        KXNFLRSHYDS: rushing_yards
+        KXNFLRECYDS: receiving_yards
+        KXNFLREC: receptions
+
+
 # Combos (parlays). Prices each combo from its legs' own Kalshi prices and
 # shows how much more Kalshi charges than that. No key needed.
 combos:

@@ -1,0 +1,117 @@
+"""Checks for player props: reading the sportsbooks' over/under lines, matching
+Kalshi's "N+" rungs only at the exact same line, and staying off with no key."""
+import os
+import tempfile
+import unittest
+from datetime import datetime, timedelta, timezone
+
+from kweather.config import load_config
+from kweather.demo import FakeHttp
+from kweather.digest import write_digest
+from kweather.pipeline import Updater
+from kweather.props import kalshi_player
+from kweather.sources.sgo import american_to_prob, fetch_events, norm_name, prop_lines
+from kweather.storage import DB
+
+NOW = datetime(2026, 11, 20, 14, 0, tzinfo=timezone.utc)
+KEYS = {"ODDS_API_KEY": "test-key-123", "SPORTSGAMEODDS_API_KEY": "props-secret-456"}
+
+
+def run(d, environ, days=1):
+    cfg = load_config()
+    cities = [dict(c, enabled=c["name"] in ("New York", "Chicago")) for c in cfg["cities"]]
+    cfg = dict(cfg, cities=cities)
+    db = DB(os.path.join(d, "t.db"))
+    up = None
+    for when in [NOW - timedelta(days=i) for i in range(days - 1, -1, -1)]:
+        up = Updater(cfg, FakeHttp(when, cities), db, now_utc=when, environ=environ)
+        up.run()
+    return cfg, db, up
+
+
+def odd(stat, pid, side, books, fair_line=None):
+    base = f"{stat}-{pid}-game-ou"
+    other = "under" if side == "over" else "over"
+    return {f"{base}-{side}": {
+        "oddID": f"{base}-{side}", "opposingOddID": f"{base}-{other}", "statID": stat,
+        "statEntityID": pid, "playerID": pid, "periodID": "game", "betTypeID": "ou", "sideID": side,
+        "fairOverUnder": fair_line, "fairOdds": "-110" if fair_line else None,
+        "byBookmaker": {b: {"odds": o, "overUnder": ln, "available": True} for b, (o, ln) in books.items()}}}
+
+
+class Reading(unittest.TestCase):
+    def test_odds_and_names(self):
+        self.assertAlmostEqual(american_to_prob("-110"), 110 / 210)
+        self.assertAlmostEqual(american_to_prob("+150"), 0.4)
+        self.assertIsNone(american_to_prob("x"))
+        self.assertEqual(norm_name("Tomás Rivera Jr."), "tomas rivera")
+        self.assertEqual(norm_name("Shai Gilgeous-Alexander"), "shai gilgeous alexander")
+        self.assertEqual(kalshi_player({"title": "Collin Gillespie: 5+ points"}), "Collin Gillespie")
+        self.assertEqual(kalshi_player({"title": "Who wins?"}), "")
+
+    def test_cut_removed_per_book_and_lines_kept_apart(self):
+        pid = "MARCUS_HALE_1_NBA"
+        ev = {"players": {pid: {"name": "Marcus Hale"}}, "status": {"startsAt": "2026-11-21T00:20:00Z"}, "odds": {}}
+        ev["odds"].update(odd("points", pid, "over", {"a": ("-120", "24.5"), "b": ("-110", "25.5")}, "24.5"))
+        ev["odds"].update(odd("points", pid, "under", {"a": ("+100", "24.5"), "b": ("-110", "25.5")}))
+        lines, start = prop_lines(ev)
+        p, n = lines[("marcus hale", "points", 24.5)]
+        po, pu = 120 / 220, 0.5
+        self.assertAlmostEqual(p, po / (po + pu))
+        self.assertEqual(n, 1)
+        self.assertEqual(lines[("marcus hale", "points", 25.5)], (0.5, 1))
+        self.assertEqual(start.hour, 0)
+
+    def test_book_with_mismatched_lines_is_skipped(self):
+        pid = "X_1_NBA"
+        ev = {"players": {pid: {"name": "X"}}, "odds": {}}
+        ev["odds"].update(odd("points", pid, "over", {"a": ("-110", "24.5")}))
+        ev["odds"].update(odd("points", pid, "under", {"a": ("-110", "23.5")}))
+        self.assertEqual(prop_lines(ev)[0], {})
+
+    def test_key_goes_in_a_header_only(self):
+        class S:
+            def get_json(self, url, params=None, headers=None):
+                self.url, self.params, self.headers = url, params, headers
+                return {"data": [], "nextCursor": None}
+        s = S()
+        fetch_events(s, "secret-abc", "NBA", "a", "b")
+        self.assertEqual(s.headers, {"x-api-key": "secret-abc"})
+        self.assertNotIn("secret-abc", s.url + str(s.params))
+
+
+class Pipeline(unittest.TestCase):
+    def test_props_picks_with_a_key(self):
+        with tempfile.TemporaryDirectory() as d:
+            cfg, db, up = run(d, KEYS)
+            c = up.counts["_props"]
+            self.assertTrue(c["key"])
+            nba = c["leagues"]["NBA"]
+            # Each made-up player has 3 rungs; only the rung at the books' line is compared.
+            self.assertEqual(nba["compared"] * 3, nba["markets"])
+            picks = db.q("SELECT * FROM picks WHERE category='props'")
+            self.assertEqual({p["side"] for p in picks}, {"yes"})
+            self.assertTrue(all("Marcus Hale" in p["label"] for p in picks))
+            self.assertTrue(all(abs(p["prob"] - 0.55) < 0.02 for p in picks))
+            # The odds are reused within odds_every_hours, not fetched every run.
+            sgo_calls = [u for u in up.http.calls if "sportsgameodds" in u]
+            Updater(cfg, up.http, db, now_utc=NOW + timedelta(hours=1), environ=KEYS).run()
+            self.assertEqual(len([u for u in up.http.calls if "sportsgameodds" in u]), len(sgo_calls))
+            path, _ = write_digest(db, cfg, os.path.join(d, "p.html"))
+            page = open(path).read()
+            self.assertIn("Closest player props", page)
+            self.assertIn("Marcus Hale 25+ points", page)
+            self.assertNotIn("props-secret-456", page)
+
+    def test_no_key_no_props(self):
+        with tempfile.TemporaryDirectory() as d:
+            cfg, db, up = run(d, {"ODDS_API_KEY": "test-key-123"})
+            self.assertFalse(up.counts["_props"]["key"])
+            self.assertEqual(db.q("SELECT COUNT(*) n FROM picks WHERE category='props'")[0]["n"], 0)
+            self.assertFalse([u for u in up.http.calls if "sportsgameodds" in u])
+            page = open(write_digest(db, cfg, os.path.join(d, "p.html"))[0]).read()
+            self.assertIn("Player props are off", page)
+
+
+if __name__ == "__main__":
+    unittest.main()

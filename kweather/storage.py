@@ -69,6 +69,10 @@ CREATE TABLE IF NOT EXISTS sports_odds (
 CREATE TABLE IF NOT EXISTS sports_meta (
   league TEXT PRIMARY KEY, fetched_at TEXT, credits_left TEXT, note TEXT
 );
+CREATE TABLE IF NOT EXISTS props_lines (
+  fetched_at TEXT, league TEXT, player TEXT, stat TEXT, line REAL, p_over REAL, books INTEGER,
+  start TEXT
+);
 CREATE TABLE IF NOT EXISTS combo_checks (
   run_id INTEGER, checked_at TEXT, ticker TEXT, mine INTEGER, legs INTEGER, legs_priced INTEGER,
   same_game INTEGER, legs_prob REAL, yes_ask REAL, yes_bid REAL, label TEXT

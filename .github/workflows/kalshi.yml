@@ -60,6 +60,8 @@ jobs:
           KALSHI_PRIVATE_KEY: ${{ secrets.KALSHI_PRIVATE_KEY }}
           # Optional free sportsbook-odds key (the-odds-api.com) for sports picks.
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+          # Optional free player-prop odds key (sportsgameodds.com) for player props.
+          SPORTSGAMEODDS_API_KEY: ${{ secrets.SPORTSGAMEODDS_API_KEY }}
         run: python run.py
 
       - name: Save the database
