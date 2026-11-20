@@ -60,6 +60,10 @@ def summarize(up, g):
               + (f", {b['problems']} line(s) need a look (see the page)" if b["problems"] else ""))
         for n in b.get("notes") or []:
             print(f"  note: {n}")
+    bt = up.counts.get("_bet_types")
+    if bt and any(t["n"] for t in bt["kinds"].values()):
+        from kweather.bet_types import print_breakdown
+        print_breakdown(bt)
     for p in up.problems:
         print(f"  note: {p}")
     if g:
