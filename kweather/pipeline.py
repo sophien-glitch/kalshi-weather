@@ -224,5 +224,10 @@ class Updater:
                                                   self.root, self.bets_path)
             except Exception as e:
                 self.problems.append(f"Couldn't grade your bets ({e})")
+            try:
+                from .bet_types import breakdown
+                self.counts["_bet_types"] = breakdown(self.db, self.kalshi)
+            except Exception as e:
+                self.problems.append(f"Couldn't split your bets by kind ({e})")
         self.db.finish_run(run_id, {"problems": self.problems, "counts": self.counts})
         return run_id

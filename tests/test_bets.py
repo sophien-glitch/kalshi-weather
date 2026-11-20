@@ -353,3 +353,45 @@ class Signing(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BetKinds(unittest.TestCase):
+    def test_sorting_by_ticker(self):
+        from kweather.bet_types import bet_type
+        self.assertEqual(bet_type("KXMVENFLMULTIGAMEEXTENDED-S2026ABC-123"), "combo")
+        self.assertEqual(bet_type("KXHIGHNY-26NOV20-B54.5"), "weather")
+        self.assertEqual(bet_type("KXNFLGAME-26NOV23KCBUF-KC"), "sports")
+        self.assertEqual(bet_type("KXFEDDECISION-26DEC-H0"), "other")
+
+    def test_category_wins_but_combo_stays_combo(self):
+        from kweather.bet_types import bet_type
+
+        class Info:
+            failed = 0
+
+            def category(self, s):
+                return {"KXODDTICKER": "Sports", "KXMVESPORTS": "Sports"}.get(s)
+        self.assertEqual(bet_type("KXODDTICKER-26NOV20-X", Info()), "sports")
+        self.assertEqual(bet_type("KXMVESPORTS-S1-1", Info()), "combo")
+
+    def test_breakdown_totals(self):
+        import json
+        from kweather.bet_types import breakdown, print_breakdown
+        with tempfile.TemporaryDirectory() as d:
+            db = DB(os.path.join(d, "t.db"))
+            rows = [("a", "KXMVENBA-S1-1", "won", 0.2, 10, 0.1, 7.9),
+                    ("b", "KXMVENBA-S1-2", "lost", 0.3, 10, 0.1, -3.1),
+                    ("c", "KXNBAGAME-26NOV20LALBOS-LAL", "sold", 0.5, 4, 0.05, 0.4),
+                    ("d", "KXHIGHNY-26NOV20-B54.5", "open", 0.4, 1, 0.0, None)]
+            for k, t, st, pr, n, fee, pnl in rows:
+                db.x("INSERT INTO bet_results (key, ticker, status, price, contracts, fees, pnl) "
+                     "VALUES (?,?,?,?,?,?,?)", (k, t, st, pr, n, fee, pnl))
+            db.commit()
+            b = breakdown(db)
+            json.dumps(b)  # stored in the run notes, so it must be plain JSON
+            c = b["kinds"]["combo"]
+            self.assertEqual((c["n"], c["won"], c["lost"], c["staked"], c["pnl"]), (2, 1, 1, 5.0, 4.8))
+            s = b["kinds"]["sports"]
+            self.assertEqual((s["n"], s["sold"], s["up"]), (1, 1, 1))
+            self.assertEqual(b["kinds"]["weather"]["n"], 0)  # open bets aren't counted
+            print_breakdown(b)
