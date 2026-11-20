@@ -149,7 +149,6 @@ def render_bets(b, cfg):
         h.append(f"<p class='muted'>Real money, after fees. Your bets added up to ${a['staked']:.2f} "
                  "wagered, counting the same money each time you bet it again, so that's more than "
                  "you deposited.</p>")
-        h.append(render_by_kind(b.get("by_kind") or []))
         if b.get("partial"):
             h.append(f"<p class='muted'>{b['partial']} older bet(s) are left out: some of their trades "
                      "are further back than Kalshi lets the app read.</p>")
@@ -160,6 +159,7 @@ def render_bets(b, cfg):
                      f"<b class='{'won' if f['pnl'] >= 0 else 'lost'}'>{_money(f['pnl'])}</b></div>"
                      f"<div><span>Your own calls ({o['won']} of {o['n']} won)</span>"
                      f"<b class='{'won' if o['pnl'] >= 0 else 'lost'}'>{_money(o['pnl'])}</b></div></div>")
+        h.append(render_by_kind(b.get("by_kind") or []))
     elif rows:
         h.append(f"<p class='muted'>{b['open']} bet(s) logged, waiting on Kalshi's result.</p>")
     elif acct:
