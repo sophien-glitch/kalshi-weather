@@ -1,7 +1,8 @@
 """Kalshi public market data, read-only.
 
-This file only reads prices. There is deliberately no code anywhere in this
-app for Kalshi accounts, API keys, or placing orders.
+This file only reads public prices and results, with no key. Your own bets
+are read (optionally, view-only) in kalshi_account.py. There is deliberately
+no code anywhere in this app that places, changes or cancels an order.
 """
 import re
 from datetime import date
@@ -135,6 +136,10 @@ class KalshiClient:
     def event_markets(self, event_ticker):
         """Every market in one day's event, whatever its status (for settling)."""
         return self._paged_markets({"event_ticker": event_ticker})
+
+    def market(self, ticker):
+        """One market by ticker, whatever its status (for grading your own bets)."""
+        return self._get(f"/markets/{ticker}").get("market") or {}
 
     def orderbooks(self, tickers):
         books = {}

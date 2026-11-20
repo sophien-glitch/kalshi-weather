@@ -6,9 +6,10 @@ temperature range. When the odds beat Kalshi's price by more than the fee, it
 flags a pick with a plain-English reason and logs it as a **practice bet**. The
 next morning it checks the official result and grades each practice bet.
 
-It is read-only. It never signs in to Kalshi, has no place for a password or API
-key, and has no code that can place a bet. You decide, and you place any real bet
-yourself.
+It is read-only. It has no code that can place, change or cancel a bet. You decide,
+and you place any real bet yourself. It can grade the bets you place, either from a
+file you add a line to, or (optional) from your Kalshi account using a **view-only**
+API key that only reads your fills and settlements.
 
 ## What's inside
 
@@ -20,6 +21,9 @@ yourself.
 | `kweather/model.py` | Turns the forecasts into odds for each temperature range |
 | `kweather/flag.py` | Compares the odds with Kalshi's price after fees and picks the good ones |
 | `kweather/settle.py` | Grades practice bets from Kalshi's official results |
+| `bets.csv` | Your real bets, one line each (see "Logging your bets") |
+| `kweather/bets.py` | Grades your real bets from Kalshi's results, after fees |
+| `kweather/sources/kalshi_account.py` | Optional: reads your own fills and settlements with a view-only key |
 | `kweather/digest.py` | Writes the phone-sized summary page, and the email when you turn it on |
 | `kweather/storage.py` | Saves everything to `data/weather.db` so a better model can be tested on past days |
 | `kweather/demo.py` | Made-up data so you can try the app with no internet |
@@ -91,6 +95,89 @@ What the page shows:
   30 to 40% actually happened. When each row lands inside its band over a few
   weeks, the odds are worth trusting.
 
+## Logging your bets
+
+The page has a **Your bets** section next to the practice tracker: each real bet,
+won or lost, profit after fees, a running total, and how bets that followed the
+app's picks did against your own calls. There are two ways to feed it. With a
+view-only Kalshi key set, it reads your account and you type nothing. Without one,
+it reads `bets.csv`.
+
+### Reading bets from your Kalshi account (view-only key)
+
+Set two secrets. In the cloud they're GitHub repository secrets (repo, **Settings**,
+**Secrets and variables**, **Actions**, **New repository secret**), and the workflow
+passes them to the app:
+
+- `KALSHI_API_KEY_ID`: the key ID Kalshi shows for the key.
+- `KALSHI_PRIVATE_KEY`: the whole private key file Kalshi gave you, from the
+  `-----BEGIN` line to the `-----END` line.
+
+On a Mac, add `export KALSHI_API_KEY_ID="..."` and
+`export KALSHI_PRIVATE_KEY_FILE="$HOME/path/to/your-key.pem"` to `~/.zshrc`
+instead. Never put either one in `config.yaml`, `bets.csv` or any file in the repo.
+
+What the app does with the key:
+
+- It only sends GET requests to `/portfolio/fills` and `/portfolio/settlements`,
+  signed the way Kalshi's docs describe. Any other address is refused before a
+  request is made. There is no code that places, changes or cancels an order; a
+  built-in test fails if any appears.
+- It never prints, logs or shows the key. If the key doesn't work, the page says
+  so in plain words and the app falls back to `bets.csv`.
+- It goes back `account_days` (120 by default, in `config.yaml`). Settled markets
+  are graded from Kalshi's settlement record (payout minus cost minus fees);
+  markets not settled yet show as waiting, from your fills.
+- Kalshi moves older history to separate "historical" endpoints the app doesn't
+  read yet, so very old bets may not appear.
+
+### Logging bets by hand in bets.csv
+
+After you place a bet, add one line to `bets.csv`. From your phone: open the repo
+on github.com in your browser, tap `bets.csv`, tap the pencil, add the line, tap
+**Commit changes**. The next run grades it. Set `edit_url` under `bets` in
+`config.yaml` and the page gets a **Log a bet** button that opens the editor
+directly.
+
+```
+day,city,range,side,price,contracts,fees,sold_price,ticker,note
+11/20,New York,56-57,yes,31,10,,,,followed the app
+11/20,Chicago,45 or above,no,72,5,0,,,limit order
+11/19,NYC,48-49,yes,22,8,,35,,sold early
+```
+
+- **day**: the day the high temperature is for: `11/20` or `2026-11-20`.
+- **city**: `New York` or `Chicago` (`NYC`, `NY`, `Chi` work too).
+- **range**: as Kalshi shows it, typed simply: `56-57`, `57 or above`, `48 or below`.
+- **side**: `yes` or `no`. **price**: cents you paid per contract (`31` = 31¢).
+  **contracts**: how many.
+- **fees** (optional): what Kalshi charged, in dollars. Blank means the app uses
+  Kalshi's taker fee. Put `0` for a resting limit order that paid no fee.
+- **sold_price** (optional): cents per contract if you sold the whole line before
+  the result. It then counts as sold, not won or lost.
+- **ticker** (optional): a market ticker like `KXHIGHNY-26NOV20-B56.5`, instead of
+  day, city and range. It works for any Kalshi market, not only weather.
+- **note** (optional): anything; it shows under the bet.
+
+Several fills at different prices are separate lines. Lines starting with `#` are
+ignored. A line the app can't read shows under **Couldn't read** on the page with
+its line number and what to fix. `python run.py bets` grades the file right away
+and prints it.
+
+Optional: instead of typing, you can drop a CSV of your Kalshi history into the
+folder and map its columns under `bets: kalshi_export` in `config.yaml`. The app
+never guesses columns; until the names match the file's first line, it shows
+what's missing and reads nothing.
+
+### Does the bet history survive between cloud runs?
+
+The bet results do, whichever way you use. `bets.csv` (or your account) is the
+record, and every run re-grades everything from it, so nothing depends on the
+saved database. The practice log and calibration history live in
+`data/weather.db`, which the cloud keeps in GitHub's Actions cache. GitHub drops a
+cache that isn't used for 7 days, so it lasts as long as the hourly runs keep
+going; the weekly backup copy (kept 14 days) is the safety net.
+
 ## Run it every 30 minutes on your Mac
 
 Paste this once in Terminal:
@@ -158,7 +245,7 @@ Everything lives in `config.yaml`:
 - If a data source is down, the run carries on with the others and the page lists
   what it couldn't reach.
 - Open-Meteo's forecasts are free for personal, non-commercial use.
-- `python run.py report` prints the tracker in Terminal. `python run.py test`
+- `python run.py report` prints the practice tracker and your bets in Terminal. `python run.py test`
   runs the built-in checks.
 
 Nothing here is financial advice. It's a practice tool for finding out whether a

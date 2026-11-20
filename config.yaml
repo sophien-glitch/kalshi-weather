@@ -103,6 +103,34 @@ picks:
   fee_rate: 0.07               # Kalshi taker fee rate (0.07 x C x P x (1-P), rounded up)
   near_misses_to_show: 4       # closest non-picks shown on quiet days
 
+# Your real bets. You place bets yourself on Kalshi; the app only grades them.
+bets:
+  # The file you add a line to after each bet (see README, "Logging your bets").
+  file: bets.csv
+  # Optional: the web address that opens bets.csv for editing on GitHub, e.g.
+  # https://github.com/YOUR-NAME/kalshi-weather/edit/main/bets.csv
+  # When set, the page shows a "Log a bet" button that goes straight there.
+  edit_url: "https://github.com/sophien-glitch/kalshi-weather/edit/main/bets.csv"
+  # With a view-only Kalshi API key set (see README, "Reading bets from your
+  # Kalshi account"), bets come from your account instead of this file, going
+  # back this many days.
+  account_days: 120
+  # Optional: a CSV you download from Kalshi's account history, instead of
+  # typing bets. Off while file is blank. The app never guesses columns: copy
+  # the exact column names from the first line of your file into `columns`.
+  kalshi_export:
+    file: ""
+    columns:
+      ticker: ""      # the market ticker, like KXHIGHNY-26NOV20-B56.5
+      side: ""        # yes or no
+      price: ""       # price paid per contract (cents or dollars both work)
+      contracts: ""   # how many contracts
+      fees: ""        # optional: fees paid on that row, in dollars
+    # Optional: only read rows where this column equals this value (e.g. buys only).
+    only_rows_where:
+      column: ""
+      equals: ""
+
 # Morning email. Off until you set it up (see README, "Turning on the email").
 email:
   enabled: false

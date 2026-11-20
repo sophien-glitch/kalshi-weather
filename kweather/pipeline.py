@@ -9,6 +9,7 @@ from .model import apply_floor, member_pmf, pmf_summary, prob_in, yes_range
 from .sources import nws, openmeteo
 from .sources.kalshi import KalshiClient, depth_from_orderbook, parse_market
 from .settle import settle_pending
+from .bets import grade_bets
 
 
 def city_today(city, now_utc):
@@ -26,8 +27,9 @@ def nice_date(d):
 
 
 class Updater:
-    def __init__(self, cfg, http, db, now_utc=None):
+    def __init__(self, cfg, http, db, now_utc=None, root=None, bets_path=None):
         self.cfg, self.http, self.db = cfg, http, db
+        self.root, self.bets_path = root, bets_path
         self.now = now_utc or datetime.now(timezone.utc)
         self.now_iso = self.now.isoformat(timespec="seconds")
         self.kalshi = KalshiClient(http, cfg["kalshi"]["base_urls"])
@@ -216,5 +218,11 @@ class Updater:
             self.prune_raw()
         except Exception as e:
             self.problems.append(f"Couldn't clear old raw replies ({e})")
+        if self.root or self.bets_path:
+            try:
+                self.counts["_bets"] = grade_bets(self.db, self.kalshi, self.cfg, self.now,
+                                                  self.root, self.bets_path)
+            except Exception as e:
+                self.problems.append(f"Couldn't grade your bets ({e})")
         self.db.finish_run(run_id, {"problems": self.problems, "counts": self.counts})
         return run_id

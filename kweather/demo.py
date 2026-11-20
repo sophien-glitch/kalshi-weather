@@ -118,6 +118,15 @@ class FakeHttp:
     def _kalshi(self, path, params):
         if path.endswith("/markets/orderbooks"):
             return {"orderbooks": []}
+        if "/markets/" in path and not path.endswith("/markets/orderbooks"):
+            ticker = path.rsplit("/", 1)[1]
+            evt = "-".join(ticker.split("-")[:2])
+            s, d = evt.split("-")[0], event_date(evt)
+            if s in self.cities and d:
+                for m in self._event_markets(s, d, d < self._today(s)):
+                    if m["ticker"] == ticker:
+                        return {"market": m}
+            raise HttpError(path, 404, "demo: no such market")
         if path.endswith("/markets"):
             if params.get("series_ticker"):
                 s = params["series_ticker"]
@@ -200,3 +209,46 @@ class FakeHttp:
                     "temperature": {"unitCode": "wmoUnit:degC", "value": round((f - 32) * 5 / 9, 1)}}})
             return {"features": feats}
         raise HttpError(url, 404, "demo: unknown NWS path")
+
+
+def demo_bets_csv(db):
+    """A few made-up bets in bets.csv format, built from the demo's own
+    markets: two that follow practice picks, one of your own calls, one sold
+    early and one still open, so the "Your bets" section has something to show."""
+    from .model import label_range
+
+    def rng(label):
+        r = label_range(label)
+        if not r:
+            return label
+        lo, hi = r
+        return f"{lo}-{hi}" if lo is not None and hi is not None else (
+            f"{lo} or above" if lo is not None else f"{hi} or below")
+
+    def short(d):
+        y, m, dd = d.split("-")
+        return f"{int(m)}/{int(dd)}"
+
+    rows = ["day,city,range,side,price,contracts,fees,sold_price,ticker,note"]
+    settled = (db.q("""SELECT * FROM picks WHERE result='won' ORDER BY market_date LIMIT 1""")
+               + db.q("""SELECT * FROM picks WHERE result='lost' ORDER BY market_date LIMIT 1"""))
+    for i, p in enumerate(settled):
+        fees = "0" if i == 1 else ""
+        note = "limit order, no fee" if i == 1 else "followed the app"
+        rows.append(f"{short(p['market_date'])},{p['city']},{rng(p['label'])},{p['side']},"
+                    f"{round(p['price'] * 100)},{10 if i == 0 else 5},{fees},,,{note}")
+    own = db.q("""SELECT e.* FROM evaluations e JOIN settlements s ON s.ticker=e.ticker
+                  LEFT JOIN picks p ON p.ticker=e.ticker AND p.side=e.side
+                  WHERE p.id IS NULL AND e.side='yes' AND e.price BETWEEN 0.15 AND 0.6
+                  ORDER BY e.market_date, e.price DESC LIMIT 1""")
+    for e in own:
+        rows.append(f"{short(e['market_date'])},{e['city']},{rng(e['label'])},yes,"
+                    f"{round(e['price'] * 100)},8,,,,my own hunch")
+    open_picks = db.q("""SELECT p.* FROM picks p LEFT JOIN settlements s ON s.ticker=p.ticker
+                         WHERE s.ticker IS NULL ORDER BY p.market_date, p.ev_cents DESC LIMIT 2""")
+    for i, p in enumerate(open_picks):
+        sold = f"{min(95, round(p['price'] * 100) + 9)}" if i == 0 else ""
+        note = "sold early" if i == 0 else ""
+        rows.append(f"{short(p['market_date'])},{p['city']},{rng(p['label'])},{p['side']},"
+                    f"{round(p['price'] * 100)},6,,{sold},,{note}")
+    return "\n".join(rows) + "\n"

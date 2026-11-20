@@ -1,0 +1,561 @@
+"""Your real bets: read from bets.csv (and, if you turn it on, a Kalshi
+account-history export), matched to Kalshi markets, and graded from Kalshi's
+own settled result, after fees.
+
+Read-only like the rest of the app: it looks up public market data by ticker
+or by city and day, and (only if you set a view-only key) reads your own fills
+and settlements. It can't place, change or cancel a bet. bets.csv is the record; every run re-grades it from
+scratch, so nothing here depends on the saved database surviving.
+"""
+import csv
+import hashlib
+import io
+import os
+import re
+from datetime import date, datetime, timedelta
+
+from .fees import taker_fee_total
+from .model import label_range, yes_range
+from .sources.kalshi import MONTHS, event_date, parse_market
+
+MONTH_NAMES = {v: k for k, v in MONTHS.items()}
+TICKER_RE = re.compile(r"^[A-Z0-9][A-Z0-9._-]{2,80}$")
+COLUMNS = ["day", "city", "range", "side", "price", "contracts", "fees", "sold_price", "ticker", "note"]
+
+
+# ---------- reading what you typed ----------
+
+def parse_price(text):
+    """Cents per contract. "31", "31c", "31¢" -> 0.31; "0.31", "$0.31", ".31" -> 0.31."""
+    s = (text or "").strip().lower().replace("$", "").replace("¢", "").replace("c", "").strip()
+    if not s:
+        return None
+    try:
+        v = float(s)
+    except ValueError:
+        return None
+    if not ("." in s and v < 1):  # "0.31" is already dollars; anything else is cents
+        v = v / 100
+    return v if 0 < v < 1 else None
+
+
+def parse_money(text):
+    """Dollars, for the optional fees column: "0.15", "$0.15", "15c" -> 0.15."""
+    s = (text or "").strip().lower().replace("$", "")
+    if not s:
+        return None
+    cents = s.endswith("c") or s.endswith("¢")
+    s = s.rstrip("c¢").strip()
+    try:
+        v = float(s)
+    except ValueError:
+        return None
+    return v / 100 if cents else v
+
+
+def parse_count(text):
+    s = (text or "").strip().replace(",", "")
+    try:
+        v = float(s)
+    except ValueError:
+        return None
+    return int(v) if v > 0 and v == int(v) else None
+
+
+def parse_side(text):
+    s = (text or "").strip().lower()
+    return {"yes": "yes", "y": "yes", "no": "no", "n": "no"}.get(s)
+
+
+def parse_day(text, today):
+    """2026-11-20, 11/20/2026, 11/20/26, 11/20 or Nov 20."""
+    s = (text or "").strip()
+    if not s:
+        return None
+    for fmt in ("%Y-%m-%d", "%m/%d/%Y", "%m/%d/%y", "%b %d %Y", "%B %d %Y"):
+        try:
+            return datetime.strptime(s, fmt).date()
+        except ValueError:
+            pass
+    for fmt in ("%m/%d", "%b %d", "%B %d"):
+        try:
+            d = datetime.strptime(s, fmt).date().replace(year=today.year)
+        except ValueError:
+            continue
+        # "1/2" typed in late December means next January, "12/30" typed in January means last year
+        if d > today + timedelta(days=60):
+            d = d.replace(year=d.year - 1)
+        elif d < today - timedelta(days=300):
+            d = d.replace(year=d.year + 1)
+        return d
+    return None
+
+
+def find_city(text, cities):
+    s = re.sub(r"[^a-z]", "", (text or "").lower())
+    if not s:
+        return None
+    for c in cities:
+        name = re.sub(r"[^a-z]", "", c["name"].lower())
+        initials = "".join(w[0] for w in c["name"].lower().split())
+        if s in (name, c["series"].lower(), c["station"].lower(), initials, initials + "c"):
+            return c
+        if len(s) >= 3 and name.startswith(s):
+            return c
+    return None
+
+
+def user_range(text):
+    """What you typed for the range -> ("between", lo, hi) | ("above", n) | ("below", n).
+    Takes Kalshi's own label too: "56° to 57°", "57° or above"."""
+    s = (text or "").lower().replace("º", "°").replace("–", "-").replace("—", "-").strip()
+    nums = re.findall(r"-?\d+(?:\.\d+)?", s)
+    up = any(w in s for w in ("above", "higher", "more", "over", "+", ">"))
+    down = any(w in s for w in ("below", "lower", "less", "under", "<"))
+    if len(nums) == 1 and up != down:
+        return ("above" if up else "below", float(nums[0]))
+    rng = label_range(s)
+    if rng and rng[0] is not None and rng[1] is not None:
+        return ("between", rng[0], rng[1])
+    return None
+
+
+def market_shape(m):
+    rng, _ = yes_range(m)
+    if not rng:
+        return None
+    lo, hi = rng
+    if lo is not None and hi is not None:
+        return ("between", lo, hi)
+    if lo is not None:
+        return ("above", lo)
+    if hi is not None:
+        return ("below", hi)
+    return None
+
+
+def match_range(typed, markets):
+    """Finds the one market your range means, or (None, reason)."""
+    want = user_range(typed)
+    if not want:
+        return None, f"couldn't read the range '{typed}' (try 56-57, 57 or above, 48 or below)"
+    shaped = [(market_shape(m), m) for m in markets]
+    if want[0] == "between":
+        hits = [m for sh, m in shaped if sh and sh[0] == "between" and sh[1] == want[1] and sh[2] == want[2]]
+    else:
+        # Each day has one top range and one bottom range, so the side picks it;
+        # the number has to be within a degree of Kalshi's label.
+        hits = [m for sh, m in shaped if sh and sh[0] == want[0] and abs(sh[1] - want[1]) <= 1]
+    if len(hits) == 1:
+        return hits[0], None
+    def order(x):
+        sh = x[0]
+        if not sh:
+            return (2, 0)
+        return (0, -1e9) if sh[0] == "below" else (1, 1e9) if sh[0] == "above" else (0, sh[1])
+    labels = ", ".join(m["label"] for sh, m in sorted(shaped, key=order))
+    return None, f"no range matches '{typed}'. Ranges that day: {labels}"
+
+
+# ---------- the rows ----------
+
+def _row_key(source, n, row):
+    raw = source + "|" + str(n) + "|" + "|".join(str(row.get(c) or "") for c in COLUMNS)
+    return hashlib.sha1(raw.encode()).hexdigest()[:16]
+
+
+def read_bets_csv(path):
+    """Returns (rows, problems). Blank lines and lines starting with # are skipped.
+    Each row keeps its line number so problems can point at it."""
+    if not path or not os.path.exists(path):
+        return [], []
+    with open(path, newline="", encoding="utf-8-sig") as f:
+        text = f.read()
+    lines = text.splitlines()
+    kept = [(i + 1, ln) for i, ln in enumerate(lines) if ln.strip() and not ln.lstrip().startswith("#")]
+    if not kept:
+        return [], []
+    header = next(csv.reader([kept[0][1]]))
+    header = [h.strip().lower() for h in header]
+    missing = [c for c in ("day", "city", "range", "side", "price", "contracts") if c not in header]
+    if missing and "ticker" not in header:
+        return [], [f"bets.csv: the first line needs the column names ({', '.join(COLUMNS)}). "
+                    f"Missing: {', '.join(missing)}."]
+    rows = []
+    for n, ln in kept[1:]:
+        vals = next(csv.reader([ln]))
+        if len(vals) > len(header) and header[-1] == "note":
+            # a comma typed inside the note: keep it as part of the note
+            vals = vals[:len(header) - 1] + [",".join(vals[len(header) - 1:])]
+        row = {h: (vals[i].strip() if i < len(vals) else "") for i, h in enumerate(header)}
+        row["_line"] = n
+        row["_source"] = "bets.csv"
+        rows.append(row)
+    return rows, []
+
+
+def read_kalshi_export(cfg, root):
+    """Optional. Reads the CSV you download from Kalshi, using the column
+    names you map in config.yaml (bets: kalshi_export). It never guesses a
+    column: if a mapped name isn't in the file, it says so and reads nothing."""
+    ex = (cfg.get("bets") or {}).get("kalshi_export") or {}
+    fname = (ex.get("file") or "").strip()
+    if not fname:
+        return [], []
+    path = fname if os.path.isabs(fname) else os.path.join(root, fname)
+    if not os.path.exists(path):
+        return [], [f"Kalshi export: {fname} isn't in the folder yet."]
+    cols = ex.get("columns") or {}
+    need = ("ticker", "side", "price", "contracts")
+    if not all((cols.get(k) or "").strip() for k in need):
+        return [], ["Kalshi export: fill in the column names under bets > kalshi_export > columns "
+                    "in config.yaml (ticker, side, price, contracts) before it can be read."]
+    with open(path, newline="", encoding="utf-8-sig") as f:
+        reader = csv.DictReader(f)
+        headers = [h.strip() for h in (reader.fieldnames or [])]
+        mapped = {k: v.strip() for k, v in cols.items() if (v or "").strip()}
+        absent = [v for v in mapped.values() if v not in headers]
+        if absent:
+            return [], [f"Kalshi export: column(s) {', '.join(absent)} not found. "
+                        f"The file's columns are: {', '.join(headers)}."]
+        flt = ex.get("only_rows_where") or {}
+        fcol, fval = (flt.get("column") or "").strip(), (flt.get("equals") or "").strip()
+        if fcol and fcol not in headers:
+            return [], [f"Kalshi export: filter column {fcol} not found."]
+        rows = []
+        for i, r in enumerate(reader, start=2):
+            r = {(k or "").strip(): (v or "").strip() for k, v in r.items()}
+            if fcol and r.get(fcol, "").lower() != fval.lower():
+                continue
+            row = {"ticker": r.get(mapped["ticker"], ""), "side": r.get(mapped["side"], ""),
+                   "price": r.get(mapped["price"], ""), "contracts": r.get(mapped["contracts"], ""),
+                   "fees": r.get(mapped.get("fees", ""), "") if mapped.get("fees") else "",
+                   "day": "", "city": "", "range": "", "sold_price": "", "note": "",
+                   "_line": i, "_source": "Kalshi export"}
+            rows.append(row)
+    return rows, []
+
+
+# ---------- grading ----------
+
+def bet_pnl(side, price, contracts, result, fees):
+    """(status, profit in dollars). result is Kalshi's 'yes' or 'no'."""
+    won = result == side
+    gross = contracts * (1 - price) if won else -contracts * price
+    return ("won" if won else "lost"), gross - fees
+
+
+class Resolver:
+    """Looks markets up once per run and keeps what it learns in the database,
+    so a settled day is never fetched again."""
+
+    def __init__(self, db, kalshi, now_iso):
+        self.db, self.kalshi, self.now_iso = db, kalshi, now_iso
+        self.fetched = set()
+        self.unreachable = None
+
+    def _save(self, m):
+        self.db.x("""INSERT OR REPLACE INTO bet_markets VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+                  (m["ticker"], m["event_ticker"], m["label"], m["strike_type"], m["floor"], m["cap"],
+                   m["status"], m["result"], m["expiration_value"], self.now_iso,
+                   m["market_date"].isoformat() if m["market_date"] else None))
+        if m["result"] in ("yes", "no"):
+            self.db.x("INSERT OR REPLACE INTO settlements VALUES (?,?,?,?,?)",
+                      (m["ticker"], m["event_ticker"], m["result"], m["expiration_value"], self.now_iso))
+
+    def _cached(self, where, args):
+        out = []
+        for r in self.db.q(f"SELECT * FROM bet_markets WHERE {where}", args):
+            out.append({"ticker": r["ticker"], "event_ticker": r["event_ticker"], "label": r["label"],
+                        "strike_type": r["strike_type"], "floor": r["floor"], "cap": r["cap"],
+                        "status": r["status"], "result": r["result"],
+                        "expiration_value": r["expiration_value"],
+                        "market_date": date.fromisoformat(r["market_date"]) if r["market_date"] else None})
+        return out
+
+    def event(self, event_ticker):
+        cached = self._cached("event_ticker=?", (event_ticker,))
+        if cached and all(m["result"] in ("yes", "no") for m in cached):
+            return cached
+        if event_ticker not in self.fetched and not self.unreachable:
+            self.fetched.add(event_ticker)
+            try:
+                ms = [parse_market(m) for m in self.kalshi.event_markets(event_ticker)]
+                for m in ms:
+                    self._save(m)
+                if ms:
+                    return ms
+            except Exception as e:
+                self.unreachable = str(e)
+        return cached
+
+    def market(self, ticker):
+        cached = self._cached("ticker=?", (ticker,))
+        if cached and cached[0]["result"] in ("yes", "no"):
+            return cached[0]
+        if ticker not in self.fetched and not self.unreachable:
+            self.fetched.add(ticker)
+            try:
+                m = parse_market(self.kalshi.market(ticker))
+                if m.get("ticker"):
+                    self._save(m)
+                    return m
+            except Exception as e:
+                if getattr(e, "status", None) == 404:
+                    return None
+                self.unreachable = str(e)
+        return cached[0] if cached else None
+
+
+def _event_ticker(series, d):
+    return f"{series}-{d.year % 100:02d}{MONTH_NAMES[d.month]}{d.day:02d}"
+
+
+def _f(v):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def account_bets(account, res, cities, now_utc, days):
+    """Your real bets straight from Kalshi (view-only key): one row per market.
+    Settled markets use Kalshi's settlement record; markets not settled yet use
+    your fills. Returns finished rows in the same shape as graded bets.csv rows."""
+    since = (now_utc - timedelta(days=days)).timestamp()
+    settlements = account.settlements(since)
+    fills = account.fills(since)
+    out, settled = [], set()
+    for i, s in enumerate(settlements, start=1):
+        t = (s.get("ticker") or "").upper()
+        if not t:
+            continue
+        settled.add(t)
+        yc, nc = _f(s.get("yes_count_fp")), _f(s.get("no_count_fp"))
+        ycost, ncost = _f(s.get("yes_total_cost_dollars")), _f(s.get("no_total_cost_dollars"))
+        fee = _f(s.get("fee_cost"))
+        revenue = _f(s.get("revenue")) / 100  # Kalshi reports revenue in cents
+        side = "yes" if yc >= nc and yc > 0 else "no" if nc > 0 else None
+        held, cost = (yc, ycost) if side == "yes" else (nc, ncost) if side == "no" else (0, 0)
+        pnl = revenue - ycost - ncost - fee
+        result = s.get("market_result")
+        status = ("won" if result == side else "lost") if side and result in ("yes", "no") else "sold"
+        out.append(_account_row(i, t, side, cost / held if held else None, held, fee, status, pnl, res, cities))
+    groups = {}
+    for f in fills:
+        t = (f.get("ticker") or f.get("market_ticker") or "").upper()
+        side = f.get("outcome_side") or f.get("side")
+        if not t or t in settled or side not in ("yes", "no"):
+            continue
+        g = groups.setdefault((t, side), {"buy": 0.0, "cost": 0.0, "sell": 0.0, "proceeds": 0.0, "fee": 0.0})
+        n = _f(f.get("count_fp") or f.get("count"))
+        price = _f(f.get(f"{side}_price_dollars"))
+        action = f.get("action") or ("buy" if f.get("book_side") == "bid" else "sell")
+        if action == "buy":
+            g["buy"] += n
+            g["cost"] += n * price
+        else:
+            g["sell"] += n
+            g["proceeds"] += n * price
+        g["fee"] += _f(f.get("fee_cost"))
+    for j, ((t, side), g) in enumerate(sorted(groups.items()), start=len(out) + 1):
+        avg = g["cost"] / g["buy"] if g["buy"] else None
+        net = round(g["buy"] - g["sell"], 2)
+        if net > 0:
+            out.append(_account_row(j, t, side, avg, net, g["fee"], "open", None, res, cities))
+        else:
+            row = _account_row(j, t, side, avg, g["sell"], g["fee"], "sold",
+                               g["proceeds"] - g["cost"] - g["fee"], res, cities)
+            row["sold_price"] = g["proceeds"] / g["sell"] if g["sell"] else None
+            out.append(row)
+    return out
+
+
+def _account_row(n, ticker, side, price, contracts, fees, status, pnl, res, cities):
+    m = res.market(ticker) if TICKER_RE.match(ticker) else None
+    city = next((c for c in cities if ticker.startswith(c["series"] + "-")), None)
+    return {"key": f"acct-{ticker}-{side}", "source": "Kalshi account", "line": n, "note": None,
+            "ticker": ticker, "side": side, "price": price,
+            "contracts": int(contracts) if contracts == int(contracts) else round(contracts, 2),
+            "fees": round(fees, 2), "status": status, "pnl": None if pnl is None else round(pnl, 2),
+            "label": (m or {}).get("label") or ticker,
+            "day": m["market_date"].isoformat() if m and m.get("market_date") else None,
+            "city": city["name"] if city else None,
+            "settled_value": (m or {}).get("expiration_value"), "sold_price": None}
+
+
+def grade_bets(db, kalshi, cfg, now_utc, root, bets_path=None, account=None, environ=None):
+    """Re-grades every bet from scratch and stores the results in bet_results.
+    With a view-only Kalshi key set, reads your bets from your account;
+    otherwise (or if the key doesn't work) from bets.csv.
+    Returns a small summary for the run log."""
+    bc = cfg.get("bets") or {}
+    rate = float(cfg["picks"].get("fee_rate", 0.07))
+    now_iso = now_utc.isoformat(timespec="seconds")
+    res = Resolver(db, kalshi, now_iso)
+    cities = cfg.get("cities") or []
+    if account is None and bets_path is None:
+        from .sources.kalshi_account import AccountKeyError, KalshiAccount, key_configured
+        if key_configured(environ):
+            try:
+                account = KalshiAccount(kalshi.http, cfg["kalshi"]["base_urls"], environ)
+            except AccountKeyError as e:
+                account = str(e)
+    if account is not None:
+        problems = []
+        if isinstance(account, str):
+            problems.append(f"Kalshi key: {account} Using bets.csv instead.")
+        else:
+            try:
+                out = account_bets(account, res, cities, now_utc, int(bc.get("account_days") or 120))
+                return _store(db, out, problems, now_iso, res, source="account")
+            except Exception as e:
+                problems.append(f"Couldn't read your Kalshi account ({str(e)[:160]}). Using bets.csv instead.")
+        return _grade_csv(db, cfg, root, bets_path, bc, rate, now_utc, now_iso, res, cities, problems)
+    return _grade_csv(db, cfg, root, bets_path, bc, rate, now_utc, now_iso, res, cities, [])
+
+
+def _grade_csv(db, cfg, root, bets_path, bc, rate, now_utc, now_iso, res, cities, problems):
+    path = bets_path or os.path.join(root, bc.get("file") or "bets.csv")
+    rows, csv_problems = read_bets_csv(path)
+    problems = problems + csv_problems
+    ex_rows, ex_problems = read_kalshi_export(cfg, root)
+    problems += ex_problems
+    if rows and ex_rows:
+        typed = {(r.get("ticker") or "").upper() for r in rows}
+        dup = sorted({r["ticker"].upper() for r in ex_rows if r["ticker"].upper() in typed and r["ticker"]})
+        if dup:
+            problems.append(f"{len(dup)} market(s) are in both bets.csv and the Kalshi export, "
+                            "so those bets may be counted twice.")
+    today = (now_utc - timedelta(hours=5)).date()
+    out = []
+    for row in rows + ex_rows:
+        out.append(_grade_one(row, res, cities, today, rate))
+    return _store(db, out, problems, now_iso, res, source="csv")
+
+
+def _store(db, out, problems, now_iso, res, source):
+    if res.unreachable:
+        problems.append(f"Couldn't reach Kalshi to check some bets ({res.unreachable[:120]}); "
+                        "they'll be checked on the next run.")
+    picks = {(p["ticker"], p["side"]) for p in db.q("SELECT ticker, side FROM picks")}
+    db.x("DELETE FROM bet_results")
+    for b in out:
+        b["followed_pick"] = 1 if (b.get("ticker"), b.get("side")) in picks else 0
+        db.x("""INSERT OR REPLACE INTO bet_results VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+             (b["key"], b["source"], b["line"], b.get("day"), b.get("city"), b.get("label"),
+              b.get("ticker"), b.get("side"), b.get("price"), b.get("contracts"), b.get("fees"),
+              b.get("sold_price"), b["status"], b.get("pnl"), b.get("settled_value"),
+              b["followed_pick"], b.get("note"), b.get("problem"), now_iso))
+    db.x("DELETE FROM bet_problems")
+    for p in problems:
+        db.x("INSERT INTO bet_problems (problem) VALUES (?)", (p,))
+    db.commit()
+    db.x("DELETE FROM bet_meta")
+    db.x("INSERT INTO bet_meta (source, updated_at) VALUES (?, ?)", (source, now_iso))
+    db.commit()
+    graded = sum(1 for b in out if b["status"] in ("won", "lost", "sold"))
+    return {"bets": len(out), "graded": graded, "source": source,
+            "problems": sum(1 for b in out if b["status"] == "problem") + len(problems)}
+
+
+def _grade_one(row, res, cities, today, rate):
+    src, line = row["_source"], row["_line"]
+    b = {"key": _row_key(src, line, row), "source": src, "line": line, "note": row.get("note") or None,
+         "status": "problem"}
+    where = f"{src} line {line}"
+    side = parse_side(row.get("side"))
+    price = parse_price(row.get("price"))
+    contracts = parse_count(row.get("contracts"))
+    b.update(side=side, price=price, contracts=contracts)
+    if not side:
+        b["problem"] = f"{where}: side should be yes or no (got '{row.get('side')}')"
+        return b
+    if price is None:
+        b["problem"] = f"{where}: price should be what you paid per contract, like 31 for 31¢ (got '{row.get('price')}')"
+        return b
+    if not contracts:
+        b["problem"] = f"{where}: contracts should be a whole number (got '{row.get('contracts')}')"
+        return b
+    sold = None
+    if (row.get("sold_price") or "").strip():
+        sold = parse_price(row.get("sold_price"))
+        if sold is None:
+            b["problem"] = f"{where}: sold_price should be cents per contract, like 45 (got '{row.get('sold_price')}')"
+            return b
+    b["sold_price"] = sold
+
+    ticker = (row.get("ticker") or "").strip().upper()
+    m = None
+    if ticker:
+        if not TICKER_RE.match(ticker):
+            b["problem"] = f"{where}: '{row.get('ticker')}' doesn't look like a Kalshi ticker"
+            return b
+        m = res.market(ticker)
+        if m is None:
+            b["ticker"], b["label"] = ticker, ticker
+            if res.unreachable:
+                b["status"] = "waiting"
+            else:
+                b["problem"] = f"{where}: couldn't find market {ticker} on Kalshi"
+            return b
+        city = next((c for c in cities if ticker.startswith(c["series"] + "-")), None)
+        b.update(city=city["name"] if city else None,
+                 day=m["market_date"].isoformat() if m.get("market_date") else None)
+    else:
+        city = find_city(row.get("city"), cities)
+        if not city:
+            names = ", ".join(c["name"] for c in cities)
+            b["problem"] = f"{where}: don't know the city '{row.get('city')}' (use one of: {names})"
+            return b
+        d = parse_day(row.get("day"), today)
+        if not d:
+            b["problem"] = f"{where}: couldn't read the day '{row.get('day')}' (try 2026-11-20 or 11/20)"
+            return b
+        b.update(city=city["name"], day=d.isoformat())
+        markets = res.event(_event_ticker(city["series"], d))
+        if not markets:
+            if res.unreachable:
+                b.update(status="waiting", label=row.get("range"))
+                return b
+            b["problem"] = f"{where}: Kalshi has no {city['name']} market for {d.isoformat()}"
+            return b
+        m, why = match_range(row.get("range"), markets)
+        if not m:
+            b["problem"] = f"{where}: {why}"
+            return b
+    b.update(ticker=m["ticker"], label=m["label"])
+
+    fees_typed = parse_money(row.get("fees"))
+    if sold is not None:
+        fees = fees_typed if fees_typed is not None else (
+            taker_fee_total(price, contracts, rate) + taker_fee_total(sold, contracts, rate))
+        b.update(status="sold", fees=round(fees, 2),
+                 pnl=round(contracts * (sold - price) - fees, 2))
+        return b
+    fees = fees_typed if fees_typed is not None else taker_fee_total(price, contracts, rate)
+    b["fees"] = round(fees, 2)
+    if m.get("result") in ("yes", "no"):
+        status, pnl = bet_pnl(side, price, contracts, m["result"], fees)
+        b.update(status=status, pnl=round(pnl, 2), settled_value=m.get("expiration_value"))
+    else:
+        b["status"] = "open"
+    return b
+
+
+def summary(db):
+    rows = db.q("SELECT * FROM bet_results ORDER BY day DESC, line DESC")
+    done = [r for r in rows if r["status"] in ("won", "lost", "sold")]
+
+    def tot(rs):
+        return {"n": len(rs), "won": sum(1 for r in rs if r["status"] == "won"),
+                "pnl": round(sum(r["pnl"] or 0 for r in rs), 2),
+                "staked": round(sum((r["price"] or 0) * (r["contracts"] or 0) for r in rs), 2)}
+
+    return {"rows": rows, "all": tot(done),
+            "followed": tot([r for r in done if r["followed_pick"]]),
+            "own": tot([r for r in done if not r["followed_pick"]]),
+            "open": sum(1 for r in rows if r["status"] in ("open", "waiting")),
+            "source": (db.q("SELECT source FROM bet_meta") or [{"source": "csv"}])[0]["source"],
+            "problems": [r["problem"] for r in rows if r["status"] == "problem" and r["problem"]]
+            + [p["problem"] for p in db.q("SELECT problem FROM bet_problems")]}
