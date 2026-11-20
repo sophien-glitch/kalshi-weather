@@ -111,6 +111,18 @@ summary{cursor:pointer;font-weight:600}
 """
 
 
+# Keeps the page current on a phone: reloads every 15 minutes while it's on
+# screen, and when you come back to it after 5 minutes or more away.
+# Email apps ignore scripts, so the emailed copy is unaffected.
+REFRESH_JS = """<script>(function(){
+var loaded=Date.now(),MIN=60000;
+function reload(){if(navigator.onLine!==false)location.reload();}
+setInterval(function(){if(!document.hidden)reload();},15*MIN);
+document.addEventListener('visibilitychange',function(){
+  if(!document.hidden&&Date.now()-loaded>5*MIN)reload();});
+})();</script>"""
+
+
 def render_html(g, cfg, demo=False):
     run_time = datetime.fromisoformat(g["run"]["started_at"]).astimezone(EASTERN)
     stamp = f"{run_time.strftime('%a %b')} {run_time.day}, {run_time.strftime('%I:%M %p').lstrip('0')} ET"
@@ -213,7 +225,7 @@ def render_html(g, cfg, demo=False):
             h.append(f"<li>{E(p)}</li>")
         h.append("</ul></div>")
     h.append("<p class='foot'>Read-only: this app never signs in to Kalshi or places a bet. "
-             "Odds are estimates, not advice.</p></main></body></html>")
+             "Odds are estimates, not advice.</p></main>" + REFRESH_JS + "</body></html>")
     return "".join(h)
 
 

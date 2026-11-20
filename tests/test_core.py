@@ -140,6 +140,7 @@ class EndToEnd(unittest.TestCase):
             self.assertIn("Today's weather picks", page)
             self.assertIn("<title>Kalshi weather</title>", page)
             self.assertIn("apple-touch-icon", page)
+            self.assertIn("location.reload()", page)
             with open(os.path.join(d, "icon-180.png"), "rb") as f:
                 self.assertEqual(f.read(8), b"\x89PNG\r\n\x1a\n")
             self.assertTrue(os.path.exists(os.path.join(d, "manifest.webmanifest")))
