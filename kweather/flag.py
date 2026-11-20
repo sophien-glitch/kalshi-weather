@@ -52,8 +52,11 @@ def describe(side, city, date_str, label, prob, p_yes, price, fee, ev_cents, ctx
     return s
 
 
-def evaluate(market, p_yes, ctx, picks_cfg):
-    """Returns two evaluations (Yes and No) for one market."""
+def evaluate(market, p_yes, ctx, picks_cfg, describe_fn=None, min_ev_cents=None):
+    """Returns two evaluations (Yes and No) for one market.
+    describe_fn(side, prob, price, fee, ev_cents) writes the reason for a pick
+    (weather's wording is used when it's not given). min_ev_cents overrides
+    the weather bar, for sports and combos."""
     stake = int(picks_cfg.get("paper_stake", 10))
     rate = float(picks_cfg.get("fee_rate", 0.07))
     lo = picks_cfg.get("min_price_cents", 3) / 100
@@ -78,15 +81,17 @@ def evaluate(market, p_yes, ctx, picks_cfg):
             ev_c = (prob - price - fee) * 100
             ev["fee"], ev["ev_cents"] = fee, ev_c
             if not ctx.get("fresh", True):
-                ev["skip_reason"] = "forecast is out of date"
-            elif ev_c < picks_cfg.get("min_ev_cents", 5):
-                ev["skip_reason"] = f"expected gain {ev_c:.1f}¢ is under {picks_cfg.get('min_ev_cents', 5)}¢"
+                ev["skip_reason"] = ctx.get("stale_reason") or "forecast is out of date"
+            elif ev_c < (min_ev_cents if min_ev_cents is not None else picks_cfg.get("min_ev_cents", 5)):
+                bar = min_ev_cents if min_ev_cents is not None else picks_cfg.get("min_ev_cents", 5)
+                ev["skip_reason"] = f"expected gain {ev_c:.1f}¢ is under {bar}¢"
             elif size is None or size < picks_cfg.get("min_contracts_available", 20):
                 have = "unknown" if size is None else f"{size:.0f}"
                 ev["skip_reason"] = f"only {have} contracts available at that price"
             else:
                 ev["flagged"] = 1
-                ev["reason"] = describe(side, ctx["city"], ctx["date_str"], market["label"],
-                                        prob, p_yes, price, fee, ev_c, ctx)
+                ev["reason"] = (describe_fn(side, prob, price, fee, ev_c) if describe_fn else
+                                describe(side, ctx["city"], ctx["date_str"], market["label"],
+                                         prob, p_yes, price, fee, ev_c, ctx))
         out.append(ev)
     return out

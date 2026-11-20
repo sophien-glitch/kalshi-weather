@@ -103,6 +103,49 @@ picks:
   fee_rate: 0.07               # Kalshi taker fee rate (0.07 x C x P x (1-P), rounded up)
   near_misses_to_show: 4       # closest non-picks shown on quiet days
 
+# Sports, single games. The app has no sports model of its own: it compares
+# Kalshi's price for each team with the sportsbooks' odds (their cut removed).
+# Picks need a free key from the-odds-api.com saved as the ODDS_API_KEY secret
+# (see README, "Sports and combos"). Without it, game prices are still saved.
+sports:
+  enabled: true
+  odds_key_env: ODDS_API_KEY   # the name of the secret, not the key itself
+  odds_regions: us             # US sportsbooks
+  odds_every_hours: 4          # ask for odds at most this often per league (1 credit each time)
+  lookahead_hours: 48          # games starting within this many hours
+  min_books: 3                 # skip games fewer sportsbooks have priced
+  min_ev_cents: 4              # smallest expected gain per contract, after fees
+  # kalshi_series: the ticker start on Kalshi. odds_sport: the league's name at the odds site.
+  # Each enabled league costs up to 6 credits a day (about 180 a month, less on days
+  # with no games); the free plan's 500 a month covers 2 leagues comfortably.
+  leagues:
+    - name: NFL
+      kalshi_series: KXNFLGAME
+      odds_sport: americanfootball_nfl
+      enabled: true
+    - name: NBA
+      kalshi_series: KXNBAGAME
+      odds_sport: basketball_nba
+      enabled: true
+    - name: NHL
+      kalshi_series: KXNHLGAME
+      odds_sport: icehockey_nhl
+      enabled: false
+    - name: College football
+      kalshi_series: KXNCAAFGAME
+      odds_sport: americanfootball_ncaaf
+      enabled: false
+
+# Combos (parlays). Prices each combo from its legs' own Kalshi prices and
+# shows how much more Kalshi charges than that. No key needed.
+combos:
+  enabled: true
+  scan: true                   # also look over recently made combos for underpriced ones
+  scan_events: 200             # how many recent combos to look at each run
+  max_leg_spread_cents: 6      # skip a leg whose buy and sell prices are further apart than this
+  min_ev_cents: 5              # smallest expected gain per contract, after fees
+  log_top: 15                  # combos kept in the log each run (picks are always kept)
+
 # Your real bets. You place bets yourself on Kalshi; the app only grades them.
 bets:
   # The file you add a line to after each bet (see README, "Logging your bets").

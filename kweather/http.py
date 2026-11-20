@@ -18,6 +18,7 @@ class Http:
         self.session = requests.Session()
         self.session.headers.update({"User-Agent": user_agent, "Accept": "application/json"})
         self.timeout, self.retries = timeout, retries
+        self.last_headers = {}
 
     def get_json(self, url, params=None, headers=None):
         last = None
@@ -32,6 +33,7 @@ class Http:
                 last = HttpError(url, r.status_code, r.text[:200])
                 time.sleep(2 * (attempt + 1))
                 continue
+            self.last_headers = r.headers
             if r.status_code >= 400:
                 raise HttpError(url, r.status_code, r.text[:300])
             try:

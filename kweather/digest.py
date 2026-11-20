@@ -24,6 +24,9 @@ def _c(x):
 from .flag import pct as _pct
 from .icon import APP_NAME, head_tags, write_icons
 from .bets import summary as bets_summary
+from .kinds import KIND_NAMES
+
+CATEGORY_NAMES = {"weather": "Weather", "sports": "Sports", "combo": "Combos"}
 
 
 def _nice(dstr):
@@ -45,16 +48,22 @@ def gather(db, cfg):
                    ORDER BY ev_cents DESC LIMIT ?""", (rid, int(cfg["picks"]["near_misses_to_show"])))
     detail = db.q("""SELECT e.*, s.yes_ask, s.yes_bid FROM evaluations e
                      JOIN market_snapshots s ON s.run_id=e.run_id AND s.ticker=e.ticker
-                     WHERE e.run_id=? AND e.side='yes'
+                     WHERE e.run_id=? AND e.side='yes' AND e.category='weather'
                      ORDER BY e.city, e.market_date, s.floor IS NULL DESC, s.floor, s.cap""", (rid,))
     results = db.q("""SELECT * FROM picks WHERE result IS NOT NULL
                       ORDER BY market_date DESC, city LIMIT 20""")
     totals = db.q("""SELECT COUNT(*) n, SUM(result='won') w, SUM(pnl_dollars) pnl,
                      SUM(price*stake) staked FROM picks WHERE result IS NOT NULL""")[0]
     open_n = db.q("SELECT COUNT(*) n FROM picks WHERE result IS NULL")[0]["n"]
+    by_cat = db.q("""SELECT category, COUNT(*) n, SUM(result='won') w, SUM(pnl_dollars) pnl
+                     FROM picks WHERE result IS NOT NULL GROUP BY category ORDER BY category""")
+    my_combos = db.q("""SELECT c.*, b.price AS paid, b.side AS my_side, b.contracts AS my_contracts
+                        FROM combo_checks c JOIN bet_results b ON b.ticker=c.ticker
+                        WHERE c.run_id=? AND c.mine=1 ORDER BY c.legs_prob DESC""", (rid,))
+    odds_meta = {r["league"]: dict(r) for r in db.q("SELECT * FROM sports_meta")}
     return {"run": run, "notes": notes, "picks": picks, "near": near, "detail": detail,
             "results": results, "totals": totals, "open": open_n, "calibration": calibration(db),
-            "bets": bets_summary(db)}
+            "bets": bets_summary(db), "by_cat": by_cat, "my_combos": my_combos, "odds_meta": odds_meta}
 
 
 def calibration(db):
@@ -62,10 +71,10 @@ def calibration(db):
     check how often ranges in each 10% band actually happened."""
     rows = db.q("""SELECT e.prob, s.result FROM evaluations e
                    JOIN (SELECT ticker, MAX(evaluated_at) ts FROM evaluations
-                         WHERE side='yes' GROUP BY ticker) l
+                         WHERE side='yes' AND category='weather' GROUP BY ticker) l
                      ON l.ticker=e.ticker AND l.ts=e.evaluated_at
                    JOIN settlements s ON s.ticker=e.ticker
-                   WHERE e.side='yes'""")
+                   WHERE e.side='yes' AND e.category='weather'""")
     bands = defaultdict(lambda: [0, 0, 0.0])
     for r in rows:
         b = min(int(r["prob"] * 10), 9)
@@ -115,6 +124,7 @@ font-weight:600;text-decoration:none;font-size:15px;margin:4px 0}
 @media (prefers-color-scheme:dark){.btn{color:#141416}}
 .split{font-size:14px;margin:6px 0 2px}.split div{display:flex;justify-content:space-between;padding:2px 0}
 .tag{font-size:12px;color:var(--accent);font-weight:600}
+.kind{font-size:12px;color:var(--mute);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
 """
 
 
@@ -149,6 +159,7 @@ def render_bets(b, cfg):
                      f"<b class='{'won' if f['pnl'] >= 0 else 'lost'}'>{_money(f['pnl'])}</b></div>"
                      f"<div><span>Your own calls ({o['won']} of {o['n']} won)</span>"
                      f"<b class='{'won' if o['pnl'] >= 0 else 'lost'}'>{_money(o['pnl'])}</b></div></div>")
+        h.append(render_by_kind(b.get("by_kind") or []))
     elif rows:
         h.append(f"<p class='muted'>{b['open']} bet(s) logged, waiting on Kalshi's result.</p>")
     elif acct:
@@ -163,9 +174,12 @@ def render_bets(b, cfg):
             day = E(_nice(r["day"])[4:]) if r["day"] else ""
             tag = " <span class='tag'>app pick</span>" if r["followed_pick"] else ""
             note = f"<br><span class='muted'>{E(r['note'])}</span>" if r["note"] else ""
-            who = E(r["city"] or "")
+            who = E(r["city"] or {"sports": "Sports", "combo": "Combo", "other": ""}.get(r["kind"] or "", ""))
+            what = E(r["label"] or "")
+            if r["kind"] == "combo" and r["legs"]:
+                what = f"{r['legs']}-leg combo"
             h.append(f"<tr><td>{who} {day}{tag}<br><span class='muted'>{(r['side'] or '').upper()} "
-                     f"{E(r['label'] or '')}</span>{note}</td>"
+                     f"{what}</span>{note}</td>"
                      f"<td class='r'>{r['contracts']} × {_c(r['price'])}</td>")
             st = r["status"]
             if st in ("won", "lost"):
@@ -191,6 +205,77 @@ def render_bets(b, cfg):
     return "".join(h)
 
 
+def render_by_kind(kinds):
+    """Your settled bets split by kind, with the one comparison that tells you
+    whether a kind pays: how often it won against the price you paid."""
+    if not kinds:
+        return ""
+    h = ["<table><tr><th>By type</th><th class='r'>Bets</th><th class='r'>Paid avg</th>"
+         "<th class='r'>Won</th><th class='r'>Result</th></tr>"]
+    for k in kinds:
+        name = KIND_NAMES.get(k["kind"], k["kind"])
+        if k["kind"] == "combo" and k.get("avg_legs"):
+            name += f" <span class='muted'>({k['avg_legs']:.1f} legs avg)</span>"
+        cls = "won" if k["pnl"] >= 0 else "lost"
+        won = "" if k["win_rate"] is None else f"{k['win_rate']:.0%}"
+        h.append(f"<tr><td>{name}</td><td class='r'>{k['n']}</td>"
+                 f"<td class='r'>{_c(k['avg_price'])}</td>"
+                 f"<td class='r'>{won}</td>"
+                 f"<td class='r'><b class='{cls}'>{_money(k['pnl'])}</b></td></tr>")
+    h.append("</table><p class='muted'>Paid avg is the average price per contract on bets held to "
+             "the end, which is the chance Kalshi's price gave them. Won is how often those contracts "
+             "paid. A type earns money over time only when Won beats Paid avg by more than the fees. "
+             "Bets sold early count in Bets and Result only.</p>")
+    return "".join(h)
+
+
+def render_sports_combos(g, cfg):
+    """What the sports and combo checks found this run."""
+    counts = (g["notes"].get("counts") or {})
+    sp, co = counts.get("_sports") or {}, counts.get("_combos") or {}
+    sc, cc = cfg.get("sports") or {}, cfg.get("combos") or {}
+    if not (sc.get("enabled") or cc.get("enabled")):
+        return ""
+    h = ["<h2>Sports and combos</h2><div class='card'>"]
+    if sc.get("enabled"):
+        if not sp.get("key"):
+            h.append("<p class='muted'>Sports picks are off: they need a free sportsbook-odds key "
+                     "(README, \"Sports and combos\"). Kalshi's game prices are being saved meanwhile.</p>")
+        lines = []
+        for name, c in (sp.get("leagues") or {}).items():
+            meta = g["odds_meta"].get(name) or {}
+            left = f", {E(str(meta['credits_left']))} odds credits left" if meta.get("credits_left") else ""
+            lines.append(f"<li>{E(name)}: {c['games']} game(s) on Kalshi, {c['matched']} matched to "
+                         f"sportsbooks, {c['picks']} pick(s){left}</li>")
+        if lines:
+            h.append("<ul class='muted'>" + "".join(lines) + "</ul>")
+    if cc.get("enabled"):
+        mk = co.get("markup")
+        line = (f"Combos looked at: {co.get('scanned', 0)} recent ones on Kalshi, {co.get('priced', 0)} "
+                f"with every leg priced ({co.get('same_game', 0)} from a single game, not compared).")
+        if mk:
+            line += (f" Kalshi's Yes price was typically {mk:.2f}× what the legs' own prices say "
+                     "it's worth" + (", so buying Yes on a combo starts behind." if mk > 1.02 else "."))
+        h.append(f"<p class='muted'>{line}</p>")
+        mine = g["my_combos"]
+        if mine:
+            h.append("<table><tr><th>Your open combos</th><th class='r'>Paid</th>"
+                     "<th class='r'>Legs say</th><th class='r'>Sell now</th></tr>")
+            for r in mine[:10]:
+                legs = (f"{_pct(r['legs_prob'])}" if r["legs_prob"] is not None
+                        else f"<span class='muted'>{r['legs_priced']} of {r['legs']} legs priced</span>")
+                same = " <span class='muted'>(same game)</span>" if r["same_game"] else ""
+                sell = _c(r["yes_bid"]) if (r["my_side"] or "yes") == "yes" else (
+                    _c(1 - r["yes_ask"]) if r["yes_ask"] else "")
+                h.append(f"<tr><td>{E(r['label'] or r['ticker'])}{same}</td>"
+                         f"<td class='r'>{_c(r['paid'])}</td><td class='r'>{legs}</td>"
+                         f"<td class='r'>{sell or '<span class=muted>none</span>'}</td></tr>")
+            h.append("</table><p class='muted'>Legs say: the combo's chance from each leg's price now "
+                     "(legs from the same game move together, so treat those as rough).</p>")
+    h.append("</div>")
+    return "".join(h)
+
+
 # Keeps the page current on a phone: reloads every 15 minutes while it's on
 # screen, and when you come back to it after 5 minutes or more away.
 # Email apps ignore scripts, so the emailed copy is unaffected.
@@ -209,7 +294,7 @@ def render_html(g, cfg, demo=False):
     h = [f"<!doctype html><html lang='en'><head><meta charset='utf-8'>"
          f"<meta name='viewport' content='width=device-width,initial-scale=1'>"
          f"{head_tags()}<title>{APP_NAME}</title><style>{CSS}</style></head><body><main>"]
-    h.append("<h1>Today's weather picks</h1>")
+    h.append("<h1>Today's picks</h1>")
     h.append(f"<p class='sub'>Updated {E(stamp)} · practice mode, nothing is bet for you</p>")
     if demo:
         h.append("<div class='banner'>Sample data. These markets and forecasts are made up to show "
@@ -220,6 +305,8 @@ def render_html(g, cfg, demo=False):
         for p in picks:
             side = p["side"]
             h.append("<div class='card'>")
+            if p["category"] != "weather":
+                h.append(f"<div class='kind'>{E(CATEGORY_NAMES.get(p['category'], p['category']))}</div>")
             h.append(f"<div class='top'><span class='city'>{E(p['city'])}</span>"
                      f"<span class='when'>{E(_nice(p['market_date']))}</span></div>")
             h.append(f"<div class='bet'><span class='side {side}'>{side.upper()}</span>{E(p['label'])}</div>")
@@ -237,12 +324,12 @@ def render_html(g, cfg, demo=False):
                          f"({int(cfg['picks']['paper_stake'])} contracts).</div>")
             h.append("</div>")
     else:
-        h.append("<div class='card'>No picks right now. Nothing clears your "
-                 f"{cfg['picks']['min_ev_cents']}¢ bar after fees.</div>")
+        h.append("<div class='card'>No picks right now. Nothing clears the bar after fees "
+                 f"({cfg['picks']['min_ev_cents']}¢ a contract for weather).</div>")
 
     if g["near"]:
         h.append("<h2>Close, but not picks</h2><div class='card'><table>")
-        h.append("<tr><th>Range</th><th class='r'>Odds</th><th class='r'>Price</th><th>Why not</th></tr>")
+        h.append("<tr><th>Market</th><th class='r'>Odds</th><th class='r'>Price</th><th>Why not</th></tr>")
         for n in g["near"]:
             h.append(f"<tr><td>{E(n['city'])} {E(_nice(n['market_date'])[4:])}<br>"
                      f"<span class='muted'>{n['side'].upper()} {E(n['label'])}</span></td>"
@@ -266,6 +353,7 @@ def render_html(g, cfg, demo=False):
                          f"<td class='r'>{_pct(r['prob'])}</td><td class='r'>{_c(mk)}</td></tr>")
             h.append("</table></details>")
 
+    h.append(render_sports_combos(g, cfg))
     h.append(render_bets(g["bets"], cfg))
 
     t = g["totals"]
@@ -277,10 +365,19 @@ def render_html(g, cfg, demo=False):
                  f"<span>Open <b>{g['open']}</b></span>"
                  f"<span>Result <b class='{cls}'>{'+' if pnl >= 0 else '−'}${abs(pnl):.2f}</b></span></div>")
         h.append(f"<p class='muted'>At {int(cfg['picks']['paper_stake'])} contracts a pick, after fees.</p>")
+        if len(g["by_cat"]) > 1:
+            h.append("<div class='split'>")
+            for c in g["by_cat"]:
+                v = c["pnl"] or 0
+                h.append(f"<div><span>{E(CATEGORY_NAMES.get(c['category'], c['category'] or ''))} "
+                         f"({c['w']} of {c['n']} won)</span><b class='{'won' if v >= 0 else 'lost'}'>"
+                         f"{_money(v)}</b></div>")
+            h.append("</div>")
         h.append("<table><tr><th>Pick</th><th class='r'>Price</th><th class='r'>Result</th></tr>")
         for r in g["results"][:8]:
             res = r["result"]
-            val = f" (high {E(str(r['settled_value']))}°)" if r["settled_value"] else ""
+            val = (f" (high {E(str(r['settled_value']))}°)"
+                   if r["settled_value"] and r["category"] == "weather" else "")
             h.append(f"<tr><td>{E(r['city'])} {E(_nice(r['market_date'])[4:])}<br><span class='muted'>"
                      f"{r['side'].upper()} {E(r['label'])}</span></td><td class='r'>{_c(r['price'])}</td>"
                      f"<td class='r'><span class='{res}'>{res}</span>{val}<br>"
@@ -314,12 +411,12 @@ def render_html(g, cfg, demo=False):
 def render_text(g, cfg):
     lines = []
     if g["picks"]:
-        lines.append(f"{len(g['picks'])} weather pick(s) today (practice mode):")
+        lines.append(f"{len(g['picks'])} pick(s) today (practice mode):")
         for p in g["picks"]:
             lines.append(f"- {p['city']} {_nice(p['market_date'])}: {p['side'].upper()} {p['label']} "
                          f"at {_c(p['price'])}, our odds {_pct(p['prob'])}, +{p['ev_cents']:.1f}¢ per contract")
     else:
-        lines.append("No weather picks right now.")
+        lines.append("No picks right now.")
     t = g["totals"]
     if t["n"]:
         lines.append(f"Practice tracker: {t['w']} of {t['n']} won, ${t['pnl'] or 0:+.2f} after fees.")
@@ -359,7 +456,7 @@ def send_email(cfg, g, html_body, state_path=None, now_utc=None):
         return "Email is on but missing to, from, or the app password; nothing sent."
     msg = EmailMessage()
     n = len(g["picks"])
-    msg["Subject"] = f"Weather picks: {n} today" if n else "Weather picks: none today"
+    msg["Subject"] = f"Kalshi picks: {n} today" if n else "Kalshi picks: none today"
     msg["From"], msg["To"] = ec["from"], ec["to"]
     msg.set_content(render_text(g, cfg))
     msg.add_alternative(html_body, subtype="html")

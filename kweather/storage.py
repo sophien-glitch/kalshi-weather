@@ -59,6 +59,20 @@ CREATE TABLE IF NOT EXISTS bet_results (
 );
 CREATE TABLE IF NOT EXISTS bet_problems (id INTEGER PRIMARY KEY, problem TEXT);
 CREATE TABLE IF NOT EXISTS bet_meta (source TEXT, updated_at TEXT);
+CREATE TABLE IF NOT EXISTS series_info (
+  series TEXT PRIMARY KEY, category TEXT, title TEXT
+);
+CREATE TABLE IF NOT EXISTS sports_odds (
+  fetched_at TEXT, league TEXT, event_id TEXT, commence_time TEXT, home TEXT, away TEXT,
+  home_prob REAL, away_prob REAL, books INTEGER
+);
+CREATE TABLE IF NOT EXISTS sports_meta (
+  league TEXT PRIMARY KEY, fetched_at TEXT, credits_left TEXT, note TEXT
+);
+CREATE TABLE IF NOT EXISTS combo_checks (
+  run_id INTEGER, checked_at TEXT, ticker TEXT, mine INTEGER, legs INTEGER, legs_priced INTEGER,
+  same_game INTEGER, legs_prob REAL, yes_ask REAL, yes_bid REAL, label TEXT
+);
 CREATE TABLE IF NOT EXISTS settlements (
   ticker TEXT PRIMARY KEY, event_ticker TEXT, result TEXT, settled_value TEXT, recorded_at TEXT
 );
@@ -71,6 +85,17 @@ class DB:
         self.conn = sqlite3.connect(path)
         self.conn.row_factory = sqlite3.Row
         self.conn.executescript(SCHEMA)
+        # Columns added after version 1. A database saved by an older run gets
+        # them here, so the cloud's saved copy keeps working.
+        self._add_columns("bet_results", {"kind": "TEXT", "legs": "INTEGER"})
+        self._add_columns("bet_markets", {"mve_collection": "TEXT", "legs_json": "TEXT"})
+
+    def _add_columns(self, table, cols):
+        have = {r["name"] for r in self.conn.execute(f"PRAGMA table_info({table})")}
+        for name, typ in cols.items():
+            if name not in have:
+                self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {typ}")
+        self.conn.commit()
 
     def q(self, sql, args=()):
         return self.conn.execute(sql, args).fetchall()

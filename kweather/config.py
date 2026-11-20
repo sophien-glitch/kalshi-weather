@@ -25,6 +25,11 @@ DEFAULTS = {
         "near_misses_to_show": 4,
     },
     "email": {"enabled": False},
+    "sports": {"enabled": False, "odds_key_env": "ODDS_API_KEY", "odds_regions": "us",
+               "odds_every_hours": 4, "lookahead_hours": 48, "min_books": 3, "min_ev_cents": 4,
+               "leagues": []},
+    "combos": {"enabled": False, "scan": True, "scan_events": 200, "max_leg_spread_cents": 6,
+               "min_ev_cents": 5, "log_top": 15},
     "bets": {"file": "bets.csv", "edit_url": "", "account_days": 120, "kalshi_export": {"file": ""}},
 }
 

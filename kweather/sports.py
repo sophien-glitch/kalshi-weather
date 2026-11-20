@@ -1,0 +1,197 @@
+"""Sports, single games: Kalshi's price for each team to win, compared with what
+the sportsbooks' prices say, once their cut is taken out.
+
+Be clear about what this is. The app has no sports model of its own. Big
+sportsbooks' lines are about the best public estimate of a team's chances, so
+when Kalshi sells a team noticeably cheaper than the books' no-cut chance, that
+gap (minus Kalshi's fee) is the pick. Those gaps are usually small and close
+fast, and the books' lines here can be a few hours old, so expect few picks.
+
+Needs a free key from the-odds-api.com, saved as the ODDS_API_KEY secret.
+Without it, the app still saves Kalshi's game prices but makes no sports picks.
+Everything is read-only, and every pick is a practice bet.
+"""
+import re
+from datetime import date, datetime, timedelta, timezone
+
+from .flag import about, evaluate
+from .sources.kalshi import MONTHS, parse_market
+from .sources.odds import consensus, fetch_h2h, odds_key
+
+MODEL_VERSION = "sportsbook-consensus-v1"
+GAME_DATE_RE = re.compile(r"-(\d{2})([A-Z]{3})(\d{2})")
+EASTERN = timezone(timedelta(hours=-5))
+
+
+def game_date(event_ticker):
+    """KXNFLGAME-25OCT06KCJAC -> date(2025, 10, 6)."""
+    m = GAME_DATE_RE.search(event_ticker or "")
+    if not m or m.group(2) not in MONTHS:
+        return None
+    try:
+        return date(2000 + int(m.group(1)), MONTHS[m.group(2)], int(m.group(3)))
+    except ValueError:
+        return None
+
+
+def _norm(s):
+    s = re.sub(r"[^a-z0-9 ]", " ", (s or "").lower().replace("&", " and "))
+    words = ["state" if w in ("st", "st.") else w for w in s.split()]
+    return " ".join(words)
+
+
+def team_matches(label, team):
+    """Kalshi names a team by its city or school ("Kansas City"); books use the
+    full name ("Kansas City Chiefs"). Also accepts the nickname alone."""
+    l, t = _norm(label), _norm(team)
+    if not l or not t:
+        return False
+    if l == t or t.endswith(" " + l):
+        return True
+    # "Kansas City" -> "Kansas City Chiefs"; "Los Angeles L" -> "Los Angeles Lakers"
+    lw, tw = l.split(), t.split()
+    return (len(lw) <= len(tw) and lw[:-1] == tw[:len(lw) - 1]
+            and tw[len(lw) - 1].startswith(lw[-1]))
+
+
+def match_game(labels, kdate, odds_events):
+    """Finds the one sportsbook game for a Kalshi game with two teams.
+    Both teams have to match, on the same day give or take one (time zones).
+    Returns (event, {label: team}) or (None, why)."""
+    a, b = labels
+    hits = []
+    for ev in odds_events:
+        try:
+            start = datetime.fromisoformat(str(ev.get("commence_time")).replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        if kdate and abs((start.astimezone(EASTERN).date() - kdate).days) > 1:
+            continue
+        h, w = ev.get("home_team"), ev.get("away_team")
+        straight = team_matches(a, h) and team_matches(b, w)
+        crossed = team_matches(a, w) and team_matches(b, h)
+        if straight != crossed:  # exactly one way round
+            hits.append((ev, {a: h, b: w} if straight else {a: w, b: h}))
+    if len(hits) == 1:
+        return hits[0]
+    return None, ("no sportsbook game matched" if not hits else "more than one sportsbook game matched")
+
+
+def _leagues(cfg):
+    return [lg for lg in ((cfg.get("sports") or {}).get("leagues") or []) if lg.get("enabled")]
+
+
+def latest_odds(db, league, since_iso):
+    rows = db.q("""SELECT * FROM sports_odds WHERE league=? AND fetched_at=(
+                     SELECT MAX(fetched_at) FROM sports_odds WHERE league=?) AND fetched_at>=?""",
+                (league, league, since_iso))
+    return [dict(r) for r in rows]
+
+
+def _odds_as_events(rows):
+    """Saved rows back into the shape match_game reads."""
+    return [{"id": r["event_id"], "commence_time": r["commence_time"], "home_team": r["home"],
+             "away_team": r["away"], "_probs": {r["home"]: r["home_prob"], r["away"]: r["away_prob"]},
+             "_books": r["books"], "_fetched_at": r["fetched_at"]} for r in rows]
+
+
+def run_sports(up, run_id, environ=None):
+    """One pass over every enabled league. Returns counts for the run log."""
+    sc = up.cfg.get("sports") or {}
+    out = {"leagues": {}, "key": False}
+    if not sc.get("enabled"):
+        return out
+    key = odds_key(sc, environ)
+    out["key"] = bool(key)
+    every = float(sc.get("odds_every_hours", 4))
+    lookahead = timedelta(hours=float(sc.get("lookahead_hours", 48)))
+    min_books = int(sc.get("min_books", 3))
+    today_et = up.now.astimezone(EASTERN).date()
+    for lg in _leagues(up.cfg):
+        name = lg["name"]
+        c = out["leagues"].setdefault(name, {"games": 0, "matched": 0, "picks": 0})
+        try:
+            raw = up.kalshi.open_markets(lg["kalshi_series"])
+        except Exception as e:
+            up.problems.append(f"{name}: Kalshi game prices unavailable ({e})")
+            continue
+        up.db.save_raw(run_id, up.now_iso, "kalshi", lg["kalshi_series"], raw)
+        games = {}
+        for m in (parse_market(x) for x in raw):
+            d = game_date(m["event_ticker"])
+            if d is None or d < today_et - timedelta(days=1) or d > (up.now + lookahead).astimezone(EASTERN).date():
+                continue
+            m["market_date"] = d
+            m["no_ask_size"] = m["yes_bid_size"]  # buying No matches a Yes bid
+            games.setdefault(m["event_ticker"], []).append(m)
+        up.db.many("INSERT INTO market_snapshots VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                   [(run_id, up.now_iso, "sports", name, lg["kalshi_series"], m["ticker"], m["event_ticker"],
+                     m["market_date"].isoformat(), m["label"], None, None, None, m["yes_bid"], m["yes_ask"],
+                     m["no_bid"], m["no_ask"], m["yes_ask_size"], m["yes_bid_size"], m["volume"], m["status"])
+                    for ms in games.values() for m in ms])
+        c["games"] = len(games)
+        if not key or not games:
+            continue
+
+        # Sportsbook odds: reuse the last fetch if it's recent enough (saves credits).
+        since = (up.now - timedelta(hours=every)).isoformat(timespec="seconds")
+        rows = latest_odds(up.db, name, since)
+        if not rows:
+            try:
+                events, left = fetch_h2h(up.http, key, lg["odds_sport"], sc.get("odds_regions", "us"))
+            except Exception as e:
+                msg = str(e)
+                if getattr(e, "status", None) in (401, 403):
+                    msg = "the odds key was refused; check the ODDS_API_KEY secret"
+                up.problems.append(f"{name}: sportsbook odds unavailable ({msg})")
+                continue
+            up.db.save_raw(run_id, up.now_iso, "odds_api", lg["odds_sport"], events)
+            for ev in events:
+                probs, n = consensus(ev, min_books)
+                if probs:
+                    up.db.x("INSERT INTO sports_odds VALUES (?,?,?,?,?,?,?,?,?)",
+                            (up.now_iso, name, ev.get("id"), ev.get("commence_time"), ev["home_team"],
+                             ev["away_team"], probs[ev["home_team"]], probs[ev["away_team"]], n))
+            up.db.x("INSERT OR REPLACE INTO sports_meta VALUES (?,?,?,?)",
+                    (name, up.now_iso, left, None))
+            up.db.commit()
+            rows = latest_odds(up.db, name, since)
+        odds_events = _odds_as_events(rows)
+        if not odds_events:
+            continue
+        fetched = datetime.fromisoformat(odds_events[0]["_fetched_at"])
+        age_h = (up.now - fetched).total_seconds() / 3600
+        when = fetched.astimezone(EASTERN).strftime("%I:%M %p").lstrip("0")
+
+        for evt, ms in games.items():
+            if len(ms) != 2:
+                continue  # a draw option or something unusual: skipped
+            ev, mapping = match_game([m["label"] for m in ms], ms[0]["market_date"], odds_events)
+            if ev is None:
+                continue
+            c["matched"] += 1
+            start = datetime.fromisoformat(str(ev["commence_time"]).replace("Z", "+00:00"))
+            started = start <= up.now + timedelta(minutes=10)
+            other = {ms[0]["label"]: ms[1]["label"], ms[1]["label"]: ms[0]["label"]}
+            for m in ms:
+                p = ev["_probs"][mapping[m["label"]]]
+                ctx = {"fresh": not started and age_h <= every + 1,
+                       "stale_reason": "the game has started" if started else "sportsbook odds are out of date"}
+                team, opp = m["label"], other[m["label"]]
+                label = f"{team} to beat {opp}"
+                m2 = dict(m, label=label)
+
+                def describe(side, prob, price, fee, ev_c, team=team, opp=opp, n=ev["_books"]):
+                    who = team if side == "yes" else opp
+                    return (f"Sportsbooks ({n} books, odds read {when} ET, their cut removed) give "
+                            f"{who} {about(prob)} to win. Kalshi sells {side.title()} on {team} at "
+                            f"{price * 100:.0f}¢. After the {fee * 100:.1f}¢ fee, that's about {ev_c:.1f}¢ "
+                            "expected gain per contract. Check for late news (injuries, lineups) before "
+                            "trusting it: the books may have moved since.")
+
+                # Yes on each team only: No on one team is the same bet as Yes on the other.
+                for e in evaluate(m2, p, ctx, up.cfg["picks"], describe_fn=describe,
+                                  min_ev_cents=float(sc.get("min_ev_cents", 4)))[:1]:
+                    c["picks"] += up.record(run_id, "sports", name, m2, m["market_date"].isoformat(), e,
+                                            MODEL_VERSION)
+    return out
