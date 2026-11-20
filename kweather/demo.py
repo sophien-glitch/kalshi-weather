@@ -38,6 +38,16 @@ GAMES = [
 ]
 ODDS_SPORT = {"americanfootball_nfl": "KXNFLGAME", "basketball_nba": "KXNBAGAME"}
 
+# Made-up players for the props demo: (game series, home code, Kalshi prop series,
+# SportsGameOdds statID, name, line, the books' over chance, Kalshi's crowd lean on Yes).
+PROPS = [
+    ("KXNBAGAME", "NYK", "KXNBAPTS", "points", "Marcus Hale", 24.5, 0.55, -0.12),  # Kalshi too low: a pick
+    ("KXNBAGAME", "BOS", "KXNBAREB", "rebounds", "Tomás Rivera Jr.", 9.5, 0.48, 0.01),
+    ("KXNFLGAME", "PHI", "KXNFLPASSYDS", "passing_yards", "Dante Brooks", 249.5, 0.50, 0.02),
+]
+PROP_WORDS = {"points": "points", "rebounds": "rebounds", "passing_yards": "passing yards"}
+SGO_LEAGUE = {"NBA": "KXNBAGAME", "NFL": "KXNFLGAME"}
+
 
 def _seed(*parts):
     return zlib.crc32("|".join(str(p) for p in parts).encode())
@@ -73,6 +83,8 @@ class FakeHttp:
         host, path = urlparse(url).netloc, urlparse(url).path
         if "kalshi" in host:
             return self._kalshi(path, params)
+        if "sportsgameodds" in host:
+            return self._sgo(params or {}, headers or {})
         if "the-odds-api" in host:
             return self._odds(path)
         if "open-meteo" in host:
@@ -182,6 +194,65 @@ class FakeHttp:
                         "home_team": hf, "away_team": af, "bookmakers": books})
         return out
 
+    def _prop_markets(self, event_ticker):
+        """A short ladder (line - 5, line, line + 5) for each made-up player in that game."""
+        series, suf = event_ticker.split("-", 1)
+        out = []
+        for gs, home, ks, stat, name, line, p, lean in PROPS:
+            if ks != series or not suf.endswith(home):
+                continue
+            for k, floor in enumerate((line - 5, line, line + 5)):
+                q = p if floor == line else (p + 0.2 if floor < line else p - 0.2)
+                q = min(0.95, max(0.05, q + lean))
+                bid, ask = round(q - 0.01, 2), round(q + 0.01, 2)
+                n = int(floor + 0.5)
+                out.append({"ticker": f"{event_ticker}-P{k}{n}", "event_ticker": event_ticker,
+                            "market_type": "binary", "title": f"{name}: {n}+ {PROP_WORDS[stat]}",
+                            "yes_sub_title": f"{name}: {n}+", "strike_type": "greater",
+                            "floor_strike": floor,
+                            "yes_bid_dollars": f"{bid:.4f}", "yes_ask_dollars": f"{ask:.4f}",
+                            "no_bid_dollars": f"{1 - ask:.4f}", "no_ask_dollars": f"{1 - bid:.4f}",
+                            "yes_bid_size_fp": "150.00", "yes_ask_size_fp": "120.00", "volume_fp": "3000.00",
+                            "status": "active", "result": "", "expiration_value": "",
+                            "close_time": f"{(self._game_day() + timedelta(days=14)).isoformat()}T00:00:00Z",
+                            "expected_expiration_time":
+                                f"{(self._game_day() + timedelta(days=2)).isoformat()}T04:00:00Z"})
+        return out
+
+    def _sgo(self, params, headers):
+        """SportsGameOdds /v2/events: one event per game, odds keyed by oddID."""
+        if not headers.get("x-api-key"):
+            raise HttpError("sportsgameodds", 401, "demo: no key")
+        series = SGO_LEAGUE.get(params.get("leagueID"))
+        start = f"{(self._game_day() + timedelta(days=2)).isoformat()}T00:20:00Z"
+        data = []
+        for g in GAMES:
+            if g[0] != series:
+                continue
+            odds, players = {}, {}
+            for gs, home, ks, stat, name, line, p, lean in PROPS:
+                if gs != series or home != g[2]:
+                    continue
+                pid = name.upper().replace(" ", "_").replace(".", "") + "_1_" + params["leagueID"]
+                players[pid] = {"playerID": pid, "name": name}
+                over, under = {}, {}
+                for book in ("draftkings", "fanduel", "betmgm"):
+                    wob = random.Random(_seed("prop", book, name)).uniform(-0.01, 0.01)
+                    po, pu = p + wob + 0.025, 1 - p - wob + 0.025
+                    am = lambda x: f"{-round(100 * x / (1 - x))}" if x >= 0.5 else f"+{round(100 * (1 - x) / x)}"
+                    over[book] = {"odds": am(po), "overUnder": str(line), "available": True}
+                    under[book] = {"odds": am(pu), "overUnder": str(line), "available": True}
+                base = f"{stat}-{pid}-game-ou"
+                for side, by, other in (("over", over, "under"), ("under", under, "over")):
+                    odds[f"{base}-{side}"] = {
+                        "oddID": f"{base}-{side}", "opposingOddID": f"{base}-{other}",
+                        "statID": stat, "statEntityID": pid, "playerID": pid, "periodID": "game",
+                        "betTypeID": "ou", "sideID": side, "fairOverUnder": str(line),
+                        "fairOdds": "-110", "byBookmaker": by}
+            data.append({"eventID": f"demo{g[1]}{g[2]}", "leagueID": params.get("leagueID"),
+                         "status": {"startsAt": start}, "players": players, "odds": odds})
+        return {"success": True, "data": data, "nextCursor": None}
+
     def _all_sports_markets(self):
         t = self._game_day()
         ms = []
@@ -253,6 +324,11 @@ class FakeHttp:
             ms = self._game_events(params["series_ticker"], (t - timedelta(days=1), t + timedelta(days=1)),
                                    settled_before=t)
             return {"markets": [m for m in ms if m["status"] == "active"], "cursor": ""}
+        if path.endswith("/markets") and str(params.get("event_ticker", "")).split("-")[0] in {x[2] for x in PROPS}:
+            return {"markets": self._prop_markets(params["event_ticker"]), "cursor": ""}
+        if path.endswith("/markets") and str(params.get("event_ticker", "")).split("-")[0] in (
+                "KXNBAPTS", "KXNBAREB", "KXNBAAST", "KXNBA3PT", "KXNFLRSHYDS", "KXNFLRECYDS", "KXNFLREC"):
+            return {"markets": [], "cursor": ""}
         if path.endswith("/markets") and str(params.get("event_ticker", "")).startswith(("KXNFL", "KXNBA", "KXMVE")):
             pool = dict(self._all_sports_markets(), **self._combos())
             return {"markets": [m for m in pool.values() if m["event_ticker"] == params["event_ticker"]],

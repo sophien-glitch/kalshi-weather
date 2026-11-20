@@ -11,6 +11,7 @@ from .sources.kalshi import KalshiClient, depth_from_orderbook, parse_market
 from .settle import settle_pending
 from .bets import grade_bets
 from .sports import run_sports
+from .props import run_props
 from .combos import run_combos
 
 
@@ -238,6 +239,11 @@ class Updater:
             self.counts["_sports"] = run_sports(self, run_id, self.environ)
         except Exception as e:
             self.problems.append(f"Sports: couldn't finish ({e})")
+        self.db.commit()
+        try:
+            self.counts["_props"] = run_props(self, run_id, self.environ)
+        except Exception as e:
+            self.problems.append(f"Player props: couldn't finish ({e})")
         self.db.commit()
         # Your open combos come from the last time your bets were graded (an hour ago at most).
         try:

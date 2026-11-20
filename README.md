@@ -27,6 +27,8 @@ API key that only reads your fills and settlements.
 | `kweather/kinds.py` | Sorts any market into weather, sports, combo or other |
 | `kweather/sports.py` | Single games: Kalshi's price next to the sportsbooks' no-cut odds |
 | `kweather/sources/odds.py` | Optional: sportsbook odds from the-odds-api.com |
+| `kweather/props.py` | Player props: Kalshi's "N+ points" style markets next to the sportsbooks' lines |
+| `kweather/sources/sgo.py` | Optional: player prop odds from sportsgameodds.com |
 | `kweather/combos.py` | Combos: what the legs say a combo is worth, next to Kalshi's price |
 | `kweather/digest.py` | Writes the phone-sized summary page, and the email when you turn it on |
 | `kweather/storage.py` | Saves everything to `data/weather.db` so a better model can be tested on past days |
@@ -255,6 +257,35 @@ day per league, so NFL and NBA (on by default) use at most about 360 a month.
 Adding a third league can run past the free plan. Turn leagues on or off under `sports:` in
 `config.yaml`. The key goes in a request header, never in a web address, and is
 never printed or saved.
+
+## Player props
+
+Kalshi also sells player markets, like "Marcus Hale: 25+ points" or "250+
+passing yards". The app compares them the same way as single games: no player
+model of its own, just Kalshi's price next to what the sportsbooks' over/under
+odds say once their cut is taken out. It covers NBA points, rebounds, assists
+and threes, and NFL passing, rushing and receiving yards and receptions.
+
+It only compares a Kalshi rung when a sportsbook offers the exact same line
+(Kalshi's "25+" is an over/under at 24.5). Most of Kalshi's ladder has no exact
+match and is skipped, so expect few picks. Sportsbook prop lines also move fast
+on injury and minutes news, so every prop pick says to check the injury report
+first. Picks are practice bets, tracked like the others; nothing is ever bought.
+
+**Player props need a free key from SportsGameOdds** (props are off without
+one):
+
+1. Sign up for the free plan at sportsgameodds.com. Their sign-up asks for a
+   card, but the free plan isn't charged. The key comes by email.
+2. On GitHub, open the repository, then **Settings → Secrets and variables →
+   Actions → New repository secret**. Name it `SPORTSGAMEODDS_API_KEY` and paste
+   the key.
+
+The free plan counts one "object" per game fetched, 2,500 a month. The app asks
+at most every 8 hours per league, only for games in the next 30 hours, and only
+when Kalshi has games coming up: about 900 a month for NBA and a few hundred for
+NFL. Turn leagues on or off under `props:` in `config.yaml`. The key goes in a
+request header, never in a web address, and is never printed or saved.
 
 ## Changing settings
 

@@ -26,7 +26,7 @@ from .icon import APP_NAME, head_tags, write_icons
 from .bets import summary as bets_summary
 from .kinds import KIND_NAMES
 
-CATEGORY_NAMES = {"weather": "Weather", "sports": "Sports", "combo": "Combos"}
+CATEGORY_NAMES = {"weather": "Weather", "sports": "Sports", "props": "Player props", "combo": "Combos"}
 
 
 def _nice(dstr):
@@ -50,7 +50,7 @@ def gather(db, cfg):
     # The closest sports games and combos this run, picks or not, so the section
     # shows what was compared even on a day with no picks.
     closest = {c: db.q("""SELECT * FROM evaluations WHERE run_id=? AND category=? AND ev_cents IS NOT NULL
-                          ORDER BY ev_cents DESC LIMIT 5""", (rid, c)) for c in ("sports", "combo")}
+                          ORDER BY ev_cents DESC LIMIT 5""", (rid, c)) for c in ("sports", "props", "combo")}
     detail = db.q("""SELECT e.*, s.yes_ask, s.yes_bid FROM evaluations e
                      JOIN market_snapshots s ON s.run_id=e.run_id AND s.ticker=e.ticker
                      WHERE e.run_id=? AND e.side='yes' AND e.category='weather'
@@ -277,6 +277,19 @@ def render_sports_combos(g, cfg):
         if lines:
             h.append("<ul class='muted'>" + "".join(lines) + "</ul>")
         h.append(_closest_table(g.get("closest", {}).get("sports"), "Closest games", "Books say"))
+    pc = cfg.get("props") or {}
+    if pc.get("enabled") and sc.get("enabled"):
+        pr = counts.get("_props") or {}
+        if not pr.get("key"):
+            h.append("<p class='muted'>Player props are off: they need a free SportsGameOdds key "
+                     "(README, \"Player props\").</p>")
+        else:
+            lines = [f"<li>{E(n)} props: {c['markets']} Kalshi prop market(s), {c['compared']} with a "
+                     f"sportsbook line at the same number, {c['picks']} pick(s)</li>"
+                     for n, c in (pr.get("leagues") or {}).items()]
+            if lines:
+                h.append("<ul class='muted'>" + "".join(lines) + "</ul>")
+            h.append(_closest_table(g.get("closest", {}).get("props"), "Closest player props", "Books say"))
     if cc.get("enabled"):
         mk = co.get("markup")
         line = (f"Combos looked at: {co.get('scanned', 0)} recent ones on Kalshi, {co.get('priced', 0)} "

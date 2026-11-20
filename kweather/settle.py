@@ -21,7 +21,7 @@ def settle_pending(db, kalshi, now_utc, cfg):
         """SELECT DISTINCT e.event_ticker FROM evaluations e
            LEFT JOIN settlements s ON s.ticker = e.ticker
            WHERE s.ticker IS NULL AND e.market_date < ?
-             AND (e.category IN ('weather', 'sports')
+             AND (e.category IN ('weather', 'sports', 'props')
                   OR e.ticker IN (SELECT ticker FROM picks WHERE result IS NULL))""", (cutoff,))]
     recorded = 0
     for ev in events:
