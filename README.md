@@ -299,6 +299,19 @@ when Kalshi has games coming up: about 900 a month for NBA and a few hundred for
 NFL. Turn leagues on or off under `props:` in `config.yaml`. The key goes in a
 request header, never in a web address, and is never printed or saved.
 
+## How picks are laid out
+
+Picks the app gives at least a 50% chance come first, under "Better than
+even", most likely first. Picks under 50% are listed apart, under "Long shots":
+they lose more often than they win, but cost less than their chance, so they
+should come out ahead over many bets. Expect losing streaks with those. The cut
+is `picks: long_shot_below` in `config.yaml`.
+
+Under the picks, "How the app's picks have done" is the app's own record on its
+practice bets: overall, by kind, and by the chance it gave (under 30%, 30 to
+49%, 50 to 79%, 80% or more). Weather picks settle the morning after, games once
+they end. Give it a few weeks before trusting any row.
+
 ## Likely, small-gain bets
 
 Below the picks, the page lists bets the app gives at least an 80% chance that

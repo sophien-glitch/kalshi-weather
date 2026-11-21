@@ -102,3 +102,22 @@ class Settings(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PageOrder(unittest.TestCase):
+    def test_better_than_even_first_then_long_shots_then_record(self):
+        import subprocess, sys
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        subprocess.run([sys.executable, os.path.join(root, "run.py"), "demo"], cwd=root,
+                       check=True, capture_output=True)
+        page = open(os.path.join(root, "output", "demo.html")).read()
+        a = page.index("Better than even")
+        b = page.index("Long shots")
+        c = page.index("How the app's picks have done")
+        self.assertLess(a, b)
+        self.assertLess(b, c)
+        self.assertIn("By the app's chance", page)
+        # Every card above "Long shots" is 50% or better.
+        odds = [int(x) for x in __import__("re").findall(r"Our odds <b>(\d+)%", page[a:b])]
+        self.assertTrue(odds and min(odds) >= 50)
+        self.assertEqual(odds, sorted(odds, reverse=True))
