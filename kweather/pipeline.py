@@ -5,7 +5,7 @@ from datetime import date, datetime, timedelta, timezone
 from . import MODEL_VERSION
 from .config import enabled_cities
 from .flag import evaluate
-from .model import (anchor_high, anchored_pmf, apply_floor, blend, market_probs, member_pmf,
+from .model import (decided_by_reading, anchor_high, anchored_pmf, apply_floor, blend, market_probs, member_pmf,
                     min_spread, pmf_summary, prob_in, yes_range)
 from .sources import noaa, nws, openmeteo
 from .sources.kalshi import KalshiClient, depth_from_orderbook, parse_market
@@ -241,6 +241,13 @@ class Updater:
                 mkt_yes = mkt.get(m["ticker"])
                 p_yes = blend(app_yes, mkt_yes, app_w)
                 ctx = dict(base_ctx, app_yes=app_yes, market_yes=mkt_yes)
+                # Already settled by what's been measured today: don't let Kalshi's
+                # leftover price keep a lost range alive (or a won one in doubt).
+                done = decided_by_reading(rng, obs_max, float(fc.get("decided_margin_f", 1.5)))
+                if done:
+                    p_yes = 0.99 if done == "yes" else 0.01
+                    self.db.x("INSERT INTO decided_today VALUES (?,?,?,?,?)",
+                              (run_id, m["ticker"], d.isoformat(), done, obs_max))
                 self.db.x("INSERT INTO weather_blend VALUES (?,?,?,?,?,?,?,?,?,?)",
                           (run_id, self.now_iso, city["name"], m["ticker"], d.isoformat(), app_yes,
                            mkt_yes, p_yes, anchor, MODEL_VERSION))

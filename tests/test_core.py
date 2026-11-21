@@ -243,3 +243,14 @@ class AnchoredBlend(unittest.TestCase):
             a = db.q("SELECT anchor_f FROM weather_blend WHERE market_date='2026-11-20' LIMIT 1")[0]["anchor_f"]
             self.assertGreaterEqual(a, obs)
             self.assertTrue(db.q("SELECT 1 FROM point_forecasts WHERE source='nbm'"))
+
+
+class DecidedByReading(unittest.TestCase):
+    def test_ranges_the_measured_high_has_passed(self):
+        from kweather.model import decided_by_reading as d
+        self.assertEqual(d((66, 67), 69.1), "no")      # high already past the range
+        self.assertIsNone(d((66, 67), 68.9))           # too close to call
+        self.assertEqual(d((None, 61), 64), "no")      # "61 or below" can't win
+        self.assertEqual(d((70, None), 71.6), "yes")   # "70 or above" already won
+        self.assertIsNone(d((70, None), 71.4))
+        self.assertIsNone(d((66, 67), None))

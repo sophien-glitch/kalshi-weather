@@ -164,6 +164,19 @@ def sell_advice(db, rid, rows, cfg):
         if a["prob"] is not None and a["fee"] is not None:
             sell = a["bid"] - a["fee"]
             a["call"] = "sell" if sell > a["prob"] + margin else "hold" if a["prob"] > sell + margin else "even"
+        try:
+            dec = db.q("SELECT yes_result, obs_max_f FROM decided_today WHERE run_id=? AND ticker=?",
+                       (rid, r["ticker"]))
+        except Exception:
+            dec = []
+        if dec and r["side"] in ("yes", "no"):
+            a["decided"] = "won" if dec[0]["yes_result"] == r["side"] else "lost"
+            a["seen"] = dec[0]["obs_max_f"]
+            if a["decided"] == "lost":
+                # Anything a buyer still pays beats the nothing it pays at the end.
+                a["call"] = "sell" if a["bid"] and a["bid"] - (a["fee"] or 0) > 0 else "dead"
+            else:
+                a["call"] = "hold"
         out[r["ticker"]] = a
     return out
 
@@ -477,9 +490,17 @@ def render_open_bets(b):
             pill = "<span class='pill phold'>Hold</span>"
         elif call == "even":
             pill = "<span class='pill psold'>Either way</span>"
+        elif call == "dead":
+            pill = "<span class='pill plost'>Lost</span>"
         else:
             pill = "<span class='pill psold'>Can't judge</span>"
         worth = f"<div class='muted'>Worth about {_pct(a['prob'])}</div>" if a.get("prob") is not None else ""
+        if a.get("decided") == "lost":
+            worth = (f"<div class='lost' style='font-size:13px'>Ruled out: today's high has already hit "
+                     f"{a['seen']:.0f}°</div>")
+        elif a.get("decided") == "won":
+            worth = (f"<div class='won' style='font-size:13px'>Already won: today's high has hit "
+                     f"{a['seen']:.0f}°. It pays $1 a contract when Kalshi settles.</div>")
         now = "No buyers now" if not a.get("bid") else f"Sells for {_c(a['bid'])}"
         gain = "" if a.get("gain") is None else (
             f"<br><span class='{'won' if a['gain'] >= 0 else 'lost'}'>{_money(a['gain'])} if sold</span>")
@@ -488,7 +509,10 @@ def render_open_bets(b):
     if len(rows) > 25:
         h.append(f"<p class='muted'>{len(rows) - 25} more open bet(s) not shown.</p>")
     h.append("<p class='muted'><b>Sell</b> means Kalshi pays more right now than the app thinks the bet is "
-             "worth; <b>Hold</b> means the reverse. The app can only judge weather, games and player props. "
+             "worth; <b>Hold</b> means the reverse. For weather the app's chance leans mostly on Kalshi's own "
+             "price, and selling costs the gap to the buyer's price plus a fee, so it rarely says Sell unless "
+             "today's measured high has already ruled your range out. The app can only judge weather, games "
+             "and player props. "
              "\"If sold\" is your profit or loss after the fee if you sold all of it now. You sell on "
              "Kalshi yourself; this app can't.</p></div>")
     return "".join(h)

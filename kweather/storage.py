@@ -65,6 +65,9 @@ CREATE TABLE IF NOT EXISTS bet_results (
 );
 CREATE TABLE IF NOT EXISTS bet_problems (id INTEGER PRIMARY KEY, problem TEXT);
 CREATE TABLE IF NOT EXISTS bet_meta (source TEXT, updated_at TEXT);
+CREATE TABLE IF NOT EXISTS decided_today (
+  run_id INTEGER, ticker TEXT, market_date TEXT, yes_result TEXT, obs_max_f REAL
+);
 CREATE TABLE IF NOT EXISTS pick_marks (
   ticker TEXT PRIMARY KEY, fetched_at TEXT, yes_bid REAL, yes_ask REAL, no_bid REAL, no_ask REAL,
   status TEXT, result TEXT, settles_at TEXT
