@@ -81,10 +81,52 @@ def gather(db, cfg):
     odds_meta = {r["league"]: dict(r) for r in db.q("SELECT * FROM sports_meta")}
     bets = bets_summary(db)
     bets["advice"] = sell_advice(db, rid, bets["rows"], cfg)
+    mine = my_positions(db)
     return {"run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
             "results": results, "totals": totals, "open": open_n, "calibration": calibration(db),
             "bets": bets, "by_cat": by_cat, "by_band": by_band, "my_combos": my_combos, "odds_meta": odds_meta,
-            "closest": closest}
+            "closest": closest, "mine": mine}
+
+
+def my_positions(db):
+    """Your own bets by (ticker, side), from your Kalshi account or bets.csv:
+    {'open': contracts still held, 'price': average paid, 'done': sold or settled}."""
+    out = {}
+    try:
+        rows = db.q("""SELECT ticker, side, price, contracts, status FROM bet_results
+                       WHERE ticker IS NOT NULL AND side IN ('yes','no')""")
+    except Exception:
+        return out
+    for r in rows:
+        k = (r["ticker"], r["side"])
+        m = out.setdefault(k, {"open": 0.0, "paid": 0.0, "done": False})
+        n = r["contracts"] or 0
+        if r["status"] in ("open", "waiting", "partial"):
+            m["open"] += n
+            m["paid"] += n * (r["price"] or 0)
+        elif r["status"] in ("sold", "won", "lost"):
+            m["done"] = True
+    for m in out.values():
+        m["price"] = m["paid"] / m["open"] if m["open"] else None
+    return out
+
+
+def _mine_note(ticker, side, mine, short=False):
+    """'You bet this' for a pick you already hold (or held), or a note that you
+    bet the other side. Empty when your account shows neither."""
+    if not mine:
+        return ""
+    same, other = mine.get((ticker, side)), mine.get((ticker, "no" if side == "yes" else "yes"))
+    if same and same["open"]:
+        n = same["open"]
+        cnt = f"{n:.0f}" if abs(n - round(n)) < 0.01 else f"{n:.2f}"
+        extra = "" if short else f" · {cnt} at {_c(same['price'])}"
+        return f"<span class='mine'>✓ You bet this{extra}</span>"
+    if same and same["done"]:
+        return "<span class='mine done'>✓ You bet this (sold or settled)</span>"
+    if other and (other["open"] or other["done"]):
+        return f"<span class='mine other'>You bet the other side ({('no' if side == 'yes' else 'yes').upper()})</span>"
+    return ""
 
 
 def sell_advice(db, rid, rows, cfg):
@@ -209,6 +251,10 @@ font-weight:600;text-decoration:none;font-size:15px;margin:4px 0}
 @media (prefers-color-scheme:dark){.btn{color:#121214}}
 .split{font-size:14px;margin:6px 0 2px}.split div{display:flex;justify-content:space-between;padding:3px 0}
 .tag{font-size:12px;color:var(--accent);font-weight:600}
+.minerow{margin:10px 0 0}
+.mine{display:inline-block;background:var(--goodbg);color:var(--good);border-radius:999px;padding:2px 10px;
+font-size:13px;font-weight:700}
+.mine.done{background:var(--line);color:var(--mute)}.mine.other{background:var(--warnbg);color:var(--warn)}
 .kind{font-size:12px;color:var(--mute);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
 .pickline{display:flex;gap:6px;align-items:baseline}
 """
@@ -474,7 +520,7 @@ def _stations(cfg):
     return {c["name"]: c.get("station_name") for c in cfg.get("cities") or [] if c.get("station_name")}
 
 
-def _pick_card(p, cfg, today=None):
+def _pick_card(p, cfg, today=None, mine=None):
     today = today or datetime.now(EASTERN).date()
     d = describe(p, _stations(cfg))
     side = p["side"]
@@ -485,6 +531,9 @@ def _pick_card(p, cfg, today=None):
         when += f" · {E(d['time'].split(' ', 1)[-1])}"
     h = ["<div class='card'>"]
     h.append(f"<div class='head'>{league_chip(p['category'], p['city'])}<span class='date'>{when}</span></div>")
+    note = _mine_note(p["ticker"], side, mine)
+    if note:
+        h.append(f"<div class='minerow'>{note}</div>")
     h.append(d["matchup"])
     h.append(f"<div class='title'>{E(d['title'])}</div>")
     h.append(f"<div class='betline'><span class='side {side}'>BET {side.upper()}</span>"
@@ -600,12 +649,13 @@ def render_calibration(cal):
     return "".join(h)
 
 
-def _row_title(n, cfg):
+def _row_title(n, cfg, mine=None):
     """One line naming a bet in a table: what, the day, and the side."""
     d = describe(n, _stations(cfg))
     icon = {"weather": "🌡️", "combo": "🔗"}.get(n["category"]) or LEAGUE_ICONS.get(n["city"], "🎟️")
+    note = _mine_note(n["ticker"], n["side"], mine, short=True)
     return (f"{icon} {E(d['title'])}<br><span class='muted'>Bet {n['side'].upper()} · "
-            f"{E(nice_day(n['market_date']))}</span>")
+            f"{E(nice_day(n['market_date']))}</span>" + (f"<br>{note}" if note else ""))
 
 
 def render_html(g, cfg, demo=False):
@@ -643,7 +693,7 @@ def render_html(g, cfg, demo=False):
     h.append("<h2 id='likely-picks'>Better than even</h2>")
     if better:
         h.append(f"<p class='sub'>Bets the app gives at least {cut:.0%} to win, most likely first.</p>")
-        h.extend(_pick_card(p, cfg, today) for p in better)
+        h.extend(_pick_card(p, cfg, today, g.get('mine')) for p in better)
     elif picks:
         h.append(f"<div class='card'>No picks at {cut:.0%} or better right now. The long shots are "
                  "further down.</div>")
@@ -660,7 +710,7 @@ def render_html(g, cfg, demo=False):
         h.append("<tr><th>Bet</th><th class='r'>App</th><th class='r'>Kalshi</th><th class='r'>Gain on $10</th></tr>")
         for n in g["likely"]:
             ten = n["ev_cents"] / 100 * (10 / n["price"]) if n["price"] else 0
-            h.append(f"<tr><td>{_row_title(n, cfg)}</td><td class='r'>{_pct(n['prob'])}</td>"
+            h.append(f"<tr><td>{_row_title(n, cfg, g.get('mine'))}</td><td class='r'>{_pct(n['prob'])}</td>"
                      f"<td class='r'>{_pct(n['price'])}</td><td class='r'>+${ten:.2f}</td></tr>")
         h.append("</table><p class='muted'>App and Kalshi are each one's chance the bet wins. Gain on $10 "
                  "is the expected gain after fees if you put $10 on it.</p></div>")
@@ -669,7 +719,7 @@ def render_html(g, cfg, demo=False):
         h.append(f"<h2 id='long-shots'>Long shots</h2><p class='sub'>Under {cut:.0%} to win. They lose more "
                  "often than they win but cost less than their chance, so they should come out ahead over "
                  "many bets. Expect losing streaks, and keep them small.</p>")
-        h.extend(_pick_card(p, cfg, today) for p in long_shots)
+        h.extend(_pick_card(p, cfg, today, g.get('mine')) for p in long_shots)
 
     h.append(render_practice(g, cfg))
     h.append(render_open_bets(g["bets"]))
@@ -678,7 +728,7 @@ def render_html(g, cfg, demo=False):
         h.append("<h2>Close, but not picks</h2><div class='card'><table>")
         h.append("<tr><th>Bet</th><th class='r'>App</th><th class='r'>Kalshi</th><th>Why not</th></tr>")
         for n in g["near"]:
-            h.append(f"<tr><td>{_row_title(n, cfg)}</td>"
+            h.append(f"<tr><td>{_row_title(n, cfg, g.get('mine'))}</td>"
                      f"<td class='r'>{_pct(n['prob'])}</td><td class='r'>{_c(n['price'])}</td>"
                      f"<td class='muted'>{E(n['skip_reason'] or '')}</td></tr>")
         h.append("</table></div>")

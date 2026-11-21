@@ -301,6 +301,13 @@ request header, never in a web address, and is never printed or saved.
 
 ## How picks are laid out
 
+A pick you already hold shows a green "✓ You bet this" with how many contracts
+and what you paid. One you've sold or that has settled says so in grey, and if
+you bet the opposite side it says "You bet the other side". These come from
+your Kalshi account (or bets.csv), which the app reads once an hour, so a bet
+placed a minute ago shows up on the next run.
+
+
 Picks the app gives at least a 50% chance come first, under "Better than
 even", most likely first. Picks under 50% are listed apart, under "Long shots":
 they lose more often than they win, but cost less than their chance, so they
