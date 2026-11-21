@@ -142,3 +142,91 @@ def prob_in(pmf, rng):
     lo, hi = rng
     return sum(p for k, p in pmf.items()
                if (lo is None or k >= lo) and (hi is None or k <= hi))
+
+
+# ---------- v2: anchored on NOAA's best guesses, fatter tails, blended with Kalshi ----------
+
+def anchor_high(sources, weights):
+    """Weighted average of the forecasts that are available.
+    sources: {name: high_f or None}; weights: {name: weight}. None if nothing to go on."""
+    num = den = 0.0
+    for name, w in weights.items():
+        v = sources.get(name)
+        if v is None or not w:
+            continue
+        num += w * v
+        den += w
+    return num / den if den else None
+
+
+def anchored_pmf(highs, anchor=None, spread_f=1.5, min_sd_f=0.0, tail_weight=0.0, tail_scale=2.5,
+                 bias_f=0.0):
+    """Like member_pmf, but:
+    - the members are slid as a group so their average sits on `anchor` (the
+      ensembles keep their shape, NOAA's blend decides the middle);
+    - the total spread is never smaller than `min_sd_f`, because forecasts
+      are more confident than they've earned;
+    - a `tail_weight` share of every member is spread `tail_scale` times wider,
+      so a 3-4°F miss is not treated as nearly impossible."""
+    highs = [h for h in highs if h is not None]
+    if not highs:
+        if anchor is None:
+            return {}
+        highs = [anchor]
+    mean = sum(highs) / len(highs)
+    shift = (anchor - mean) if anchor is not None else 0.0
+    var = sum((h - mean) ** 2 for h in highs) / len(highs)
+    s = max(spread_f, math.sqrt(max(min_sd_f ** 2 - var, 0.0)), 0.01)
+    moved = [h + shift + bias_f for h in highs]
+    core = member_pmf(moved, s)
+    if tail_weight <= 0:
+        return core
+    tail = member_pmf(moved, s * tail_scale)
+    out = {}
+    for k in set(core) | set(tail):
+        out[k] = (1 - tail_weight) * core.get(k, 0.0) + tail_weight * tail.get(k, 0.0)
+    total = sum(out.values())
+    return {k: v / total for k, v in out.items()}
+
+
+def market_mid(m):
+    """Kalshi's own chance for one range: the middle of the Yes bid and ask."""
+    bid, ask = m.get("yes_bid"), m.get("yes_ask")
+    if bid is not None and ask is not None and 0 < ask <= 1:
+        return (bid + ask) / 2
+    if ask is not None and 0 < ask < 1:
+        return ask / 2  # nobody bidding: somewhere between nothing and the ask
+    if bid is not None and 0 < bid < 1:
+        return bid
+    return None
+
+
+def market_probs(markets):
+    """Kalshi's chance for every range of one day, scaled so they add to 100%.
+    Returns {ticker: prob}, or {} if fewer than half the ranges have prices."""
+    mids = {m["ticker"]: market_mid(m) for m in markets}
+    have = {t: v for t, v in mids.items() if v is not None}
+    if not have or len(have) * 2 < len(markets):
+        return {}
+    total = sum(have.values())
+    if total <= 0:
+        return {}
+    return {t: v / total for t, v in have.items()}
+
+
+def blend(app_p, mkt_p, app_weight):
+    """The chance the app uses: mostly Kalshi's, nudged by the app's own."""
+    if mkt_p is None:
+        return app_p
+    return app_weight * app_p + (1 - app_weight) * mkt_p
+
+
+def min_spread(cfg_spread, days_ahead, local_hour):
+    """How unsure to be, at least: wider the day before, narrower as the day goes on."""
+    if days_ahead >= 1:
+        return float(cfg_spread.get("day_before", 2.8))
+    if local_hour < 11:
+        return float(cfg_spread.get("morning_of", 2.2))
+    if local_hour < 15:
+        return float(cfg_spread.get("afternoon_of", 1.6))
+    return float(cfg_spread.get("late_day", 1.0))

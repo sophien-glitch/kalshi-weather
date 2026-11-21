@@ -111,13 +111,13 @@ class PageOrder(unittest.TestCase):
         subprocess.run([sys.executable, os.path.join(root, "run.py"), "demo"], cwd=root,
                        check=True, capture_output=True)
         page = open(os.path.join(root, "output", "demo.html")).read()
-        a = page.index("Better than even")
-        b = page.index("Long shots")
-        c = page.index("How the app's picks have done")
+        a = page.index("id='likely-picks'")
+        b = page.index("id='long-shots'")
+        c = page.index("id='record'")
         self.assertLess(a, b)
         self.assertLess(b, c)
-        self.assertIn("By the app's chance", page)
+        self.assertIn("Did the likely ones win?", page)
         # Every card above "Long shots" is 50% or better.
-        odds = [int(x) for x in __import__("re").findall(r"Our odds <b>(\d+)%", page[a:b])]
+        odds = [int(x) for x in __import__("re").findall(r"<b>(\d+)%</b><span>App's chance", page[a:b])]
         self.assertTrue(odds and min(odds) >= 50)
         self.assertEqual(odds, sorted(odds, reverse=True))

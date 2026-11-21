@@ -136,8 +136,8 @@ class Pipeline(unittest.TestCase):
             self.assertEqual(len([u for u in up.http.calls if "sportsgameodds" in u]), len(sgo_calls))
             path, _ = write_digest(db, cfg, os.path.join(d, "p.html"))
             page = open(path).read()
-            self.assertIn("Closest player props", page)
-            self.assertIn("Marcus Hale (New York) 25+ points", page)
+            self.assertIn("Closest player bets", page)
+            self.assertIn("Marcus Hale (New York): 25+ points", page)
             self.assertNotIn("props-secret-456", page)
 
     def test_no_key_no_props(self):

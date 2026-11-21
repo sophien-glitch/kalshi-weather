@@ -17,7 +17,7 @@ MONTH_NAMES = {v: k for k, v in MONTHS.items()}
 # A market lean of -1.5 means the made-up crowd expects 1.5°F cooler than the
 # forecasts do, which is what creates picks in the demo.
 CITY_SETUP = {
-    "KXHIGHNY": ("New York", 52, -1.0, 40.7789, -73.9692, "KNYC"),
+    "KXHIGHNY": ("New York", 52, -3.0, 40.7789, -73.9692, "KNYC"),
     "KXHIGHCHI": ("Chicago", 41, 0.4, 41.7861, -87.7522, "KMDW"),
     "KXHIGHMIA": ("Miami", 79, 0.0, 25.7881, -80.3169, "KMIA"),
     "KXHIGHAUS": ("Austin", 68, 1.0, 30.1831, -97.6799, "KAUS"),
@@ -395,7 +395,20 @@ class FakeHttp:
     def _nws(self, url, path, params):
         if "/points/" in path:
             lat, lon = path.split("/points/")[1].split(",")
-            return {"properties": {"forecast": f"https://api.weather.gov/gridpoints/DEMO/{lat},{lon}/forecast"}}
+            return {"properties": {"forecast": f"https://api.weather.gov/gridpoints/DEMO/{lat},{lon}/forecast",
+                                   "forecastHourly": f"https://api.weather.gov/gridpoints/DEMO/{lat},{lon}/forecast/hourly"}}
+        if path.endswith("/forecast/hourly"):
+            lat, lon = (float(x) for x in path.split("/")[-3].split(","))
+            series = min(self.cities.values(),
+                         key=lambda c: (c["lat"] - lat) ** 2 + (c["lon"] - lon) ** 2)["series"]
+            tz = timezone(timedelta(hours=self._offset(series)))
+            start = self.now.astimezone(tz).replace(minute=0, second=0, microsecond=0)
+            periods = []
+            for i in range(48):
+                t = start + timedelta(hours=i)
+                f = self._center(series, t.date()) - 6 + 6 * math.cos((t.hour - 15) / 24 * 2 * math.pi) + 0.3
+                periods.append({"startTime": t.isoformat(), "temperature": round(f), "temperatureUnit": "F"})
+            return {"properties": {"periods": periods}}
         if path.endswith("/forecast"):
             lat, lon = (float(x) for x in path.split("/")[-2].split(","))
             series = min(self.cities.values(),

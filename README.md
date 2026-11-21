@@ -17,7 +17,7 @@ API key that only reads your fills and settlements.
 |---|---|
 | `config.yaml` | Your settings: cities, how big a gap counts as a pick, practice stake, email |
 | `run.py` | The one command you run |
-| `kweather/sources/` | Fetches Kalshi prices, Open-Meteo ensemble forecasts, NWS forecasts and live readings |
+| `kweather/sources/` | Fetches Kalshi prices, Open-Meteo ensemble forecasts, NOAA's NBM and HRRR, NWS forecasts (daily and hourly) and live readings |
 | `kweather/model.py` | Turns the forecasts into odds for each temperature range |
 | `kweather/flag.py` | Compares the odds with Kalshi's price after fees and picks the good ones |
 | `kweather/settle.py` | Grades practice bets from Kalshi's official results |
@@ -337,6 +337,29 @@ Combos and markets the app doesn't cover say "Can't judge". Below that, "Closed:
 sold or settled" shows profit today and over the last 7 days, and each closed
 bet's result. The app only reads your account; selling is always yours to do on
 Kalshi.
+
+## How the weather chance is worked out (v2)
+
+The first week showed the app ran 3-4°F too cold and far too sure of itself,
+while Kalshi's own prices were much closer. So since v2:
+
+1. **The middle** of the forecast is a weighted average of NOAA's National Blend
+   of Models (NBM), the official NWS forecast, the HRRR and the big ensembles
+   (`forecast.anchor.weights`). The ensembles keep their shape but are slid to
+   that middle.
+2. **On the day**, the final high is whichever is warmer: the best reading so far
+   (plus half a degree) or the warmest these forecasts still expect.
+3. **Never too sure:** the spread is at least `forecast.min_spread_f` (wider the
+   day before, narrower late in the day), and 15% of the chance sits in wide
+   tails, because 4°F misses happen.
+4. **Blended with Kalshi:** the chance used for picks is 30% the forecast's and
+   70% Kalshi's own price (`blend.app_weight`). A weather pick therefore only
+   shows when the forecast disagrees with Kalshi by a lot, and the card says
+   both numbers. Expect far fewer weather picks.
+
+`python run.py review` (or a manual run with "scorecard only" ticked) prints how
+each source has done, and which blend of app and Kalshi would have been most
+accurate. Change `blend.app_weight` once a few weeks of results say so.
 
 ## Changing settings
 

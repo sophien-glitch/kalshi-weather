@@ -5,8 +5,9 @@ from datetime import date, datetime, timedelta, timezone
 from . import MODEL_VERSION
 from .config import enabled_cities
 from .flag import evaluate
-from .model import apply_floor, member_pmf, pmf_summary, prob_in, yes_range
-from .sources import nws, openmeteo
+from .model import (anchor_high, anchored_pmf, apply_floor, blend, market_probs, member_pmf,
+                    min_spread, pmf_summary, prob_in, yes_range)
+from .sources import noaa, nws, openmeteo
 from .sources.kalshi import KalshiClient, depth_from_orderbook, parse_market
 from .settle import settle_pending
 from .bets import grade_bets
@@ -90,6 +91,33 @@ class Updater:
             got += len(rows)
         return got
 
+    def collect_noaa(self, run_id, city, days):
+        """NOAA's blend (NBM), the HRRR and the NWS hourly forecast: each one's
+        high for today and tomorrow, and the warmest it still expects today."""
+        an = self.cfg["forecast"].get("anchor") or {}
+        if not an.get("enabled", True):
+            return 0
+        off = city["utc_offset_standard"]
+        rows = []
+        sources = []
+        for key, cands in (an.get("noaa_models") or noaa.MODELS).items():
+            sources.append((key, lambda c=cands: noaa.fetch_point(self.http, city["lat"], city["lon"], c)))
+        sources.append(("nws_hourly", lambda: ("nws_hourly",) + noaa.nws_hourly(self.http, city["lat"], city["lon"])))
+        for key, fetch in sources:
+            try:
+                name, pairs, raw = fetch()
+            except Exception as e:
+                self.problems.append(f"{city['name']}: {key.upper().replace('_', ' ')} forecast unavailable ({e})")
+                continue
+            self.db.save_raw(run_id, self.now_iso, f"noaa_{key}", city["name"], raw)
+            highs, ahead = noaa.highs_from_hourly(pairs, off, self.now)
+            for d in days:
+                if d in highs or d in ahead:
+                    rows.append((run_id, self.now_iso, city["name"], d.isoformat(), key, name,
+                                 highs.get(d), ahead.get(d)))
+        self.db.many("INSERT INTO point_forecasts VALUES (?,?,?,?,?,?,?,?)", rows)
+        return len(rows)
+
     def collect_nws(self, run_id, city, today):
         try:
             highs, raw = nws.forecast_highs(self.http, city["lat"], city["lon"])
@@ -142,50 +170,82 @@ class Updater:
                          ORDER BY fetched_at DESC LIMIT 1""", (city["name"], d.isoformat()))
         return r[0]["high_f"] if r else None
 
+    def point_highs(self, city, d):
+        """Newest fresh high and rest-of-day max from each NOAA source."""
+        max_age = timedelta(hours=self.cfg["forecast"]["max_forecast_age_hours"])
+        cutoff = (self.now - max_age).isoformat(timespec="seconds")
+        out = {}
+        for r in self.db.q("""SELECT source, high_f, rest_max_f FROM point_forecasts
+                              WHERE city=? AND market_date=? AND fetched_at>=?
+                              ORDER BY fetched_at""", (city["name"], d.isoformat(), cutoff)):
+            out[r["source"]] = (r["high_f"], r["rest_max_f"])
+        return out
+
     def model_and_flag(self, run_id, city, markets, today):
+        """v2: the middle of the forecast comes from NOAA's best same-day forecasts
+        (NBM, NWS, HRRR) more than from the big ensembles, which ran several degrees
+        cold; the spread is never narrower than forecasts have earned; and the
+        chance used for picks leans on Kalshi's own price, which has been more
+        accurate than the app's forecast alone."""
         fc = self.cfg["forecast"]
+        an = fc.get("anchor") or {}
+        weights = an.get("weights") or {"nbm": 0.35, "nws": 0.25, "hrrr": 0.15, "ensembles": 0.25}
+        bl = self.cfg.get("blend") or {}
+        use_blend = bl.get("enabled", True)
+        app_w = float(bl.get("app_weight", 0.3))
+        bump = float(fc.get("obs_peak_bump_f", 0.5))
         flagged = 0
         for d in sorted({m["market_date"] for m in markets}):
             highs = self.latest_members(city, d)
-            if not highs:
+            pts = self.point_highs(city, d) if an.get("enabled", True) else {}
+            if not highs and not pts:
                 self.problems.append(f"{city['name']} {nice_date(d)}: no fresh forecast, skipped")
                 continue
-            pmf = member_pmf(highs, fc["member_spread_f"], float(city.get("bias_f") or 0))
+            ens_mean = sum(highs) / len(highs) if highs else None
+            nws_day = self.nws_high(city, d)
+            full = {"nbm": (pts.get("nbm") or (None, None))[0], "hrrr": (pts.get("hrrr") or (None, None))[0],
+                    "nws": nws_day if nws_day is not None else (pts.get("nws_hourly") or (None, None))[0],
+                    "ensembles": ens_mean}
+            anchor = anchor_high(full, weights) if an.get("enabled", True) else None
             obs_max = None
+            local = self.now + timedelta(hours=city["utc_offset_standard"])
             if d == today:
                 obs_max = self.obs_max(city, today)
-                if obs_max is not None:
-                    pmf = apply_floor(pmf, round(obs_max) - fc["obs_floor_margin_f"])
-            ctx = {"city": city["name"], "date_str": nice_date(d), "members": len(highs),
-                   "summary": pmf_summary(pmf), "nws_high": self.nws_high(city, d),
-                   "obs_max": obs_max, "fresh": True}
-            for m in [m for m in markets if m["market_date"] == d]:
+                rest = {"nbm": (pts.get("nbm") or (None, None))[1], "hrrr": (pts.get("hrrr") or (None, None))[1],
+                        "nws": (pts.get("nws_hourly") or (None, None))[1]}
+                rest_anchor = anchor_high(rest, weights)
+                if obs_max is not None and rest_anchor is not None:
+                    # The final high is whichever is warmer: what's been seen, or what's still to come.
+                    anchor = max(obs_max + bump, rest_anchor)
+                elif obs_max is not None and anchor is not None:
+                    anchor = max(anchor, obs_max + bump)
+            sd = min_spread(fc.get("min_spread_f") or {}, (d - today).days, local.hour)
+            pmf = anchored_pmf(highs, anchor, fc["member_spread_f"], sd if an.get("enabled", True) else 0.0,
+                               float(fc.get("tail_weight", 0.0)), float(fc.get("tail_scale", 2.5)),
+                               float(city.get("bias_f") or 0))
+            if obs_max is not None:
+                pmf = apply_floor(pmf, round(obs_max) - fc["obs_floor_margin_f"])
+            day_markets = [m for m in markets if m["market_date"] == d]
+            mkt = market_probs(day_markets) if use_blend else {}
+            base_ctx = {"city": city["name"], "date_str": nice_date(d), "members": len(highs),
+                        "summary": pmf_summary(pmf), "nws_high": nws_day,
+                        "nbm_high": full["nbm"], "hrrr_high": full["hrrr"], "anchor": anchor,
+                        "obs_max": obs_max, "fresh": True}
+            for m in day_markets:
                 rng, note = yes_range(m)
                 if note and note not in self.problems:
                     self.problems.append(note)
                 if rng is None:
-                    continue  # a range type v1 doesn't price
-                p_yes = prob_in(pmf, rng)
+                    continue  # a range type the app doesn't price
+                app_yes = prob_in(pmf, rng)
+                mkt_yes = mkt.get(m["ticker"])
+                p_yes = blend(app_yes, mkt_yes, app_w)
+                ctx = dict(base_ctx, app_yes=app_yes, market_yes=mkt_yes)
+                self.db.x("INSERT INTO weather_blend VALUES (?,?,?,?,?,?,?,?,?,?)",
+                          (run_id, self.now_iso, city["name"], m["ticker"], d.isoformat(), app_yes,
+                           mkt_yes, p_yes, anchor, MODEL_VERSION))
                 for ev in evaluate(m, p_yes, ctx, self.cfg["picks"]):
-                    self.db.x("""INSERT INTO evaluations VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                              (run_id, self.now_iso, "weather", city["name"], m["ticker"],
-                               m["event_ticker"], d.isoformat(), m["label"], ev["side"], ev["prob"],
-                               ev["price"], ev["fee"], ev["ev_cents"], ev["contracts_available"],
-                               ev["flagged"], ev["skip_reason"], MODEL_VERSION, ev["reason"]))
-                    if ev["flagged"]:
-                        flagged += 1 if ev["flagged"] == 1 else 0
-                        self.db.x("""INSERT OR IGNORE INTO picks
-                            (created_at, last_flagged_at, run_id, category, city, ticker, event_ticker,
-                             market_date, label, side, prob, price, fee, ev_cents, contracts_available,
-                             stake, model_version, reason, tier)
-                            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                            (self.now_iso, self.now_iso, run_id, "weather", city["name"], m["ticker"],
-                             m["event_ticker"], d.isoformat(), m["label"], ev["side"], ev["prob"],
-                             ev["price"], ev["fee"], ev["ev_cents"], ev["contracts_available"],
-                             int(self.cfg["picks"]["paper_stake"]), MODEL_VERSION, ev["reason"],
-                             "likely" if ev["flagged"] == 2 else "edge"))
-                        self.db.x("UPDATE picks SET last_flagged_at=? WHERE ticker=? AND side=?",
-                                  (self.now_iso, m["ticker"], ev["side"]))
+                    flagged += self.record(run_id, "weather", city["name"], m, d.isoformat(), ev, MODEL_VERSION)
         return flagged
 
     def record(self, run_id, category, group, m, market_date, ev, model_version):
@@ -232,6 +292,7 @@ class Updater:
                 markets = []
             c["markets"] = len(markets)
             c["forecast_values"] = self.collect_forecasts(run_id, city, days)
+            c["noaa_values"] = self.collect_noaa(run_id, city, days)
             c["readings"] = self.collect_nws(run_id, city, today)
             self.db.commit()
             c["picks"] = self.model_and_flag(run_id, city, markets, today) if markets else 0

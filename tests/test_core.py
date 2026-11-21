@@ -177,3 +177,69 @@ class RawCleanup(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AnchoredBlend(unittest.TestCase):
+    def test_members_slide_to_the_anchor(self):
+        from kweather.model import anchored_pmf
+        pmf = anchored_pmf([60, 61, 62], anchor=65, spread_f=1.0)
+        mean = sum(k * p for k, p in pmf.items())
+        self.assertAlmostEqual(mean, 65, delta=0.3)
+        self.assertAlmostEqual(sum(pmf.values()), 1.0, places=6)
+
+    def test_never_surer_than_the_minimum(self):
+        from kweather.model import anchored_pmf
+        pmf = anchored_pmf([60.0] * 50, anchor=60, spread_f=0.5, min_sd_f=2.8)
+        mean = sum(k * p for k, p in pmf.items())
+        sd = sum((k - mean) ** 2 * p for k, p in pmf.items()) ** 0.5
+        self.assertGreater(sd, 2.6)
+
+    def test_fat_tails_make_big_misses_less_impossible(self):
+        from kweather.model import anchored_pmf, prob_in
+        thin = anchored_pmf([60.0], anchor=60, spread_f=2.0)
+        fat = anchored_pmf([60.0], anchor=60, spread_f=2.0, tail_weight=0.15, tail_scale=2.5)
+        self.assertGreater(prob_in(fat, (67, None)), prob_in(thin, (67, None)) * 5)
+
+    def test_anchor_uses_whatever_is_available(self):
+        from kweather.model import anchor_high
+        w = {"nbm": 0.35, "nws": 0.25, "hrrr": 0.15, "ensembles": 0.25}
+        self.assertAlmostEqual(anchor_high({"nbm": 70, "nws": 68, "hrrr": None, "ensembles": 64}, w),
+                               (0.35 * 70 + 0.25 * 68 + 0.25 * 64) / 0.85)
+        self.assertIsNone(anchor_high({}, w))
+
+    def test_market_probs_add_to_one_and_blend_leans_on_kalshi(self):
+        from kweather.model import blend, market_probs
+        ms = [{"ticker": "a", "yes_bid": 0.50, "yes_ask": 0.54}, {"ticker": "b", "yes_bid": 0.30, "yes_ask": 0.34},
+              {"ticker": "c", "yes_bid": None, "yes_ask": 0.20}]
+        mp = market_probs(ms)
+        self.assertAlmostEqual(sum(mp.values()), 1.0)
+        self.assertAlmostEqual(blend(0.9, mp["a"], 0.3), 0.3 * 0.9 + 0.7 * mp["a"])
+        self.assertEqual(blend(0.4, None, 0.3), 0.4)
+        self.assertEqual(market_probs([{"ticker": "a", "yes_bid": None, "yes_ask": None},
+                                       {"ticker": "b", "yes_bid": None, "yes_ask": None}]), {})
+
+    def test_hourly_highs_and_whats_still_to_come(self):
+        from kweather.sources.noaa import highs_from_hourly
+        now = datetime(2026, 11, 21, 21, 0, tzinfo=timezone.utc)  # 3 PM in Chicago (UTC-6)
+        start = datetime(2026, 11, 21, 6, 0, tzinfo=timezone.utc)  # local midnight
+        pairs = [((start + timedelta(hours=h)).timestamp(), 50 + (10 if h == 14 else 0) - (h > 15) * 5)
+                 for h in range(48)]
+        highs, ahead = highs_from_hourly(pairs, -6, now)
+        d = date(2026, 11, 21)
+        self.assertEqual(highs[d], 60)
+        self.assertEqual(ahead[d], 50)  # the 2 PM peak is already behind us
+
+    def test_late_in_the_day_the_reading_wins(self):
+        cfg = load_config()
+        cities = [dict(c, enabled=c["name"] == "Chicago") for c in cfg["cities"]]
+        cfg = dict(cfg, cities=cities)
+        with tempfile.TemporaryDirectory() as d:
+            db = DB(os.path.join(d, "t.db"))
+            now = datetime(2026, 11, 20, 23, 30, tzinfo=timezone.utc)  # 5:30 PM in Chicago
+            up = Updater(cfg, FakeHttp(now, cities), db, now_utc=now)
+            up.run()
+            self.assertEqual(up.problems, [])
+            obs = up.obs_max(cities[[c["name"] for c in cities].index("Chicago")], date(2026, 11, 20))
+            a = db.q("SELECT anchor_f FROM weather_blend WHERE market_date='2026-11-20' LIMIT 1")[0]["anchor_f"]
+            self.assertGreaterEqual(a, obs)
+            self.assertTrue(db.q("SELECT 1 FROM point_forecasts WHERE source='nbm'"))

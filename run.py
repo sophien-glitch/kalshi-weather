@@ -3,6 +3,7 @@
 With an optional view-only key it reads your own fills and settlements.
 
   python run.py check    test the live data sources once (saves nothing)
+  python run.py review   print an honest scorecard: forecasts, picks and your bets
   python run.py          update: collect, price, log practice bets, grade results, write the page
   python run.py demo     try the whole thing on made-up data, no internet needed
   python run.py bets     grade your own bets in bets.csv now and print them
@@ -191,7 +192,7 @@ def cmd_test():
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("command", nargs="?", default="update",
-                    choices=["update", "check", "demo", "report", "bets", "test"])
+                    choices=["update", "check", "demo", "report", "review", "bets", "test"])
     ap.add_argument("--open", action="store_true", help="open the page in your browser afterwards")
     args = ap.parse_args()
     os.chdir(ROOT)
@@ -204,6 +205,9 @@ def main():
         cmd_demo(cfg, args.open)
     elif args.command == "report":
         cmd_report(cfg)
+    elif args.command == "review":
+        from kweather.review import run_review
+        run_review(DB(DB_PATH), cfg)
     elif args.command == "bets":
         cmd_bets(cfg)
     else:

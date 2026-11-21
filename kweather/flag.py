@@ -31,7 +31,13 @@ def about(x):
 
 
 def describe(side, city, date_str, label, prob, p_yes, price, fee, ev_cents, ctx):
-    if side == "yes":
+    app, mkt = ctx.get("app_yes"), ctx.get("market_yes")
+    if app is not None and mkt is not None:
+        a, k = (app, mkt) if side == "yes" else (1 - app, 1 - mkt)
+        s = (f"Forecasts alone give this {about(a)}; Kalshi's prices say {about(k)}. "
+             f"Leaning mostly on Kalshi, the app puts it at {about(prob)}, and Kalshi sells "
+             f"{side.capitalize()} at {_cents(price)}.")
+    elif side == "yes":
         s = (f"Forecasts put {city}'s high on {date_str} at {label} {about(prob)} of the time. "
              f"Kalshi sells Yes at {_cents(price)}.")
     else:
@@ -43,8 +49,12 @@ def describe(side, city, date_str, label, prob, p_yes, price, fee, ev_cents, ctx
     if summ:
         extras.append(f"Most likely high {summ['most_likely']}°F, likely range "
                       f"{summ['low']} to {summ['high']}°F ({ctx.get('members', 0)} forecast runs)")
+    if ctx.get("nbm_high") is not None:
+        extras.append(f"NOAA's blend (NBM) {ctx['nbm_high']:.0f}°F")
     if ctx.get("nws_high") is not None:
         extras.append(f"official NWS forecast {ctx['nws_high']:.0f}°F")
+    if ctx.get("hrrr_high") is not None:
+        extras.append(f"HRRR {ctx['hrrr_high']:.0f}°F")
     if ctx.get("obs_max") is not None:
         extras.append(f"highest reading so far today {ctx['obs_max']:.0f}°F")
     if extras:
