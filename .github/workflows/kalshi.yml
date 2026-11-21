@@ -14,7 +14,7 @@ on:
   workflow_dispatch: # the "Run workflow" button on the Actions tab
     inputs:
       scorecard_only:
-        description: "Only print the scorecard (no update, nothing published)"
+        description: "Only print the scorecard and check the sources (no update, nothing published)"
         type: boolean
         default: false
   push: # re-grade and republish as soon as you add a line to bets.csv
@@ -57,7 +57,7 @@ jobs:
         run: python run.py review
 
       - name: Check the live data sources (manual runs only)
-        if: github.event_name == 'workflow_dispatch' && !inputs.scorecard_only
+        if: github.event_name == 'workflow_dispatch'
         continue-on-error: true # a failed check is shown in the log but doesn't stop the update
         run: python run.py check
 

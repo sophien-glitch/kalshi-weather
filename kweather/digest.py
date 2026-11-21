@@ -45,7 +45,9 @@ def gather(db, cfg):
     rid = run["id"]
     notes = json.loads(run["notes"] or "{}")
     picks = db.q("""SELECT e.*, p.price AS logged_price, p.created_at AS logged_at,
-                    p.run_id AS logged_run FROM evaluations e JOIN picks p ON p.ticker=e.ticker AND p.side=e.side
+                    p.run_id AS logged_run, w.app_yes, w.market_yes
+                    FROM evaluations e JOIN picks p ON p.ticker=e.ticker AND p.side=e.side
+                    LEFT JOIN weather_blend w ON w.run_id=e.run_id AND w.ticker=e.ticker
                     WHERE e.run_id=? AND e.flagged=1 ORDER BY e.ev_cents DESC""", (rid,))
     lk = cfg["picks"].get("likely") or {}
     likely = db.q("""SELECT * FROM evaluations WHERE run_id=? AND flagged=2
@@ -495,10 +497,25 @@ def _pick_card(p, cfg, today=None):
     h.append(f"<div class='vs'><span class='app' style='width:{p['prob'] * 100:.0f}%'></span>"
              f"<span class='k' style='left:{min(p['price'], 0.99) * 100:.0f}%'></span></div>"
              "<div class='vslegend'><span>Bar: the app</span><span>Line: Kalshi</span></div>")
-    gap = abs(p["prob"] - p["price"])
-    if gap >= float(cfg["picks"].get("caution_gap", 0.25)):
-        h.append(f"<div class='caution'>⚠️ The app and Kalshi disagree by {gap * 100:.0f} points. A gap this "
-                 "big often means the app is missing something, so go small or skip it.</div>")
+    keys = p.keys() if hasattr(p, "keys") else []
+    alone = p["app_yes"] if "app_yes" in keys else None
+    big = float(cfg.get("blend", {}).get("big_gap", cfg["picks"].get("caution_gap", 0.25)))
+    if alone is not None:
+        mine = alone if side == "yes" else 1 - alone
+        theirs = p["market_yes"] if "market_yes" in keys else None
+        theirs = None if theirs is None else (theirs if side == "yes" else 1 - theirs)
+        if theirs is not None:
+            h.append(f"<div class='vslegend'><span>Forecasts alone: {_pct(mine)}</span>"
+                     f"<span>Kalshi's price: {_pct(theirs)}</span></div>")
+            if abs(mine - theirs) >= big:
+                h.append(f"<div class='caution'>⚠️ Big disagreement: the forecasts alone say {_pct(mine)}, "
+                         f"Kalshi's price says {_pct(theirs)}. Kalshi has been closer so far, so the app "
+                         "already leans its way. Go small or skip it.</div>")
+    else:
+        gap = abs(p["prob"] - p["price"])
+        if gap >= float(cfg["picks"].get("caution_gap", 0.25)):
+            h.append(f"<div class='caution'>⚠️ The app and Kalshi disagree by {gap * 100:.0f} points. A gap this "
+                     "big often means the app is missing something, so go small or skip it.</div>")
     h.append(f"<details class='why'><summary>Why the app likes it</summary><p>{E(p['reason'] or '')}</p>")
     if p["logged_run"] != p["run_id"]:
         lt = datetime.fromisoformat(p["logged_at"]).astimezone(EASTERN)

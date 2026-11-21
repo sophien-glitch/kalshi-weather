@@ -92,6 +92,40 @@ forecast:
   # Live readings come from hourly reports and can be off by a degree after
   # rounding, so the "can't go lower than" floor sits this far below them.
   obs_floor_margin_f: 1
+  # Hourly readings miss the true peak between reports, so when today's high
+  # has probably already happened it's taken as this much above the best reading.
+  obs_peak_bump_f: 0.5
+  # v2: the middle of the forecast. The big ensembles ran 3-4°F cold in the first
+  # week, so they only get a share. NBM is NOAA's National Blend of Models, HRRR
+  # its hourly-updated short-range model, both free through Open-Meteo.
+  anchor:
+    enabled: true
+    weights: {nbm: 0.35, nws: 0.25, hrrr: 0.15, ensembles: 0.25}
+    noaa_models:
+      nbm: [ncep_nbm_conus, nbm_conus]
+      hrrr: [ncep_hrrr_conus, gfs_hrrr]
+  # Never be surer than this (one standard deviation, °F). Real misses on next-day
+  # highs are often 2-4°F, so the app no longer pretends to know within a degree.
+  min_spread_f:
+    day_before: 2.8
+    morning_of: 2.2
+    afternoon_of: 1.6
+    late_day: 1.0
+  # Big misses happen more often than a bell curve says: this share of the
+  # chance is spread this many times wider.
+  tail_weight: 0.15
+  tail_scale: 2.5
+
+# Kalshi's own prices were far more accurate than the app's forecast in the first
+# week (see `python run.py review`). So the chance used for weather picks is
+# app_weight x the forecast's + the rest x Kalshi's price, and a pick only shows
+# when the forecast disagrees strongly enough to still beat the price and fee.
+blend:
+  enabled: true
+  app_weight: 0.3
+  # Every weather pick means the forecast disagrees with Kalshi; picks where they
+  # differ by this much or more get a warning on the page.
+  big_gap: 0.35
 
 # When a bet is worth showing you.
 picks:

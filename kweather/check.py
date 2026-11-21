@@ -4,7 +4,7 @@ from datetime import timedelta
 
 from .config import enabled_cities
 from .pipeline import city_today, lst_midnight_utc
-from .sources import nws, openmeteo
+from .sources import noaa, nws, openmeteo
 from .model import yes_range
 from .sources.kalshi import KalshiClient, parse_market
 
@@ -74,6 +74,30 @@ def run_check(cfg, http, now_utc, out=print):
             except Exception as e:
                 problems += 1
                 out(f"{BAD}Forecast {ens}: none of {cands} worked ({e})")
+
+        # NOAA's same-day forecasts (v2 anchor)
+        an = cfg["forecast"].get("anchor") or {}
+        if an.get("enabled", True):
+            fetches = [(k.upper(), c, lambda c=c: noaa.fetch_point(http, city["lat"], city["lon"], c))
+                       for k, c in (an.get("noaa_models") or noaa.MODELS).items()]
+            fetches.append(("NWS hourly", ["forecastHourly"],
+                            lambda: ("forecastHourly",) + noaa.nws_hourly(http, city["lat"], city["lon"])))
+            for label, cands, fetch in fetches:
+                try:
+                    name, pairs, _ = fetch()
+                    highs, ahead = noaa.highs_from_hourly(pairs, city["utc_offset_standard"], now_utc)
+                    bits = []
+                    for d in sorted(days):
+                        if d in highs:
+                            bits.append(f"{d}: high {highs[d]:.0f}°F")
+                        elif d in ahead:
+                            bits.append(f"{d}: warmest still to come {ahead[d]:.0f}°F")
+                    out(f"{OK}{label}: '{name}', {len(pairs)} hours. {'; '.join(bits) or 'nothing for today/tomorrow'}")
+                    if name != cands[0]:
+                        out(f"{NOTE}  '{cands[0]}' didn't work; consider moving '{name}' to the front in config.yaml")
+                except Exception as e:
+                    problems += 1
+                    out(f"{BAD}{label}: none of {cands} worked ({e})")
 
         # NWS
         try:

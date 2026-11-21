@@ -33,6 +33,12 @@ CREATE TABLE IF NOT EXISTS observations (
   run_id INTEGER, fetched_at TEXT, city TEXT, station TEXT, obs_time TEXT, temp_f REAL,
   UNIQUE (station, obs_time)
 );
+CREATE TABLE IF NOT EXISTS point_forecasts (
+    run_id INTEGER, fetched_at TEXT, city TEXT, market_date TEXT, source TEXT, model TEXT,
+    high_f REAL, rest_max_f REAL);
+CREATE TABLE IF NOT EXISTS weather_blend (
+    run_id INTEGER, evaluated_at TEXT, city TEXT, ticker TEXT, market_date TEXT,
+    app_yes REAL, market_yes REAL, used_yes REAL, anchor_f REAL, model_version TEXT);
 CREATE TABLE IF NOT EXISTS evaluations (
   run_id INTEGER, evaluated_at TEXT, category TEXT, city TEXT, ticker TEXT,
   event_ticker TEXT, market_date TEXT, label TEXT, side TEXT,

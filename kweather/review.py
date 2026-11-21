@@ -81,6 +81,14 @@ def forecast_errors(db, cfg, truth):
                        (rid, city, md))
             if app and app[0]["m"] is not None:
                 errs[(mname, "app (all models)", city)].append(app[0]["m"] - actual)
+            names = {"nbm": "NOAA blend (NBM)", "hrrr": "HRRR", "nws_hourly": "NWS hourly"}
+            for r in db.q("""SELECT source, high_f FROM point_forecasts WHERE run_id=? AND city=?
+                             AND market_date=? AND high_f IS NOT NULL""", (rid, city, md)):
+                errs[(mname, names.get(r["source"], r["source"]), city)].append(r["high_f"] - actual)
+            a = db.q("SELECT anchor_f FROM weather_blend WHERE run_id=? AND city=? AND market_date=? LIMIT 1",
+                     (rid, city, md))
+            if a and a[0]["anchor_f"] is not None:
+                errs[(mname, "app v2 middle", city)].append(a[0]["anchor_f"] - actual)
             o = db.q("SELECT high_f FROM official_forecasts WHERE run_id=? AND city=? AND market_date=?",
                      (rid, city, md))
             if o and o[0]["high_f"] is not None:
@@ -128,11 +136,15 @@ def brier_rows(db, cfg=None):
     """Every weather range the app priced, with Kalshi's price at that moment
     and how it ended."""
     offs = {c["name"]: c.get("utc_offset_standard", -5) for c in (cfg or {}).get("cities") or []}
-    return [{"app": r["prob"], "mkt": _mid(r), "y": 1.0 if r["result"] == "yes" else 0.0,
+    # Since v2 the saved chance already leans on Kalshi, so the forecast's own
+    # chance (before blending) is what's scored against Kalshi here.
+    return [{"app": r["app"], "mkt": _mid(r), "y": 1.0 if r["result"] == "yes" else 0.0,
              "city": r["city"], "when": _when(r["evaluated_at"], r["market_date"], offs.get(r["city"], -5))}
-            for r in db.q("""SELECT e.prob, e.city, e.evaluated_at, e.market_date, s.yes_bid, s.yes_ask, t.result
+            for r in db.q("""SELECT COALESCE(w.app_yes, e.prob) AS app, e.city, e.evaluated_at, e.market_date,
+                             s.yes_bid, s.yes_ask, t.result
                              FROM evaluations e JOIN market_snapshots s ON s.run_id=e.run_id AND s.ticker=e.ticker
                              JOIN settlements t ON t.ticker=e.ticker
+                             LEFT JOIN weather_blend w ON w.run_id=e.run_id AND w.ticker=e.ticker
                              WHERE e.category='weather' AND e.side='yes' AND t.result IN ('yes','no')""")]
 
 
