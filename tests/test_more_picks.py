@@ -121,3 +121,49 @@ class PageOrder(unittest.TestCase):
         odds = [int(x) for x in __import__("re").findall(r"<b>(\d+)%</b><span>App's chance", page[a:b])]
         self.assertTrue(odds and min(odds) >= 50)
         self.assertEqual(odds, sorted(odds, reverse=True))
+
+
+class MyBets(unittest.TestCase):
+    def positions(self, rows):
+        from kweather.digest import my_positions
+        with tempfile.TemporaryDirectory() as d:
+            db = DB(os.path.join(d, "t.db"))
+            for i, (t, s, price, n, status) in enumerate(rows):
+                db.x("INSERT INTO bet_results (key, ticker, side, price, contracts, status) VALUES (?,?,?,?,?,?)",
+                     (f"k{i}", t, s, price, n, status))
+            return my_positions(db)
+
+    def test_open_bet_is_marked_with_size_and_price(self):
+        from kweather.digest import _mine_note
+        mine = self.positions([("T1", "no", 0.40, 3, "open"), ("T1", "no", 0.60, 1, "open")])
+        note = _mine_note("T1", "no", mine)
+        self.assertIn("You bet this", note)
+        self.assertIn("4 at 45", note)
+        self.assertNotIn(" at ", _mine_note("T1", "no", mine, short=True))
+
+    def test_sold_other_side_and_none(self):
+        from kweather.digest import _mine_note
+        mine = self.positions([("T1", "yes", 0.40, 3, "sold"), ("T2", "yes", 0.30, 2, "open")])
+        self.assertIn("sold or settled", _mine_note("T1", "yes", mine))
+        self.assertIn("other side (YES)", _mine_note("T2", "no", mine))
+        self.assertEqual(_mine_note("T3", "yes", mine), "")
+        self.assertEqual(_mine_note("T1", "yes", {}), "")
+
+    def test_page_marks_a_pick_you_hold(self):
+        from datetime import datetime, timezone
+        from kweather.demo import FakeHttp
+        from kweather.digest import write_digest
+        from kweather.pipeline import Updater
+        cfg = load_config()
+        cities = [dict(c, enabled=c["name"] == "New York") for c in cfg["cities"]]
+        cfg = dict(cfg, cities=cities)
+        with tempfile.TemporaryDirectory() as d:
+            db = DB(os.path.join(d, "t.db"))
+            now = datetime(2026, 11, 20, 14, 0, tzinfo=timezone.utc)
+            Updater(cfg, FakeHttp(now, cities), db, now_utc=now).run()
+            p = db.q("SELECT ticker, side FROM evaluations WHERE flagged=1 LIMIT 1")[0]
+            db.x("INSERT INTO bet_results (key, ticker, side, price, contracts, status) VALUES ('k',?,?,0.4,5,'open')",
+                 (p["ticker"], p["side"]))
+            db.commit()
+            path, _ = write_digest(db, cfg, os.path.join(d, "p.html"))
+            self.assertIn("✓ You bet this · 5 at 40", open(path).read())
