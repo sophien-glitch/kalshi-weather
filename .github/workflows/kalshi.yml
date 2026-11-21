@@ -12,6 +12,11 @@ on:
     # runs can still start a few minutes late.
     - cron: "5 11-23,0-2 * * *"
   workflow_dispatch: # the "Run workflow" button on the Actions tab
+    inputs:
+      scorecard_only:
+        description: "Only print the scorecard (no update, nothing published)"
+        type: boolean
+        default: false
   push: # re-grade and republish as soon as you add a line to bets.csv
     branches: [main]
     paths: [bets.csv]
@@ -47,12 +52,17 @@ jobs:
           key: weather-db-${{ github.run_id }}
           restore-keys: weather-db-
 
+      - name: Scorecard (reads the database, changes nothing)
+        if: inputs.scorecard_only
+        run: python run.py review
+
       - name: Check the live data sources (manual runs only)
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && !inputs.scorecard_only
         continue-on-error: true # a failed check is shown in the log but doesn't stop the update
         run: python run.py check
 
       - name: Update
+        if: ${{ !inputs.scorecard_only }}
         env:
           # Optional view-only Kalshi key. The app only reads /portfolio/fills and
           # /portfolio/settlements with it and never prints it.
@@ -65,14 +75,14 @@ jobs:
         run: python run.py
 
       - name: Save the database
-        if: always() && hashFiles('data/weather.db') != ''
+        if: always() && !inputs.scorecard_only && hashFiles('data/weather.db') != ''
         uses: actions/cache/save@v6
         with:
           path: data/weather.db
           key: weather-db-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Delete older database caches (keeps the newest 5)
-        if: always()
+        if: always() && !inputs.scorecard_only
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -98,9 +108,11 @@ jobs:
           retention-days: 14
 
       - name: Prepare the page
+        if: ${{ !inputs.scorecard_only }}
         run: cp output/today.html output/index.html
 
       - name: Publish to Cloudflare Pages
+        if: ${{ !inputs.scorecard_only }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

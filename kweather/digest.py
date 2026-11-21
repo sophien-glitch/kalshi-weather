@@ -26,6 +26,7 @@ from .flag import pct as _pct
 from .icon import APP_NAME, head_tags, write_icons
 from .bets import summary as bets_summary
 from .kinds import KIND_NAMES
+from .look import LEAGUE_ICONS, day_word, describe, league_chip, nice_day
 
 CATEGORY_NAMES = {"weather": "Weather", "sports": "Sports", "props": "Player props", "combo": "Combos",
                   "likely": "Likely, small gain"}
@@ -137,41 +138,77 @@ def calibration(db):
 
 
 CSS = """
-:root{--bg:#f6f5f2;--card:#fff;--ink:#1d1d1f;--mute:#6b6b70;--line:#e4e2dc;--good:#1f7a4d;
---goodbg:#e3f3ea;--bad:#a8322d;--badbg:#f8e5e3;--accent:#2f5bd3;--bar:#2f5bd3;--mkt:#9a9aa0}
-@media (prefers-color-scheme:dark){:root{--bg:#141416;--card:#1f1f22;--ink:#f1f1f3;--mute:#a0a0a8;
---line:#333338;--good:#5fd39a;--goodbg:#173326;--bad:#ff8a80;--badbg:#3a1d1b;--accent:#8aa8ff;--bar:#8aa8ff;--mkt:#6d6d74}}
+:root{--bg:#f4f2ee;--card:#fff;--ink:#17171a;--mute:#6b6b72;--line:#e7e4de;--good:#16794a;
+--goodbg:#e2f4ea;--bad:#b03a32;--badbg:#fbe7e4;--accent:#3557d6;--accentbg:#e8edfc;--bar:#3557d6;
+--mkt:#17171a;--warn:#8a5a00;--warnbg:#fff3d6;--shadow:0 1px 2px rgba(0,0,0,.04),0 4px 14px rgba(0,0,0,.05)}
+@media (prefers-color-scheme:dark){:root{--bg:#121214;--card:#1c1c20;--ink:#f2f2f4;--mute:#a1a1aa;
+--line:#2e2e34;--good:#5fd39a;--goodbg:#15302a;--bad:#ff8f86;--badbg:#3a1e1c;--accent:#8fa8ff;--accentbg:#1f2747;
+--bar:#8fa8ff;--mkt:#f2f2f4;--warn:#ffcf66;--warnbg:#3a2f12;--shadow:none}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);
-font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
-main{max-width:560px;margin:0 auto;padding:16px 16px 48px}
-h1{font-size:22px;margin:4px 0 2px}h2{font-size:17px;margin:26px 0 8px}h3{font-size:15px;margin:14px 0 6px}
+font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+main{max-width:600px;margin:0 auto;padding:18px 16px 56px}
+h1{font-size:26px;margin:2px 0 2px;letter-spacing:-.01em}
+h2{font-size:19px;margin:34px 0 4px;letter-spacing:-.01em}h3{font-size:15px;margin:16px 0 6px}
 .sub{color:var(--mute);font-size:14px;margin:0 0 12px}
-.banner{background:var(--goodbg);color:var(--good);border-radius:10px;padding:10px 12px;font-size:14px;margin:10px 0}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:10px 0}
-.top{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
-.city{font-weight:650}.when{color:var(--mute);font-size:14px}
-.bet{font-size:19px;font-weight:650;margin:6px 0}
-.side{display:inline-block;border-radius:6px;padding:1px 8px;font-size:14px;font-weight:700;margin-right:6px}
+.banner{background:var(--goodbg);color:var(--good);border-radius:12px;padding:10px 12px;font-size:14px;margin:10px 0}
+.nav{display:flex;gap:8px;overflow-x:auto;padding:4px 0 2px;margin:10px 0 4px;scrollbar-width:none}
+.nav a{white-space:nowrap;text-decoration:none;color:var(--ink);background:var(--card);border:1px solid var(--line);
+border-radius:999px;padding:6px 12px;font-size:14px;font-weight:550}
+.summary{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
+.summary div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;box-shadow:var(--shadow)}
+.summary b{display:block;font-size:20px}.summary span{font-size:12px;color:var(--mute)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:12px 0;box-shadow:var(--shadow)}
+.head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:4px;background:var(--accentbg);color:var(--accent);
+border-radius:999px;padding:3px 10px;font-size:13px;font-weight:650}
+.chip-wx{background:#fdeee0;color:#a4510e}
+@media (prefers-color-scheme:dark){.chip-wx{background:#3a2615;color:#ffb57a}}
+.date{font-size:14px;color:var(--mute)}.date b{color:var(--ink)}
+.matchup{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:12px 0 2px;font-weight:600;font-size:15px}
+.matchup .at{color:var(--mute);font-weight:400;margin:0 2px}
+.logo{width:28px;height:28px;object-fit:contain}
+.logo-wrap .ini{display:none}.logo-wrap.nologo img{display:none}.logo-wrap.nologo .ini{display:inline-flex}
+.ini{width:28px;height:28px;border-radius:50%;background:var(--line);color:var(--ink);font-size:11px;
+font-weight:700;display:inline-flex;align-items:center;justify-content:center}
+.title{font-size:20px;font-weight:700;margin:10px 0 6px;letter-spacing:-.01em}
+.betline{display:flex;gap:10px;align-items:flex-start}
+.side{flex:none;display:inline-block;border-radius:8px;padding:2px 9px;font-size:13px;font-weight:800;letter-spacing:.02em}
 .yes{background:var(--goodbg);color:var(--good)}.no{background:var(--badbg);color:var(--bad)}
+.win{font-size:15px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0 6px}
+.stats div{background:var(--bg);border-radius:12px;padding:8px 10px}
+.stats b{display:block;font-size:19px}.stats span{font-size:12px;color:var(--mute)}
+.stats .gain b{color:var(--good)}
+.vs{position:relative;height:10px;background:var(--line);border-radius:5px;margin:10px 0 4px}
+.vs .app{position:absolute;left:0;top:0;bottom:0;background:var(--bar);border-radius:5px}
+.vs .k{position:absolute;top:-4px;bottom:-4px;width:3px;border-radius:2px;background:var(--mkt)}
+.vslegend{display:flex;justify-content:space-between;font-size:12px;color:var(--mute)}
+.caution{background:var(--warnbg);color:var(--warn);border-radius:10px;padding:8px 10px;font-size:14px;margin:10px 0 4px}
+.why{font-size:14px;margin-top:10px;border:0;padding:0;background:none;box-shadow:none}
+.why summary{color:var(--accent);font-weight:600;font-size:14px}
+.why p{margin:6px 0 0;color:var(--mute)}
 .nums{display:flex;gap:14px;font-size:14px;color:var(--mute);flex-wrap:wrap}.nums b{color:var(--ink)}
 .gain{color:var(--good);font-weight:700}
-.why{font-size:14px;margin-top:8px}
 .muted{color:var(--mute);font-size:14px}
-table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left}
-th{color:var(--mute);font-weight:500}td.r,th.r{text-align:right}
+.plain{font-size:15px;margin:6px 0}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:8px 4px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+tr:last-child td{border-bottom:0}
+th{color:var(--mute);font-weight:500;font-size:13px}td.r,th.r{text-align:right}
 .barwrap{position:relative;height:8px;background:var(--line);border-radius:4px;min-width:70px}
 .barfill{position:absolute;left:0;top:0;bottom:0;background:var(--bar);border-radius:4px}
-.mkt{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ink)}
-details{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 14px;margin:10px 0}
+.mkt{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--mkt)}
+details{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 16px;margin:12px 0}
 summary{cursor:pointer;font-weight:600}
 .won{color:var(--good);font-weight:650}.lost{color:var(--bad);font-weight:650}
-.foot{color:var(--mute);font-size:13px;margin-top:28px}
+.verdict{font-size:13px;font-weight:650}.ok{color:var(--good)}.off{color:var(--warn)}
+.foot{color:var(--mute);font-size:13px;margin-top:32px}
 .btn{display:inline-block;background:var(--accent);color:#fff;border-radius:10px;padding:8px 14px;
 font-weight:600;text-decoration:none;font-size:15px;margin:4px 0}
-@media (prefers-color-scheme:dark){.btn{color:#141416}}
-.split{font-size:14px;margin:6px 0 2px}.split div{display:flex;justify-content:space-between;padding:2px 0}
+@media (prefers-color-scheme:dark){.btn{color:#121214}}
+.split{font-size:14px;margin:6px 0 2px}.split div{display:flex;justify-content:space-between;padding:3px 0}
 .tag{font-size:12px;color:var(--accent);font-weight:600}
 .kind{font-size:12px;color:var(--mute);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.pickline{display:flex;gap:6px;align-items:baseline}
 """
 
 
@@ -182,7 +219,7 @@ def _money(v):
 
 def render_bets(b, cfg):
     """The "Your bets" section: your real bets, graded from Kalshi's result."""
-    h = ["<h2>Your bets</h2><div class='card'>"]
+    h = ["<h2 id='your-bets'>Your bets</h2><div class='card'>"]
     url = ((cfg.get("bets") or {}).get("edit_url") or "").strip()
     a, rows = b["all"], b["rows"]
     acct = b.get("source") == "account"
@@ -270,7 +307,7 @@ def render_open_bets(b):
     if not rows:
         return ""
     adv = b.get("advice") or {}
-    h = ["<h2>Your open bets</h2><div class='card'>"
+    h = ["<h2 id='open-bets'>Your open bets</h2><div class='card'>"
          "<p class='muted'>Sell when Kalshi pays more than the bet is worth; hold when it's worth more than "
          "the sell price. The app can only judge bets it prices (weather, games, player props). "
          "You sell on Kalshi yourself; this app can't.</p>"
@@ -332,19 +369,18 @@ def _closest_table(rows, title, odds_head):
     contract after the fee (negative means Kalshi's price is too high to buy)."""
     if not rows:
         return ""
-    h = [f"<table><tr><th>{title}</th><th class='r'>{odds_head}</th><th class='r'>Kalshi</th>"
-         "<th class='r'>Gap</th></tr>"]
+    h = [f"<h3>{title}</h3><table><tr><th>Bet</th><th class='r'>{odds_head}</th><th class='r'>Kalshi</th>"
+         "<th class='r'>Gain</th></tr>"]
     for r in rows:
         who = r["label"] if r["side"] == "yes" else f"No: {r['label']}"
         gap = r["ev_cents"]
         cls = "won" if r["flagged"] else "muted"
-        h.append(f"<tr><td>{E(who)}<br><span class='muted'>{E(_nice(r['market_date'])[4:])}</span></td>"
+        h.append(f"<tr><td>{E(who)}<br><span class='muted'>{E(nice_day(r['market_date']))}</span></td>"
                  f"<td class='r'>{_pct(r['prob'])}</td>"
-                 f"<td class='r'>{_c(r['price'])}</td>"
+                 f"<td class='r'>{_pct(r['price'])}</td>"
                  f"<td class='r'><span class='{cls}'>{'+' if gap >= 0 else '−'}{abs(gap):.1f}¢</span></td></tr>")
-    h.append("</table><p class='muted'>Gap: expected gain per contract after Kalshi's fee. "
-             "A pick needs a gap of at least the minimum in config.yaml; below zero means "
-             "Kalshi charges more than the odds say it's worth.</p>")
+    h.append("</table><p class='muted'>Gain: expected gain per $1 contract after Kalshi's fee. Below zero "
+             "means Kalshi charges more than the sportsbooks say it's worth, so it's not worth buying.</p>")
     return "".join(h)
 
 
@@ -355,7 +391,10 @@ def render_sports_combos(g, cfg):
     sc, cc = cfg.get("sports") or {}, cfg.get("combos") or {}
     if not (sc.get("enabled") or cc.get("enabled")):
         return ""
-    h = ["<h2>Sports and combos</h2><div class='card'>"]
+    h = ["<h2 id='checked'>What the app checked in sports</h2><p class='sub'>Not picks. This shows how "
+         "many games, player bets and combos the app compared with the sportsbooks this hour, and the "
+         "closest ones that didn't make the cut. Anything good enough is already in the picks at the "
+         "top.</p><details><summary>Show what it checked</summary>"]
     if sc.get("enabled"):
         if not sp.get("key"):
             h.append("<p class='muted'>Sports picks are off: they need a free sportsbook-odds key "
@@ -364,11 +403,12 @@ def render_sports_combos(g, cfg):
         for name, c in (sp.get("leagues") or {}).items():
             meta = g["odds_meta"].get(name) or {}
             left = f", {E(str(meta['credits_left']))} odds credits left" if meta.get("credits_left") else ""
-            lines.append(f"<li>{E(name)}: {c['games']} game(s) on Kalshi, {c['matched']} matched to "
-                         f"sportsbooks, {c['picks']} pick(s){left}</li>")
+            icon = LEAGUE_ICONS.get(name, "")
+            lines.append(f"<li>{icon} {E(name)}: compared {c['matched']} of {c['games']} games to "
+                         f"see who wins; {c['picks']} good enough to pick{left}</li>")
         if lines:
             h.append("<ul class='muted'>" + "".join(lines) + "</ul>")
-        h.append(_closest_table(g.get("closest", {}).get("sports"), "Closest games", "Books say"))
+        h.append(_closest_table(g.get("closest", {}).get("sports"), "Closest games", "Sportsbooks"))
     pc = cfg.get("props") or {}
     if pc.get("enabled") and sc.get("enabled"):
         pr = counts.get("_props") or {}
@@ -376,16 +416,19 @@ def render_sports_combos(g, cfg):
             h.append("<p class='muted'>Player props are off: they need a free SportsGameOdds key "
                      "(README, \"Player props\").</p>")
         else:
-            lines = [f"<li>{E(n)} props: {c['markets']} Kalshi prop market(s), {c['compared']} with a "
-                     f"sportsbook line at the same number, {c['picks']} pick(s)</li>"
+            lines = [f"<li>{LEAGUE_ICONS.get(n, '')} {E(n)} player bets: compared {c['compared']} of "
+                     f"{c['markets']}; {c['picks']} good enough to pick</li>"
                      for n, c in (pr.get("leagues") or {}).items()]
             if lines:
                 h.append("<ul class='muted'>" + "".join(lines) + "</ul>")
-            h.append(_closest_table(g.get("closest", {}).get("props"), "Closest player props", "Books say"))
+            h.append(_closest_table(g.get("closest", {}).get("props"), "Closest player bets", "Sportsbooks"))
     if cc.get("enabled"):
         mk = co.get("markup")
-        line = (f"Combos looked at: {co.get('scanned', 0)} recent ones on Kalshi, {co.get('priced', 0)} "
-                f"with every leg priced ({co.get('same_game', 0)} from a single game, not compared).")
+        if not co.get("scanned"):
+            line = "🔗 Combos: none on Kalshi to compare this hour."
+        else:
+            line = (f"🔗 Combos: looked at {co.get('scanned', 0)}, and could price every part of "
+                    f"{co.get('priced', 0)} ({co.get('same_game', 0)} from a single game, skipped).")
         if mk:
             line += (f" Kalshi's Yes price was typically {mk:.2f}× what the legs' own prices say "
                      "it's worth" + (", so buying Yes on a combo starts behind." if mk > 1.02 else "."))
@@ -406,7 +449,7 @@ def render_sports_combos(g, cfg):
                          f"<td class='r'>{sell or '<span class=muted>none</span>'}</td></tr>")
             h.append("</table><p class='muted'>Legs say: the combo's chance from each leg's price now "
                      "(legs from the same game move together, so treat those as rough).</p>")
-    h.append("</div>")
+    h.append("</details>")
     return "".join(h)
 
 
@@ -425,84 +468,139 @@ document.addEventListener('visibilitychange',function(){
 BANDS = {0: "Under 30%", 1: "30% to 49%", 2: "50% to 79%", 3: "80% or more"}
 
 
-def _pick_card(p, cfg):
+def _stations(cfg):
+    return {c["name"]: c.get("station_name") for c in cfg.get("cities") or [] if c.get("station_name")}
+
+
+def _pick_card(p, cfg, today=None):
+    today = today or datetime.now(EASTERN).date()
+    d = describe(p, _stations(cfg))
     side = p["side"]
+    word = day_word(p["market_date"], today)
+    when = f"<b>{word}</b> · " if word else ""
+    when += E(nice_day(p["market_date"]))
+    if d["time"]:
+        when += f" · {E(d['time'].split(' ', 1)[-1])}"
     h = ["<div class='card'>"]
-    if p["category"] != "weather":
-        h.append(f"<div class='kind'>{E(CATEGORY_NAMES.get(p['category'], p['category']))}</div>")
-    h.append(f"<div class='top'><span class='city'>{E(p['city'])}</span>"
-             f"<span class='when'>{E(_nice(p['market_date']))}</span></div>")
-    h.append(f"<div class='bet'><span class='side {side}'>{side.upper()}</span>{E(p['label'])}</div>")
-    h.append(f"<div class='nums'><span>Our odds <b>{_pct(p['prob'])}</b></span>"
-             f"<span>Kalshi <b>{_c(p['price'])}</b></span>"
-             f"<span class='gain'>+{p['ev_cents']:.1f}¢ / contract</span>"
-             f"<span>{p['contracts_available']:.0f} available</span></div>")
-    h.append(f"<div class='why'>{E(p['reason'] or '')}</div>")
+    h.append(f"<div class='head'>{league_chip(p['category'], p['city'])}<span class='date'>{when}</span></div>")
+    h.append(d["matchup"])
+    h.append(f"<div class='title'>{E(d['title'])}</div>")
+    h.append(f"<div class='betline'><span class='side {side}'>BET {side.upper()}</span>"
+             f"<span class='win'>{E(d['win'])}</span></div>")
+    ten = (p["ev_cents"] / 100) * (10 / p["price"]) if p["price"] else 0
+    h.append("<div class='stats'>"
+             f"<div><b>{_pct(p['prob'])}</b><span>App's chance</span></div>"
+             f"<div><b>{_pct(p['price'])}</b><span>Kalshi's chance ({_c(p['price'])})</span></div>"
+             f"<div class='gain'><b>+${ten:.2f}</b><span>Expected gain on $10</span></div></div>")
+    h.append(f"<div class='vs'><span class='app' style='width:{p['prob'] * 100:.0f}%'></span>"
+             f"<span class='k' style='left:{min(p['price'], 0.99) * 100:.0f}%'></span></div>"
+             "<div class='vslegend'><span>Bar: the app</span><span>Line: Kalshi</span></div>")
+    gap = abs(p["prob"] - p["price"])
+    if gap >= float(cfg["picks"].get("caution_gap", 0.25)):
+        h.append(f"<div class='caution'>⚠️ The app and Kalshi disagree by {gap * 100:.0f} points. A gap this "
+                 "big often means the app is missing something, so go small or skip it.</div>")
+    h.append(f"<details class='why'><summary>Why the app likes it</summary><p>{E(p['reason'] or '')}</p>")
     if p["logged_run"] != p["run_id"]:
-        when = datetime.fromisoformat(p["logged_at"]).astimezone(EASTERN)
-        h.append(f"<div class='muted'>Practice bet logged {when.strftime('%a')} "
-                 f"{when.strftime('%I:%M %p').lstrip('0')} at {_c(p['logged_price'])}.</div>")
+        lt = datetime.fromisoformat(p["logged_at"]).astimezone(EASTERN)
+        h.append(f"<p>Practice bet logged {lt.strftime('%a')} "
+                 f"{lt.strftime('%I:%M %p').lstrip('0')} at {_c(p['logged_price'])}.</p>")
     else:
-        h.append(f"<div class='muted'>Logged as a practice bet "
-                 f"({int(cfg['picks']['paper_stake'])} contracts).</div>")
-    h.append("</div>")
+        h.append(f"<p>Logged as a practice bet ({int(cfg['picks']['paper_stake'])} contracts).</p>")
+    h.append("</details></div>")
     return "".join(h)
 
 
 def render_practice(g, cfg):
-    """The app's own record on its practice picks: overall, by kind and by chance."""
-    out = []
+    """The app's own record on its practice picks, in plain words."""
+    out = ["<h2 id='record'>How the app's picks have done</h2>"
+           "<p class='sub'>Pretend bets the app logs on every pick, so you can see whether to trust it. "
+           "No real money.</p><div class='card'>"]
     t = g["totals"]
-    out.append("<h2>How the app's picks have done</h2><div class='card'>")
+    stake = int(cfg["picks"]["paper_stake"])
     if t["n"]:
         pnl = t["pnl"] or 0
-        cls = "won" if pnl >= 0 else "lost"
-        out.append(f"<div class='nums'><span>Settled <b>{t['n']}</b></span><span>Won <b>{t['w']}</b></span>"
-                 f"<span>Open <b>{g['open']}</b></span>"
-                 f"<span>Result <b class='{cls}'>{'+' if pnl >= 0 else '−'}${abs(pnl):.2f}</b></span></div>")
-        out.append(f"<p class='muted'>At {int(cfg['picks']['paper_stake'])} contracts a pick, after fees.</p>")
+        word = "up" if pnl >= 0 else "down"
+        out.append(f"<p class='plain'>Of <b>{t['n']}</b> finished picks, <b>{t['w']}</b> won. Betting "
+                   f"{stake} contracts on each, the app would be <b class='{'won' if pnl >= 0 else 'lost'}'>"
+                   f"{word} ${abs(pnl):.2f}</b> after fees. {g['open']} more are still waiting.</p>")
         if len(g["by_cat"]) > 1:
-            out.append("<div class='split'>")
+            out.append("<h3>By type</h3><div class='split'>")
             for c in g["by_cat"]:
                 v = c["pnl"] or 0
-                out.append(f"<div><span>{E(CATEGORY_NAMES.get(c['category'], c['category'] or ''))} "
-                         f"({c['w']} of {c['n']} won)</span><b class='{'won' if v >= 0 else 'lost'}'>"
-                         f"{_money(v)}</b></div>")
+                out.append(f"<div><span>{E(CATEGORY_NAMES.get(c['category'], c['category'] or ''))}: "
+                           f"won {c['w']} of {c['n']}</span><b class='{'won' if v >= 0 else 'lost'}'>"
+                           f"{_money(v)}</b></div>")
             out.append("</div>")
         if g.get("by_band"):
-            out.append("<table><tr><th>By the app's chance</th><th class='r'>Won</th>"
-                       "<th class='r'>Result</th></tr>")
+            out.append("<h3>Did the likely ones win?</h3><div class='split'>")
             for b in g["by_band"]:
                 v = b["pnl"] or 0
-                out.append(f"<tr><td>{BANDS[b['band']]}</td><td class='r'>{b['w']} of {b['n']}</td>"
-                           f"<td class='r'><span class='{'won' if v >= 0 else 'lost'}'>{_money(v)}</span></td></tr>")
-            out.append("</table>")
-        out.append("<table><tr><th>Pick</th><th class='r'>Price</th><th class='r'>Result</th></tr>")
+                rate = b["w"] / b["n"] if b["n"] else 0
+                out.append(f"<div><span>App said {BANDS[b['band']].lower()}: won {b['w']} of {b['n']} "
+                           f"({rate:.0%})</span><b class='{'won' if v >= 0 else 'lost'}'>{_money(v)}</b></div>")
+            out.append("</div><p class='muted'>If the app is honest, picks it gives 80% or more should win "
+                       "about 8 or 9 times in 10.</p>")
+        out.append("<h3>Latest results</h3><table>")
         for r in g["results"][:8]:
             res = r["result"]
-            val = (f" (high {E(str(r['settled_value']))}°)"
+            val = (f" (high was {E(str(r['settled_value']))}°)"
                    if r["settled_value"] and r["category"] == "weather" else "")
-            out.append(f"<tr><td>{E(r['city'])} {E(_nice(r['market_date'])[4:])}<br><span class='muted'>"
-                     f"{r['side'].upper()} {E(r['label'])}</span></td><td class='r'>{_c(r['price'])}</td>"
-                     f"<td class='r'><span class='{res}'>{res}</span>{val}<br>"
-                     f"<span class='muted'>{'+' if r['pnl_dollars'] >= 0 else '−'}${abs(r['pnl_dollars']):.2f}</span></td></tr>")
+            d = describe(r, _stations(cfg))
+            out.append(f"<tr><td>{E(d['title'])}<br><span class='muted'>Bet {r['side'].upper()} · "
+                       f"{E(nice_day(r['market_date']))}</span></td>"
+                       f"<td class='r'><span class='{res}'>{res}</span>{val}<br>"
+                       f"<span class='muted'>{_money(r['pnl_dollars'])}</span></td></tr>")
         out.append("</table>")
     else:
-        out.append(f"<p class='muted'>No results yet. {g['open']} practice bet(s) waiting to settle "
-                 "(weather the morning after, games once they end).</p>")
+        out.append(f"<p class='plain'>No results yet. {g['open']} practice bet(s) are waiting to finish "
+                   "(weather the morning after, games once they end).</p>")
     out.append("</div>")
-
     return "".join(out)
+
+
+def render_calibration(cal):
+    """Weather only: when the app said a range had X% chance, how often did it happen?"""
+    if not cal:
+        return ""
+    h = ["<h2 id='honest'>Is the app's weather math honest?</h2>"
+         "<p class='sub'>Every day the app gives each high-temperature range a chance. This checks those "
+         "chances against what actually happened.</p><div class='card'>"]
+    for c in cal:
+        lo, hi = [int(x) / 100 for x in c["band"].rstrip("%").split("-")]
+        got = c["happened"]
+        if c["n"] < 20:
+            v = "<span class='verdict muted'>too few to tell yet</span>"
+        elif got < lo - 0.03:
+            v = "<span class='verdict off'>app too sure</span>"
+        elif got > hi + 0.03:
+            v = "<span class='verdict off'>app not sure enough</span>"
+        else:
+            v = "<span class='verdict ok'>about right ✓</span>"
+        h.append(f"<div class='plain'>When the app said <b>{c['band'].replace('-', '% to ')}</b>, it happened "
+                 f"<b>{_pct(got)}</b> of the time <span class='muted'>({c['n']} ranges)</span> · {v}</div>")
+    h.append("<p class='muted'>\"About right\" means the app's chances can be taken at face value for "
+             "that band. Give it a few weeks before trusting it.</p></div>")
+    return "".join(h)
+
+
+def _row_title(n, cfg):
+    """One line naming a bet in a table: what, the day, and the side."""
+    d = describe(n, _stations(cfg))
+    icon = {"weather": "🌡️", "combo": "🔗"}.get(n["category"]) or LEAGUE_ICONS.get(n["city"], "🎟️")
+    return (f"{icon} {E(d['title'])}<br><span class='muted'>Bet {n['side'].upper()} · "
+            f"{E(nice_day(n['market_date']))}</span>")
 
 
 def render_html(g, cfg, demo=False):
     run_time = datetime.fromisoformat(g["run"]["started_at"]).astimezone(EASTERN)
     stamp = f"{run_time.strftime('%a %b')} {run_time.day}, {run_time.strftime('%I:%M %p').lstrip('0')} ET"
+    today = run_time.date()
     h = [f"<!doctype html><html lang='en'><head><meta charset='utf-8'>"
          f"<meta name='viewport' content='width=device-width,initial-scale=1'>"
          f"{head_tags()}<title>{APP_NAME}</title><style>{CSS}</style></head><body><main>"]
     h.append("<h1>Today's picks</h1>")
-    h.append(f"<p class='sub'>Updated {E(stamp)} · practice mode, nothing is bet for you</p>")
+    h.append(f"<p class='sub'>Updated {E(stamp)}, every hour 6 AM to 9 PM ET. Practice mode: "
+             "nothing is bet for you.</p>")
     if demo:
         h.append("<div class='banner'>Sample data. These markets and forecasts are made up to show "
                  "how the page works. Run <b>python run.py</b> for real ones.</div>")
@@ -511,10 +609,24 @@ def render_html(g, cfg, demo=False):
     cut = float(cfg["picks"].get("long_shot_below", 0.5))
     better = sorted((p for p in picks if p["prob"] >= cut), key=lambda p: (-p["prob"], -p["ev_cents"]))
     long_shots = [p for p in picks if p["prob"] < cut]
+
+    t, b = g["totals"], g["bets"]
+    rec = (f"<b class='{'won' if (t['pnl'] or 0) >= 0 else 'lost'}'>{_money(t['pnl'])}</b>"
+           if t["n"] else "<b>–</b>")
+    mine = (f"<b class='{'won' if b['all']['pnl'] >= 0 else 'lost'}'>{_money(b['all']['pnl'])}</b>"
+            if b and b["all"]["n"] else "<b>–</b>")
+    h.append(f"<div class='summary'><div><b>{len(better)}</b><span>picks at {cut:.0%}+</span></div>"
+             f"<div>{rec}<span>app's practice record</span></div>"
+             f"<div>{mine}<span>your real bets</span></div></div>")
+    nav = [("likely-picks", "Picks"), ("long-shots", "Long shots") if long_shots else None,
+           ("record", "App's record"), ("open-bets", "Your open bets"), ("ranges", "Every range"),
+           ("checked", "What it checked"), ("your-bets", "Your bets"), ("honest", "Odds check")]
+    h.append("<nav class='nav'>" + "".join(f"<a href='#{i}'>{n}</a>" for i, n in (x for x in nav if x)) + "</nav>")
+
+    h.append("<h2 id='likely-picks'>Better than even</h2>")
     if better:
-        h.append(f"<h2>Better than even</h2><p class='sub'>Picks the app gives at least {cut:.0%} to win, "
-                 "most likely first.</p>")
-        h.extend(_pick_card(p, cfg) for p in better)
+        h.append(f"<p class='sub'>Bets the app gives at least {cut:.0%} to win, most likely first.</p>")
+        h.extend(_pick_card(p, cfg, today) for p in better)
     elif picks:
         h.append(f"<div class='card'>No picks at {cut:.0%} or better right now. The long shots are "
                  "further down.</div>")
@@ -527,33 +639,29 @@ def render_html(g, cfg, demo=False):
         h.append("<h2>Likely, small gain</h2><div class='card'>"
                  f"<p class='muted'>Bets the app gives at least {float(lk.get('min_prob', 0.8)):.0%} to win that "
                  "still come out ahead after the fee, just by less than a pick. Each pays little, and one "
-                 "loss can wipe out several wins, so keep them small. Tracked as practice bets too.</p><table>")
-        h.append("<tr><th>Bet</th><th class='r'>Chance</th><th class='r'>Price</th><th class='r'>Gain on $10</th></tr>")
+                 "loss can wipe out several wins, so keep them small.</p><table>")
+        h.append("<tr><th>Bet</th><th class='r'>App</th><th class='r'>Kalshi</th><th class='r'>Gain on $10</th></tr>")
         for n in g["likely"]:
-            kind = "" if n["category"] == "weather" else CATEGORY_NAMES.get(n["category"], "") + " · "
-            where = f"{n['city']} {_nice(n['market_date'])[4:]}" if n["category"] == "weather" else ""
             ten = n["ev_cents"] / 100 * (10 / n["price"]) if n["price"] else 0
-            h.append(f"<tr><td><span class='muted'>{E(kind)}{E(where)}</span><br>{n['side'].upper()} "
-                     f"{E(n['label'])}</td><td class='r'>{_pct(n['prob'])}</td><td class='r'>{_c(n['price'])}</td>"
-                     f"<td class='r'>+${ten:.2f}</td></tr>")
-        h.append("</table><p class='muted'>Gain on $10 is the expected gain after fees if you put $10 on it "
-                 "at that price.</p></div>")
+            h.append(f"<tr><td>{_row_title(n, cfg)}</td><td class='r'>{_pct(n['prob'])}</td>"
+                     f"<td class='r'>{_pct(n['price'])}</td><td class='r'>+${ten:.2f}</td></tr>")
+        h.append("</table><p class='muted'>App and Kalshi are each one's chance the bet wins. Gain on $10 "
+                 "is the expected gain after fees if you put $10 on it.</p></div>")
 
     if long_shots:
-        h.append(f"<h2>Long shots</h2><p class='sub'>Picks under {cut:.0%} to win. They lose more often than "
-                 "they win, but cost less than their chance, so they should come out ahead over many bets. "
-                 "Expect losing streaks, and keep them small.</p>")
-        h.extend(_pick_card(p, cfg) for p in long_shots)
+        h.append(f"<h2 id='long-shots'>Long shots</h2><p class='sub'>Under {cut:.0%} to win. They lose more "
+                 "often than they win but cost less than their chance, so they should come out ahead over "
+                 "many bets. Expect losing streaks, and keep them small.</p>")
+        h.extend(_pick_card(p, cfg, today) for p in long_shots)
 
     h.append(render_practice(g, cfg))
     h.append(render_open_bets(g["bets"]))
 
     if g["near"]:
         h.append("<h2>Close, but not picks</h2><div class='card'><table>")
-        h.append("<tr><th>Market</th><th class='r'>Odds</th><th class='r'>Price</th><th>Why not</th></tr>")
+        h.append("<tr><th>Bet</th><th class='r'>App</th><th class='r'>Kalshi</th><th>Why not</th></tr>")
         for n in g["near"]:
-            h.append(f"<tr><td>{E(n['city'])} {E(_nice(n['market_date'])[4:])}<br>"
-                     f"<span class='muted'>{n['side'].upper()} {E(n['label'])}</span></td>"
+            h.append(f"<tr><td>{_row_title(n, cfg)}</td>"
                      f"<td class='r'>{_pct(n['prob'])}</td><td class='r'>{_c(n['price'])}</td>"
                      f"<td class='muted'>{E(n['skip_reason'] or '')}</td></tr>")
         h.append("</table></div>")
@@ -562,10 +670,14 @@ def render_html(g, cfg, demo=False):
     for d in g["detail"]:
         groups[(d["city"], d["market_date"])].append(d)
     if groups:
-        h.append("<h2>Every range</h2><p class='sub'>Bar: our odds of Yes. Line: Kalshi's Yes price.</p>")
+        h.append("<h2 id='ranges'>Every high-temperature range</h2><p class='sub'>For each city and day, "
+                 "the chance the day's highest temperature lands in each range. Bar: the app. Line: Kalshi. "
+                 "When they're far apart, be careful: Kalshi is often right.</p>")
         for (city, md), rows in groups.items():
-            h.append(f"<details><summary>{E(city)} · {E(_nice(md))}</summary><table>")
-            h.append("<tr><th>Range</th><th></th><th class='r'>Ours</th><th class='r'>Kalshi</th></tr>")
+            st = _stations(cfg).get(city)
+            h.append(f"<details><summary>🌡️ {E(city)} high · {E(nice_day(md))}</summary>"
+                     + (f"<p class='muted'>Measured at {E(st)}.</p>" if st else "") + "<table>")
+            h.append("<tr><th>High of</th><th></th><th class='r'>App</th><th class='r'>Kalshi</th></tr>")
             for r in rows:
                 mk = r["yes_ask"] if r["yes_ask"] is not None else r["yes_bid"]
                 line = f"<span class='mkt' style='left:{mk * 100:.0f}%'></span>" if mk is not None else ""
@@ -577,14 +689,7 @@ def render_html(g, cfg, demo=False):
     h.append(render_sports_combos(g, cfg))
     h.append(render_bets(g["bets"], cfg))
 
-    cal = g["calibration"]
-    if cal:
-        h.append("<h2>Do our odds come true?</h2><div class='card'><table>"
-                 "<tr><th>When we said</th><th class='r'>Ranges</th><th class='r'>It happened</th></tr>")
-        for c in cal:
-            h.append(f"<tr><td>{c['band']}</td><td class='r'>{c['n']}</td><td class='r'>{_pct(c['happened'])}</td></tr>")
-        h.append("</table><p class='muted'>Trust the odds once each row's \"happened\" lands inside its "
-                 "band, over a few weeks and a few hundred ranges.</p></div>")
+    h.append(render_calibration(g["calibration"]))
 
     problems = g["notes"].get("problems") or []
     if problems:
