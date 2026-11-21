@@ -314,6 +314,11 @@ class Updater:
             self.problems.append(f"Combos: couldn't finish ({e})")
         self.db.commit()
         try:
+            from .marks import mark_open_picks
+            self.counts["_marks"] = mark_open_picks(self.db, self.kalshi, self.now_iso)
+        except Exception as e:
+            self.problems.append(f"Couldn't check where waiting picks stand ({e})")
+        try:
             c = settle_pending(self.db, self.kalshi, self.now, self.cfg)
             self.counts["_settled"] = c
         except Exception as e:

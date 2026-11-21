@@ -56,6 +56,7 @@ def parse_market(m):
         "event_ticker": m.get("event_ticker"),
         "market_date": event_date(m.get("event_ticker")),
         "label": m.get("yes_sub_title") or m.get("subtitle") or m.get("title") or m.get("ticker"),
+        "title": m.get("title") or None,
         "strike_type": m.get("strike_type"),
         "floor": _num(m.get("floor_strike")),
         "cap": _num(m.get("cap_strike")),

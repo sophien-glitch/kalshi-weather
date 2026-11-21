@@ -16,7 +16,7 @@ import re
 from datetime import date, datetime, timedelta, timezone
 
 from .fees import taker_fee_total
-from .kinds import KINDS, Kinds, is_combo_ticker
+from .kinds import KINDS, Kinds, is_combo_ticker, series_of
 from .model import label_range, yes_range
 from .sources.kalshi import MONTHS, event_date, parse_market
 
@@ -256,15 +256,16 @@ class Resolver:
         self.kinds = kinds or Kinds(db, kalshi)
         self.fetched = set()
         self.unreachable = None
+        self.backfilled = 0
 
     def _save(self, m):
         self.db.x("""INSERT OR REPLACE INTO bet_markets (ticker, event_ticker, label, strike_type, floor,
                      cap, status, result, expiration_value, fetched_at, market_date, mve_collection,
-                     legs_json) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                     legs_json, title) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                   (m["ticker"], m["event_ticker"], m["label"], m["strike_type"], m["floor"], m["cap"],
                    m["status"], m["result"], m["expiration_value"], self.now_iso,
                    m["market_date"].isoformat() if m["market_date"] else None,
-                   m.get("mve_collection"), json.dumps(m.get("legs") or [])))
+                   m.get("mve_collection"), json.dumps(m.get("legs") or []), m.get("title")))
         if m["result"] in ("yes", "no"):
             self.db.x("INSERT OR REPLACE INTO settlements VALUES (?,?,?,?,?)",
                       (m["ticker"], m["event_ticker"], m["result"], m["expiration_value"], self.now_iso))
@@ -277,7 +278,7 @@ class Resolver:
                         "status": r["status"], "result": r["result"],
                         "expiration_value": r["expiration_value"],
                         "market_date": date.fromisoformat(r["market_date"]) if r["market_date"] else None,
-                        "mve_collection": r["mve_collection"],
+                        "mve_collection": r["mve_collection"], "title": r["title"],
                         "legs": json.loads(r["legs_json"]) if r["legs_json"] else [],
                         # Saved before combos were tracked: legs not known yet.
                         "_legs_unknown": r["legs_json"] is None})
@@ -303,7 +304,11 @@ class Resolver:
         cached = self._cached("ticker=?", (ticker,))
         if cached and cached[0]["result"] in ("yes", "no") and not (
                 cached[0]["_legs_unknown"] and is_combo_ticker(ticker)):
-            return cached[0]
+            # Saved before the market's question was kept: look it up again, a
+            # batch per run so a big history doesn't hit Kalshi all at once.
+            if cached[0]["title"] or self.backfilled >= 150 or self.unreachable:
+                return cached[0]
+            self.backfilled += 1
         if ticker not in self.fetched and not self.unreachable:
             self.fetched.add(ticker)
             try:
@@ -313,7 +318,7 @@ class Resolver:
                     return m
             except Exception as e:
                 if getattr(e, "status", None) == 404:
-                    return None
+                    return cached[0] if cached else None
                 self.unreachable = str(e)
         return cached[0] if cached else None
 
@@ -438,7 +443,7 @@ def account_bets(account, res, cities, now_utc, days):
             side = "no"
         else:
             side = g["opened"] if g else None
-        day = _et_day(st) or _et_day(g and g["last"])
+        day = st or (g and g["last"])
         if not g or abs(g["net"] - held) > 0.005 or r is None:
             out.append(_account_row(t, side, None, abs(held), 0.0, "partial", None, res, cities, day))
             continue
@@ -459,11 +464,11 @@ def account_bets(account, res, cities, now_utc, days):
         if abs(g["net"]) > 0.005:
             side = "yes" if g["net"] > 0 else "no"
             out.append(_account_row(t, side, side_price(g, side), abs(g["net"]), g["fee"], "open",
-                                    None, res, cities, _et_day(g["last"])))
+                                    None, res, cities, g["last"]))
         else:
             side = g["opened"]
             row = _account_row(t, side, side_price(g, side), max(g["yes_n"], g["no_n"]), g["fee"],
-                               "sold", g["cash"] - g["fee"], res, cities, _et_day(g["last"]))
+                               "sold", g["cash"] - g["fee"], res, cities, g["last"])
             row["sold_price"] = exit_price(g, side)
             out.append(row)
     for i, row in enumerate(out, start=1):
@@ -471,7 +476,8 @@ def account_bets(account, res, cities, now_utc, days):
     return out
 
 
-def _account_row(ticker, side, price, contracts, fees, status, pnl, res, cities, day):
+def _account_row(ticker, side, price, contracts, fees, status, pnl, res, cities, when):
+    """when: the time it settled, or your last trade on it (a datetime or None)."""
     m = res.market(ticker) if TICKER_RE.match(ticker) else None
     kind = res.kinds.kind(ticker, m)
     city = next((c for c in cities if ticker.startswith(c["series"] + "-")), None)
@@ -484,11 +490,24 @@ def _account_row(ticker, side, price, contracts, fees, status, pnl, res, cities,
             "label": (m or {}).get("label") or ticker,
             # The day you last traded it (or it settled), not the market's own date:
             # season-long and year-end markets would otherwise all read Dec 31.
-            "day": day,
+            "day": _et_day(when), "at": when.isoformat() if when else None,
+            "title": market_title(res, ticker, m),
             "city": city["name"] if city else None,
             "settled_value": (m or {}).get("expiration_value") if city else None, "sold_price": None,
             "kind": kind, "legs": len((m or {}).get("legs") or []) or None,
             "bid_now": _bid_now(m, side) if status == "open" else None}
+
+
+def market_title(res, ticker, m):
+    """The market's own question ("Bitcoin price today at 3pm EST?"), or failing
+    that its series' name, so a bet reads as more than a bare range."""
+    if m and m.get("title"):
+        return m["title"]
+    try:
+        r = res.db.q("SELECT title FROM series_info WHERE series=?", (series_of(ticker),))
+    except Exception:
+        return None
+    return (r[0]["title"] or None) if r else None
 
 
 def _bid_now(m, side):
@@ -562,12 +581,12 @@ def _store(db, out, problems, now_iso, res, source):
         b["followed_pick"] = 1 if (b.get("ticker"), b.get("side")) in picks else 0
         db.x("""INSERT OR REPLACE INTO bet_results (key, source, line, day, city, label, ticker, side,
                 price, contracts, fees, sold_price, status, pnl, settled_value, followed_pick, note,
-                problem, graded_at, kind, legs, bid_now) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                problem, graded_at, kind, legs, bid_now, title, at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
              (b["key"], b["source"], b["line"], b.get("day"), b.get("city"), b.get("label"),
               b.get("ticker"), b.get("side"), b.get("price"), b.get("contracts"), b.get("fees"),
               b.get("sold_price"), b["status"], b.get("pnl"), b.get("settled_value"),
               b["followed_pick"], b.get("note"), b.get("problem"), now_iso, b.get("kind"), b.get("legs"),
-              b.get("bid_now")))
+              b.get("bid_now"), b.get("title"), b.get("at")))
     db.x("DELETE FROM bet_problems")
     for p in problems:
         db.x("INSERT INTO bet_problems (problem) VALUES (?)", (p,))
@@ -649,6 +668,7 @@ def _grade_one(row, res, cities, today, rate):
             b["problem"] = f"{where}: {why}"
             return b
     b.update(ticker=m["ticker"], label=m["label"], kind=res.kinds.kind(m["ticker"], m),
+             title=market_title(res, m["ticker"], m),
              legs=len(m.get("legs") or []) or None)
 
     fees_typed = parse_money(row.get("fees"))
@@ -670,7 +690,7 @@ def _grade_one(row, res, cities, today, rate):
 
 
 def summary(db):
-    rows = db.q("SELECT * FROM bet_results ORDER BY day DESC, line DESC")
+    rows = db.q("SELECT * FROM bet_results ORDER BY COALESCE(at, day) DESC, day DESC, line DESC")
     done = [r for r in rows if r["status"] in ("won", "lost", "sold")]
 
     def tot(rs):
@@ -707,5 +727,6 @@ def summary(db):
             "open": sum(1 for r in rows if r["status"] in ("open", "waiting")),
             "partial": sum(1 for r in rows if r["status"] == "partial"),
             "source": (db.q("SELECT source FROM bet_meta") or [{"source": "csv"}])[0]["source"],
+            "updated_at": (db.q("SELECT updated_at FROM bet_meta") or [{"updated_at": None}])[0]["updated_at"],
             "problems": [r["problem"] for r in rows if r["status"] == "problem" and r["problem"]]
             + [p["problem"] for p in db.q("SELECT problem FROM bet_problems")]}

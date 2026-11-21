@@ -93,17 +93,24 @@ What the page shows:
 
 - **Picks**: city, day, Yes or No on a range, our odds against Kalshi's price, the
   expected gain per contract after fees, and why.
-- **Close, but not picks**: the nearest misses and what held each back.
-- **Every range**: our odds as a bar and Kalshi's price as a line, per city and day.
-- **Practice tracker**: graded practice bets and the running result at your practice
-  stake (10 contracts by default), after fees.
+- **Your open bets** and **Your finished bets**: every bet in your account, split by
+  whether it's still running or already won, lost or sold. Each says in words what
+  market it's on (the market's own question, or "Chicago high temperature"), what you
+  bet, what you paid and when; the ones that matched an app pick are tagged.
+- **App's record**: graded practice bets and the running result at your practice
+  stake (10 contracts by default), after fees; which of them you bet with real money;
+  and the picks still waiting, with how Kalshi's price has moved since each was logged
+  and when each should be decided (read from Kalshi every run, `kweather/marks.py`).
+- **Almost picks**: the nearest misses and what held each back, in plain words.
+- **Temperature odds**: our odds as a bar and Kalshi's price as a line, per city and
+  day, with the most likely range on the folded line and ✓ on any range you hold.
 - **Do our odds come true?**: once results build up, how often ranges the app gave
   30 to 40% actually happened. When each row lands inside its band over a few
   weeks, the odds are worth trusting.
 
 ## Logging your bets
 
-The page has a **Your bets** section next to the practice tracker: each real bet,
+The page has **Your open bets** and **Your finished bets** sections: each real bet,
 won or lost, profit after fees, a running total, and how bets that followed the
 app's picks did against your own calls. There are two ways to feed it. With a
 view-only Kalshi key set, it reads your account and you type nothing. Without one,

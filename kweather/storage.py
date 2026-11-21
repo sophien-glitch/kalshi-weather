@@ -65,6 +65,10 @@ CREATE TABLE IF NOT EXISTS bet_results (
 );
 CREATE TABLE IF NOT EXISTS bet_problems (id INTEGER PRIMARY KEY, problem TEXT);
 CREATE TABLE IF NOT EXISTS bet_meta (source TEXT, updated_at TEXT);
+CREATE TABLE IF NOT EXISTS pick_marks (
+  ticker TEXT PRIMARY KEY, fetched_at TEXT, yes_bid REAL, yes_ask REAL, no_bid REAL, no_ask REAL,
+  status TEXT, result TEXT, settles_at TEXT
+);
 CREATE TABLE IF NOT EXISTS series_info (
   series TEXT PRIMARY KEY, category TEXT, title TEXT
 );
@@ -101,6 +105,9 @@ class DB:
         self._add_columns("bet_markets", {"mve_collection": "TEXT", "legs_json": "TEXT"})
         self._add_columns("picks", {"tier": "TEXT"})          # NULL/'edge' = pick, 'likely' = small gain
         self._add_columns("bet_results", {"bid_now": "REAL"})  # what an open bet sells for right now
+        # The market's own question, and when it settled or you last traded it.
+        self._add_columns("bet_results", {"title": "TEXT", "at": "TEXT"})
+        self._add_columns("bet_markets", {"title": "TEXT"})
 
     def _add_columns(self, table, cols):
         have = {r["name"] for r in self.conn.execute(f"PRAGMA table_info({table})")}

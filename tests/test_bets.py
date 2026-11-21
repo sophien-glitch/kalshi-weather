@@ -138,7 +138,7 @@ class Grading(unittest.TestCase):
             self.assertEqual(len(b["problems"]), 3)
             path, g = write_digest(db, cfg, os.path.join(d, "p.html"))
             page = open(path).read()
-            self.assertIn("Your bets", page)
+            self.assertIn("Your finished bets", page)
             self.assertIn("don&#x27;t know the city", page)
 
     def test_open_bet_by_ticker(self):
