@@ -113,13 +113,24 @@ def _in(s, v):
     return int(v > s["floor"])
 
 
-def brier_rows(db):
+def _when(evaluated_at, market_date, offset):
+    """'day before', 'morning of' (before 11 AM local), 'afternoon of', or 'after'."""
+    t = datetime.fromisoformat(evaluated_at) + timedelta(hours=offset)
+    d = date.fromisoformat(market_date)
+    if t.date() < d:
+        return "day before"
+    if t.date() > d:
+        return "after"
+    return "morning of" if t.hour < 11 else "afternoon of"
+
+
+def brier_rows(db, cfg=None):
     """Every weather range the app priced, with Kalshi's price at that moment
     and how it ended."""
+    offs = {c["name"]: c.get("utc_offset_standard", -5) for c in (cfg or {}).get("cities") or []}
     return [{"app": r["prob"], "mkt": _mid(r), "y": 1.0 if r["result"] == "yes" else 0.0,
-             "city": r["city"], "same_day": r["same_day"]}
-            for r in db.q("""SELECT e.prob, e.city, s.yes_bid, s.yes_ask, t.result,
-                             (substr(e.evaluated_at,1,10) = e.market_date) AS same_day
+             "city": r["city"], "when": _when(r["evaluated_at"], r["market_date"], offs.get(r["city"], -5))}
+            for r in db.q("""SELECT e.prob, e.city, e.evaluated_at, e.market_date, s.yes_bid, s.yes_ask, t.result
                              FROM evaluations e JOIN market_snapshots s ON s.run_id=e.run_id AND s.ticker=e.ticker
                              JOIN settlements t ON t.ticker=e.ticker
                              WHERE e.category='weather' AND e.side='yes' AND t.result IN ('yes','no')""")]
@@ -151,10 +162,10 @@ def run_review(db, cfg, out=print):
                 out(f"  {who}'s favorite range was right {h} of {n} days ({h / n:.0%})")
 
     # 2. Whose chances are better: the app's, Kalshi's, or a blend?
-    rows = brier_rows(db)
-    both = [r for r in rows if r["mkt"] is not None]
-    for name, rs in (("all", both), ("same day", [r for r in both if r["same_day"]]),
-                     ("day before", [r for r in both if not r["same_day"]])):
+    rows = brier_rows(db, cfg)
+    both = [r for r in rows if r["mkt"] is not None and r["when"] != "after"]
+    for name, rs in [("all", both)] + [(w, [r for r in both if r["when"] == w])
+                                       for w in ("day before", "morning of", "afternoon of")]:
         if not rs:
             continue
         a, n = _brier(rs, "app")
@@ -163,11 +174,21 @@ def run_review(db, cfg, out=print):
                     for w in range(11)), key=lambda x: x[1])
         out(f"-- Chance accuracy, {name} ({n} range checks; lower is better) --")
         out(f"  app {a:.4f}  Kalshi {m:.4f}  best blend {best[0]:.0%} app + {1 - best[0]:.0%} Kalshi: {best[1]:.4f}")
-    for city in sorted({r["city"] for r in both}):
-        rs = [r for r in both if r["city"] == city]
+    early = [r for r in both if r["when"] in ("day before", "morning of")]
+    out("-- By city, day before and morning of only --")
+    for city in sorted({r["city"] for r in early}):
+        rs = [r for r in early if r["city"] == city]
         a, n = _brier(rs, "app")
         m, _ = _brier(rs, "mkt")
         out(f"  {city:10} app {a:.4f}  Kalshi {m:.4f}  ({n})")
+
+    out("-- When the app said X%, how often did it happen? (day before and morning of) --")
+    for lo in range(0, 100, 10):
+        for who in ("app", "mkt"):
+            rs = [r for r in early if lo / 100 <= r[who] < (lo + 10) / 100 or (lo == 90 and r[who] >= 1)]
+            if rs:
+                out(f"  {'App' if who == 'app' else 'Kalshi':6} said {lo:2d}-{lo + 10}%: happened "
+                    f"{sum(r['y'] for r in rs) / len(rs):.0%} of {len(rs)}")
 
     # 3. The app's practice picks, by type, side and chance
     out("-- App's practice picks (settled) --")
