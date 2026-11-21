@@ -221,6 +221,22 @@ def blend(app_p, mkt_p, app_weight):
     return app_weight * app_p + (1 - app_weight) * mkt_p
 
 
+def decided_by_reading(rng, obs_max, margin=1.5):
+    """Has today's measured high already settled this range? The final high can
+    only be at or above what's been measured, so a range that tops out below it
+    can't win, and an "X or above" range it has passed can't lose. margin allows
+    for rounding and for readings converted from Celsius.
+    Returns "no" (Yes can't win), "yes" (Yes has won) or None."""
+    if obs_max is None or rng is None:
+        return None
+    lo, hi = rng
+    if hi is not None and obs_max >= hi + 0.5 + margin:
+        return "no"
+    if hi is None and lo is not None and obs_max >= lo + margin:
+        return "yes"
+    return None
+
+
 def min_spread(cfg_spread, days_ahead, local_hour):
     """How unsure to be, at least: wider the day before, narrower as the day goes on."""
     if days_ahead >= 1:

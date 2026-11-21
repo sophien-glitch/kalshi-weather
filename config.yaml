@@ -92,6 +92,7 @@ forecast:
   # Live readings come from hourly reports and can be off by a degree after
   # rounding, so the "can't go lower than" floor sits this far below them.
   obs_floor_margin_f: 1
+  decided_margin_f: 1.5         # once today's measured high is this far past a range, that range is settled
   # Hourly readings miss the true peak between reports, so when today's high
   # has probably already happened it's taken as this much above the best reading.
   obs_peak_bump_f: 0.5

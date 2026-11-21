@@ -5,7 +5,7 @@ from datetime import date, datetime, timedelta, timezone
 from . import MODEL_VERSION
 from .config import enabled_cities
 from .flag import evaluate
-from .model import (anchor_high, anchored_pmf, apply_floor, blend, market_probs, member_pmf,
+from .model import (decided_by_reading, anchor_high, anchored_pmf, apply_floor, blend, market_probs, member_pmf,
                     min_spread, pmf_summary, prob_in, yes_range)
 from .sources import noaa, nws, openmeteo
 from .sources.kalshi import KalshiClient, depth_from_orderbook, parse_market
@@ -165,6 +165,21 @@ class Updater:
                 vals.append(r["temp_f"])
         return max(vals) if vals else None
 
+    def obs_confirmed(self, city, today):
+        """The warmest temperature at least two of today's readings reached. One
+        bad reading can't rule a range out; two in agreement can."""
+        start = lst_midnight_utc(city, today)
+        end = start + timedelta(days=1)
+        vals = []
+        for r in self.db.q("SELECT obs_time, temp_f FROM observations WHERE station=?", (city["station"],)):
+            try:
+                t = datetime.fromisoformat(r["obs_time"].replace("Z", "+00:00"))
+            except (AttributeError, ValueError):
+                continue
+            if start <= t < end and r["temp_f"] is not None:
+                vals.append(r["temp_f"])
+        return sorted(vals)[-2] if len(vals) >= 2 else None
+
     def nws_high(self, city, d):
         r = self.db.q("""SELECT high_f FROM official_forecasts WHERE city=? AND market_date=?
                          ORDER BY fetched_at DESC LIMIT 1""", (city["name"], d.isoformat()))
@@ -207,10 +222,11 @@ class Updater:
                     "nws": nws_day if nws_day is not None else (pts.get("nws_hourly") or (None, None))[0],
                     "ensembles": ens_mean}
             anchor = anchor_high(full, weights) if an.get("enabled", True) else None
-            obs_max = None
+            obs_max = confirmed = None
             local = self.now + timedelta(hours=city["utc_offset_standard"])
             if d == today:
                 obs_max = self.obs_max(city, today)
+                confirmed = self.obs_confirmed(city, today)
                 rest = {"nbm": (pts.get("nbm") or (None, None))[1], "hrrr": (pts.get("hrrr") or (None, None))[1],
                         "nws": (pts.get("nws_hourly") or (None, None))[1]}
                 rest_anchor = anchor_high(rest, weights)
@@ -241,6 +257,13 @@ class Updater:
                 mkt_yes = mkt.get(m["ticker"])
                 p_yes = blend(app_yes, mkt_yes, app_w)
                 ctx = dict(base_ctx, app_yes=app_yes, market_yes=mkt_yes)
+                # Already settled by what's been measured today: don't let Kalshi's
+                # leftover price keep a lost range alive (or a won one in doubt).
+                done = decided_by_reading(rng, confirmed, float(fc.get("decided_margin_f", 1.5)))
+                if done:
+                    p_yes = 0.99 if done == "yes" else 0.01
+                    self.db.x("INSERT INTO decided_today VALUES (?,?,?,?,?)",
+                              (run_id, m["ticker"], d.isoformat(), done, confirmed))
                 self.db.x("INSERT INTO weather_blend VALUES (?,?,?,?,?,?,?,?,?,?)",
                           (run_id, self.now_iso, city["name"], m["ticker"], d.isoformat(), app_yes,
                            mkt_yes, p_yes, anchor, MODEL_VERSION))
