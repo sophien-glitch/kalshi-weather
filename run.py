@@ -80,6 +80,12 @@ def summarize(up, g):
         print(f"  note: {p}")
     if g:
         print(f"{len(g['picks'])} pick(s) on the page.")
+        for p in sorted(g["picks"], key=lambda p: -p["prob"]):
+            print(f"  {p['prob']:.0%} {p['side'].upper()} {p['city']} {p['market_date']}: {p['label']} "
+                  f"at {p['price'] * 100:.0f}c, +{p['ev_cents']:.1f}c")
+        t = g["totals"]
+        print(f"Practice record: {t['w'] or 0} of {t['n']} won, {t['pnl'] or 0:+.2f} dollars after fees, "
+              f"{g['open']} open.")
 
 
 def cmd_demo(cfg, open_page):

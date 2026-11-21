@@ -65,6 +65,10 @@ def gather(db, cfg):
     totals = db.q("""SELECT COUNT(*) n, SUM(result='won') w, SUM(pnl_dollars) pnl,
                      SUM(price*stake) staked FROM picks WHERE result IS NOT NULL""")[0]
     open_n = db.q("SELECT COUNT(*) n FROM picks WHERE result IS NULL")[0]["n"]
+    by_band = db.q("""SELECT CASE WHEN prob < 0.3 THEN 0 WHEN prob < 0.5 THEN 1
+                                  WHEN prob < 0.8 THEN 2 ELSE 3 END AS band,
+                      COUNT(*) n, SUM(result='won') w, SUM(pnl_dollars) pnl
+                      FROM picks WHERE result IS NOT NULL GROUP BY 1 ORDER BY 1""")
     by_cat = db.q("""SELECT CASE WHEN tier='likely' THEN 'likely' ELSE category END AS category,
                      COUNT(*) n, SUM(result='won') w, SUM(pnl_dollars) pnl
                      FROM picks WHERE result IS NOT NULL GROUP BY 1 ORDER BY 1""")
@@ -76,7 +80,7 @@ def gather(db, cfg):
     bets["advice"] = sell_advice(db, rid, bets["rows"], cfg)
     return {"run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
             "results": results, "totals": totals, "open": open_n, "calibration": calibration(db),
-            "bets": bets, "by_cat": by_cat, "my_combos": my_combos, "odds_meta": odds_meta,
+            "bets": bets, "by_cat": by_cat, "by_band": by_band, "my_combos": my_combos, "odds_meta": odds_meta,
             "closest": closest}
 
 
@@ -418,6 +422,79 @@ document.addEventListener('visibilitychange',function(){
 })();</script>"""
 
 
+BANDS = {0: "Under 30%", 1: "30% to 49%", 2: "50% to 79%", 3: "80% or more"}
+
+
+def _pick_card(p, cfg):
+    side = p["side"]
+    h = ["<div class='card'>"]
+    if p["category"] != "weather":
+        h.append(f"<div class='kind'>{E(CATEGORY_NAMES.get(p['category'], p['category']))}</div>")
+    h.append(f"<div class='top'><span class='city'>{E(p['city'])}</span>"
+             f"<span class='when'>{E(_nice(p['market_date']))}</span></div>")
+    h.append(f"<div class='bet'><span class='side {side}'>{side.upper()}</span>{E(p['label'])}</div>")
+    h.append(f"<div class='nums'><span>Our odds <b>{_pct(p['prob'])}</b></span>"
+             f"<span>Kalshi <b>{_c(p['price'])}</b></span>"
+             f"<span class='gain'>+{p['ev_cents']:.1f}¢ / contract</span>"
+             f"<span>{p['contracts_available']:.0f} available</span></div>")
+    h.append(f"<div class='why'>{E(p['reason'] or '')}</div>")
+    if p["logged_run"] != p["run_id"]:
+        when = datetime.fromisoformat(p["logged_at"]).astimezone(EASTERN)
+        h.append(f"<div class='muted'>Practice bet logged {when.strftime('%a')} "
+                 f"{when.strftime('%I:%M %p').lstrip('0')} at {_c(p['logged_price'])}.</div>")
+    else:
+        h.append(f"<div class='muted'>Logged as a practice bet "
+                 f"({int(cfg['picks']['paper_stake'])} contracts).</div>")
+    h.append("</div>")
+    return "".join(h)
+
+
+def render_practice(g, cfg):
+    """The app's own record on its practice picks: overall, by kind and by chance."""
+    out = []
+    t = g["totals"]
+    out.append("<h2>How the app's picks have done</h2><div class='card'>")
+    if t["n"]:
+        pnl = t["pnl"] or 0
+        cls = "won" if pnl >= 0 else "lost"
+        out.append(f"<div class='nums'><span>Settled <b>{t['n']}</b></span><span>Won <b>{t['w']}</b></span>"
+                 f"<span>Open <b>{g['open']}</b></span>"
+                 f"<span>Result <b class='{cls}'>{'+' if pnl >= 0 else '−'}${abs(pnl):.2f}</b></span></div>")
+        out.append(f"<p class='muted'>At {int(cfg['picks']['paper_stake'])} contracts a pick, after fees.</p>")
+        if len(g["by_cat"]) > 1:
+            out.append("<div class='split'>")
+            for c in g["by_cat"]:
+                v = c["pnl"] or 0
+                out.append(f"<div><span>{E(CATEGORY_NAMES.get(c['category'], c['category'] or ''))} "
+                         f"({c['w']} of {c['n']} won)</span><b class='{'won' if v >= 0 else 'lost'}'>"
+                         f"{_money(v)}</b></div>")
+            out.append("</div>")
+        if g.get("by_band"):
+            out.append("<table><tr><th>By the app's chance</th><th class='r'>Won</th>"
+                       "<th class='r'>Result</th></tr>")
+            for b in g["by_band"]:
+                v = b["pnl"] or 0
+                out.append(f"<tr><td>{BANDS[b['band']]}</td><td class='r'>{b['w']} of {b['n']}</td>"
+                           f"<td class='r'><span class='{'won' if v >= 0 else 'lost'}'>{_money(v)}</span></td></tr>")
+            out.append("</table>")
+        out.append("<table><tr><th>Pick</th><th class='r'>Price</th><th class='r'>Result</th></tr>")
+        for r in g["results"][:8]:
+            res = r["result"]
+            val = (f" (high {E(str(r['settled_value']))}°)"
+                   if r["settled_value"] and r["category"] == "weather" else "")
+            out.append(f"<tr><td>{E(r['city'])} {E(_nice(r['market_date'])[4:])}<br><span class='muted'>"
+                     f"{r['side'].upper()} {E(r['label'])}</span></td><td class='r'>{_c(r['price'])}</td>"
+                     f"<td class='r'><span class='{res}'>{res}</span>{val}<br>"
+                     f"<span class='muted'>{'+' if r['pnl_dollars'] >= 0 else '−'}${abs(r['pnl_dollars']):.2f}</span></td></tr>")
+        out.append("</table>")
+    else:
+        out.append(f"<p class='muted'>No results yet. {g['open']} practice bet(s) waiting to settle "
+                 "(weather the morning after, games once they end).</p>")
+    out.append("</div>")
+
+    return "".join(out)
+
+
 def render_html(g, cfg, demo=False):
     run_time = datetime.fromisoformat(g["run"]["started_at"]).astimezone(EASTERN)
     stamp = f"{run_time.strftime('%a %b')} {run_time.day}, {run_time.strftime('%I:%M %p').lstrip('0')} ET"
@@ -431,28 +508,16 @@ def render_html(g, cfg, demo=False):
                  "how the page works. Run <b>python run.py</b> for real ones.</div>")
 
     picks = g["picks"]
-    if picks:
-        for p in picks:
-            side = p["side"]
-            h.append("<div class='card'>")
-            if p["category"] != "weather":
-                h.append(f"<div class='kind'>{E(CATEGORY_NAMES.get(p['category'], p['category']))}</div>")
-            h.append(f"<div class='top'><span class='city'>{E(p['city'])}</span>"
-                     f"<span class='when'>{E(_nice(p['market_date']))}</span></div>")
-            h.append(f"<div class='bet'><span class='side {side}'>{side.upper()}</span>{E(p['label'])}</div>")
-            h.append(f"<div class='nums'><span>Our odds <b>{_pct(p['prob'])}</b></span>"
-                     f"<span>Kalshi <b>{_c(p['price'])}</b></span>"
-                     f"<span class='gain'>+{p['ev_cents']:.1f}¢ / contract</span>"
-                     f"<span>{p['contracts_available']:.0f} available</span></div>")
-            h.append(f"<div class='why'>{E(p['reason'] or '')}</div>")
-            if p["logged_run"] != p["run_id"]:
-                when = datetime.fromisoformat(p["logged_at"]).astimezone(EASTERN)
-                h.append(f"<div class='muted'>Practice bet logged {when.strftime('%a')} "
-                         f"{when.strftime('%I:%M %p').lstrip('0')} at {_c(p['logged_price'])}.</div>")
-            else:
-                h.append(f"<div class='muted'>Logged as a practice bet "
-                         f"({int(cfg['picks']['paper_stake'])} contracts).</div>")
-            h.append("</div>")
+    cut = float(cfg["picks"].get("long_shot_below", 0.5))
+    better = sorted((p for p in picks if p["prob"] >= cut), key=lambda p: (-p["prob"], -p["ev_cents"]))
+    long_shots = [p for p in picks if p["prob"] < cut]
+    if better:
+        h.append(f"<h2>Better than even</h2><p class='sub'>Picks the app gives at least {cut:.0%} to win, "
+                 "most likely first.</p>")
+        h.extend(_pick_card(p, cfg) for p in better)
+    elif picks:
+        h.append(f"<div class='card'>No picks at {cut:.0%} or better right now. The long shots are "
+                 "further down.</div>")
     else:
         h.append("<div class='card'>No picks right now. Nothing clears the bar after fees "
                  f"({cfg['picks']['min_ev_cents']}¢ a contract for weather).</div>")
@@ -474,6 +539,13 @@ def render_html(g, cfg, demo=False):
         h.append("</table><p class='muted'>Gain on $10 is the expected gain after fees if you put $10 on it "
                  "at that price.</p></div>")
 
+    if long_shots:
+        h.append(f"<h2>Long shots</h2><p class='sub'>Picks under {cut:.0%} to win. They lose more often than "
+                 "they win, but cost less than their chance, so they should come out ahead over many bets. "
+                 "Expect losing streaks, and keep them small.</p>")
+        h.extend(_pick_card(p, cfg) for p in long_shots)
+
+    h.append(render_practice(g, cfg))
     h.append(render_open_bets(g["bets"]))
 
     if g["near"]:
@@ -504,38 +576,6 @@ def render_html(g, cfg, demo=False):
 
     h.append(render_sports_combos(g, cfg))
     h.append(render_bets(g["bets"], cfg))
-
-    t = g["totals"]
-    h.append("<h2>Practice tracker</h2><div class='card'>")
-    if t["n"]:
-        pnl = t["pnl"] or 0
-        cls = "won" if pnl >= 0 else "lost"
-        h.append(f"<div class='nums'><span>Settled <b>{t['n']}</b></span><span>Won <b>{t['w']}</b></span>"
-                 f"<span>Open <b>{g['open']}</b></span>"
-                 f"<span>Result <b class='{cls}'>{'+' if pnl >= 0 else '−'}${abs(pnl):.2f}</b></span></div>")
-        h.append(f"<p class='muted'>At {int(cfg['picks']['paper_stake'])} contracts a pick, after fees.</p>")
-        if len(g["by_cat"]) > 1:
-            h.append("<div class='split'>")
-            for c in g["by_cat"]:
-                v = c["pnl"] or 0
-                h.append(f"<div><span>{E(CATEGORY_NAMES.get(c['category'], c['category'] or ''))} "
-                         f"({c['w']} of {c['n']} won)</span><b class='{'won' if v >= 0 else 'lost'}'>"
-                         f"{_money(v)}</b></div>")
-            h.append("</div>")
-        h.append("<table><tr><th>Pick</th><th class='r'>Price</th><th class='r'>Result</th></tr>")
-        for r in g["results"][:8]:
-            res = r["result"]
-            val = (f" (high {E(str(r['settled_value']))}°)"
-                   if r["settled_value"] and r["category"] == "weather" else "")
-            h.append(f"<tr><td>{E(r['city'])} {E(_nice(r['market_date'])[4:])}<br><span class='muted'>"
-                     f"{r['side'].upper()} {E(r['label'])}</span></td><td class='r'>{_c(r['price'])}</td>"
-                     f"<td class='r'><span class='{res}'>{res}</span>{val}<br>"
-                     f"<span class='muted'>{'+' if r['pnl_dollars'] >= 0 else '−'}${abs(r['pnl_dollars']):.2f}</span></td></tr>")
-        h.append("</table>")
-    else:
-        h.append(f"<p class='muted'>No results yet. {g['open']} practice bet(s) waiting on the "
-                 "official climate report.</p>")
-    h.append("</div>")
 
     cal = g["calibration"]
     if cal:
