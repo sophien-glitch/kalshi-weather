@@ -6,11 +6,14 @@ name: Kalshi weather
 
 on:
   schedule:
-    # Cron times are UTC. 11:00-23:00 and 00:00-02:00 UTC = 6 AM-9 PM Eastern in
-    # winter (EST). In summer (EDT) the same runs land an hour later: 7 AM-10 PM ET.
-    # Minute 5 avoids GitHub's busiest moment at the top of the hour; scheduled
-    # runs can still start a few minutes late.
-    - cron: "5 11-23,0-2 * * *"
+    # Cron times are UTC. Hourly 11:00-23:00 and 00:00-06:00 UTC = 6 AM-1 AM Eastern
+    # in winter (EST), so late games and the bets you place on them show up the
+    # same night. Plus a second run each hour 00:00-04:00 UTC (7-11 PM ET), when
+    # most games are on. In summer (EDT) everything lands an hour later.
+    # Minutes 5 and 35 avoid GitHub's busiest moments; scheduled runs can still
+    # start late. About 25 runs a day, roughly 1,500 Actions minutes a month.
+    - cron: "5 11-23,0-6 * * *"
+    - cron: "35 0-4 * * *"
   workflow_dispatch: # the "Run workflow" button on the Actions tab
     inputs:
       scorecard_only:

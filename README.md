@@ -206,7 +206,9 @@ schedule."
 ## Run it in the cloud instead
 
 `.github/workflows/kalshi.yml` runs the app on GitHub every hour from 6 AM to
-9 PM Eastern (7 AM to 10 PM in summer, because the schedule is set in UTC) and
+1 AM Eastern, and every half hour from 7 to 11 PM when most games are on (an hour
+later in summer, because the schedule is set in UTC). That's about 25 runs a day,
+roughly 1,500 of a private repo's 2,000 free Actions minutes a month. It
 publishes the page to Cloudflare Pages at `https://kalshi-weather.pages.dev`.
 Add it to your phone's home screen from there and it opens like an app.
 
@@ -216,7 +218,11 @@ Add it to your phone's home screen from there and it opens like an app.
   `functions/api/prices.js`, a Cloudflare Pages Function published with the page.
   It reads Kalshi's public market data only: it sends no key, so it can't see your
   account or place a bet. Picks themselves, and your list of bets, still change
-  hourly, because each full run uses GitHub Actions minutes on a private repo.
+  only when a full run reads your account, because each full run uses GitHub
+  Actions minutes on a private repo. Open bets say when your bets were last read.
+- **Nearby lines.** Kalshi gives every line its own market, so if you bet No on a
+  player's 25+ and the app picks No on 20+, that pick says "You bet NO on 25+ for
+  this player" instead of "You bet this".
   If the route can't reach Kalshi, the page says "Prices from" the last run.
 - **New** marks picks you haven't seen on that phone yet (kept in the phone's
   browser for two weeks). Picks and open bets are grouped by the day they're about,
