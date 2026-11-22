@@ -76,6 +76,32 @@ def probe(now=None):
                 print("  statuses", sorted({i.get("status") for tt in teams for i in tt.get("injuries") or []}))
         except Exception as e:
             print("  ESPN parse failed", e)
+    for url in ("https://site.api.espn.com/apis/site/v2/sports/football/nfl/injuries",
+                "https://www.nfl.com/injuries/",
+                "https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard",
+                "https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/athletes/1966/gamelog"):
+        r = _get(url)
+        if r is not None:
+            print(f"  {url}: {r.status_code} {len(r.content)} bytes")
+            if "football/nfl/injuries" in url and r.status_code == 200:
+                try:
+                    teams = r.json().get("injuries") or []
+                    allinj = [i for t in teams for i in t.get("injuries") or []]
+                    print("  NFL injuries", len(allinj), "statuses", sorted({i.get("status") for i in allinj}))
+                    if allinj:
+                        i = allinj[0]
+                        print("  sample", i.get("status"), (i.get("athlete") or {}).get("displayName"),
+                              (i.get("athlete") or {}).get("position"), i.get("shortComment"), i.get("details"),
+                              "type", i.get("type"))
+                except Exception as e:
+                    print("  NFL parse failed", e)
+            if "scoreboard" in url and r.status_code == 200:
+                ev = (r.json().get("events") or [{}])[0]
+                print("  NFL event", ev.get("id"), ev.get("name"), ev.get("date"))
+                if ev.get("id"):
+                    rr = _get(f"https://site.api.espn.com/apis/site/v2/sports/football/nfl/summary?event={ev['id']}")
+                    if rr is not None:
+                        print(f"  NFL summary: {rr.status_code} keys {list(rr.json())[:15] if rr.status_code == 200 else ''}")
     for page in ("https://official.nba.com/nba-injury-report-2026-27-season/",
                  "https://official.nba.com/nba-injury-report-2026-27/",
                  "https://official.nba.com/nba-injury-report-2025-26/"):
