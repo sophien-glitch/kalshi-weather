@@ -91,11 +91,7 @@ def gather(db, cfg):
     bets = bets_summary(db)
     bets["advice"] = sell_advice(db, rid, bets["rows"], cfg)
     mine = my_positions(db)
-    try:
-        bet_dates = {r["ticker"]: r["market_date"] for r in db.q(
-            "SELECT ticker, market_date FROM bet_markets WHERE market_date IS NOT NULL")}
-    except Exception:
-        bet_dates = {}
+    bet_dates = open_bet_dates(db, bets["rows"])
     return {"bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
             "results": results, "totals": totals, "open": open_n, "calibration": calibration(db),
             "bets": bets, "by_cat": by_cat, "by_band": by_band, "my_combos": my_combos, "odds_meta": odds_meta,
@@ -229,6 +225,14 @@ border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top)}
 border-radius:999px;padding:4px 10px;white-space:nowrap}
 .live.on{color:var(--good)}.live.on::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;
 background:var(--good);margin-right:6px;vertical-align:1px}.live.old{color:var(--warn)}.live.old::before{background:var(--warn)}
+.fold{cursor:pointer;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+.fold::before{content:"";display:inline-block;width:8px;height:8px;margin:0 10px 2px 2px;border-right:2px solid var(--mute);
+border-bottom:2px solid var(--mute);transform:rotate(45deg);transition:transform .15s;vertical-align:middle}
+.dayh.fold::before{order:-1;align-self:center;margin-top:0}.dayh.fold>span:first-child{flex:1}
+.fold.shut::before{transform:rotate(-45deg)}.fold:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+.fz2,.fz3,.fzd{display:none!important}
+.foldbar{display:flex;gap:14px;justify-content:flex-end;margin:6px 0 -6px;font-size:13px}
+.foldbar button{background:none;border:0;color:var(--accent);font:inherit;font-weight:600;padding:8px 0;cursor:pointer}
 section{scroll-margin-top:58px}.sech,.dayh{scroll-margin-top:58px}
 .tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;display:flex;justify-content:center;
 background:color-mix(in srgb,var(--card) 92%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
@@ -502,6 +506,48 @@ def render_bets(b, cfg):
     return "".join(h)
 
 
+MONTHS_3 = {m: i + 1 for i, m in enumerate("JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split())}
+TICKER_DATE_RE = re.compile(r"-(\d{2})(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)(\d{2})")
+
+
+def ticker_date(ticker):
+    """The game or event day written into a Kalshi ticker:
+    KXNBA3PT-26NOV21BOSSAC-BOSJWALSH27-2 -> '2026-11-21'. None if there isn't one."""
+    m = TICKER_DATE_RE.search(ticker or "")
+    if not m:
+        return None
+    try:
+        return date(2000 + int(m.group(1)), MONTHS_3[m.group(2)], int(m.group(3))).isoformat()
+    except ValueError:
+        return None
+
+
+def open_bet_dates(db, rows):
+    """{ticker: 'YYYY-MM-DD'} for your bets: the saved market day, else the day in
+    the ticker (games and props), else a combo's last leg day."""
+    out = {}
+    try:
+        saved = {r["ticker"]: r for r in db.q("SELECT ticker, market_date, legs_json FROM bet_markets")}
+    except Exception:
+        saved = {}
+    for r in rows:
+        t = r["ticker"]
+        if not t:
+            continue
+        m = saved.get(t)
+        d = (m["market_date"] if m else None) or ticker_date(t)
+        if not d and m and m["legs_json"]:
+            try:
+                legs = json.loads(m["legs_json"]) or []
+            except ValueError:
+                legs = []
+            days = [x for x in (ticker_date(l.get("market_ticker")) for l in legs) if x]
+            d = max(days) if days else None
+        if d:
+            out[t] = d
+    return out
+
+
 def render_open_bets(b, dates=None, today=None):
     """Your bets still running on Kalshi, by the day each is about: what each
     sells for now, and whether the app would sell or hold it."""
@@ -518,7 +564,10 @@ def render_open_bets(b, dates=None, today=None):
     order = {"sell": 0, "hold": 1, "even": 2, None: 3}
     rows.sort(key=lambda r: (order.get((adv.get(r["ticker"]) or {}).get("call"), 3), -(r["contracts"] or 0)))
     shown = rows[:40]
-    for d, rs in _by_day(shown, lambda r: dates.get(r["ticker"]), today):
+    days = _by_day(shown, lambda r: dates.get(r["ticker"]), today)
+    if len(days) > 1:
+        h.append(FOLD_BAR)
+    for d, rs in days:
         h.append(f"<div class='day'>{_day_head(d, today, f'{len(rs)} open')}<div class='card'>")
         for r in rs:
             h.append(_open_row(r, adv))
@@ -656,6 +705,45 @@ def render_sports_combos(g, cfg):
 # /api/prices (a Cloudflare Pages Function that reads public market data, no
 # key), the whole page every 20 minutes, and "New" badges kept on this phone.
 # Email apps ignore scripts, so the emailed copy is unaffected.
+FOLD_BAR = ("<div class='foldbar'><button type='button' data-act='shut'>Fold all days</button>"
+            "<button type='button' data-act='open'>Open all</button></div>")
+
+FOLD_JS = r"""<script>(function(){
+/* Tap a heading to fold its part away; the page remembers what you folded. */
+var KEY='kw-shut-v1',shut={};try{shut=JSON.parse(localStorage.getItem(KEY)||'{}')||{};}catch(e){}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(shut));}catch(e){}}
+function txt(el){var s=el.querySelector('span');return ((s||el).textContent||'').replace(/\s+/g,' ').trim();}
+function body(h){var out=[],n=h.nextElementSibling,stop=h.classList.contains('sech');
+ while(n){if(stop&&(n.matches('h2,h3.sech')))break;out.push(n);n=n.nextElementSibling;}return out;}
+var heads=[];
+document.querySelectorAll('section>h2,h3.sech,.day>h3.dayh').forEach(function(h){
+ var sec=h.closest('section'),key=(sec?sec.id:'')+'|'+(h.id||txt(h));
+ if(h.classList.contains('dayh')){var d=h.querySelector('.dsub');key=(sec?sec.id:'')+'|day|'+(d?d.textContent:txt(h));}
+ h.classList.add('fold');h.setAttribute('role','button');h.setAttribute('tabindex','0');h.dataset.fold=key;
+ function set(c){h.classList.toggle('shut',c);h.setAttribute('aria-expanded',c?'false':'true');
+  var cls=h.tagName==='H2'?'fz2':(h.classList.contains('sech')?'fz3':'fzd');
+  body(h).forEach(function(n){n.classList.toggle(cls,c);});}
+ h._set=set;set(!!shut[key]);heads.push(h);
+ function flip(){var c=!h.classList.contains('shut');set(c);if(c)shut[key]=1;else delete shut[key];save();}
+ h.addEventListener('click',function(e){if(e.target.closest('a,button'))return;flip();});
+ h.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();flip();}});
+});
+/* Open whatever a link or tab points at. */
+function reveal(id){var t=id&&document.getElementById(id);if(!t)return;
+ for(var el=t;el;el=el.parentElement){if(el.tagName==='SECTION'){var h=el.querySelector(':scope>h2');
+  if(h&&h.classList.contains('shut')){h._set(false);delete shut[h.dataset.fold];}}}
+ if(t.classList.contains('fold')&&t.classList.contains('shut')){t._set(false);delete shut[t.dataset.fold];}
+ var p=t.previousElementSibling;while(p&&!p.matches('h2,h3.sech'))p=p.previousElementSibling;
+ if(p&&p.classList.contains('sech')&&p.classList.contains('shut')){p._set(false);delete shut[p.dataset.fold];}save();}
+document.addEventListener('click',function(e){var a=e.target.closest('a[href^="#"]');if(a)reveal(a.getAttribute('href').slice(1));});
+if(location.hash)reveal(location.hash.slice(1));
+/* Fold or open every day at once. */
+document.querySelectorAll('.foldbar').forEach(function(b){var sec=b.closest('section');
+ b.querySelectorAll('button').forEach(function(btn){btn.addEventListener('click',function(){var c=btn.dataset.act==='shut';
+  sec.querySelectorAll('.day>h3.dayh').forEach(function(h){h._set(c);if(c)shut[h.dataset.fold]=1;else delete shut[h.dataset.fold];});save();});});});
+})();</script>"""
+
+
 LIVE_JS = r"""<script>(function(){
 var RATE=__RATE__,EVERY=60000,MIN=60000,loaded=Date.now(),lastOk=0,busy=false;
 var live=document.getElementById('live');
@@ -1093,7 +1181,10 @@ def render_picks(g, cfg, today):
              f"Most likely first; <b>Long shot</b> means under {cut:.0%} to win. <b>New</b> marks picks "
              "you haven't seen yet. Kalshi's prices refresh every minute while the page is open.</p>")
     all_items = [("pick", p) for p in picks] + [("likely", n) for n in likely]
-    for d, items in _by_day(all_items, lambda it: it[1]["market_date"], today):
+    days = _by_day(all_items, lambda it: it[1]["market_date"], today)
+    if len(days) > 1:
+        h.append(FOLD_BAR)
+    for d, items in days:
         ps = [p for k, p in items if k == "pick"]
         lk = [n for k, n in items if k == "likely"]
         better = sorted((p for p in ps if p["prob"] >= cut), key=lambda p: (-p["prob"], -p["ev_cents"]))
@@ -1284,7 +1375,7 @@ def render_html(g, cfg, demo=False):
         f"<a href='#{i}' data-tab='{i}'><svg viewBox='0 0 24 24' aria-hidden='true'><path d='{d}'/></svg>"
         f"<span>{n}</span></a>" for i, n, d in TABS
         if i != "combos" or (cfg.get("combos") or {}).get("enabled")) + "</nav>")
-    h.append(LIVE_JS.replace("__RATE__", str(float(cfg["picks"].get("fee_rate", 0.07)))) + "</body></html>")
+    h.append(LIVE_JS.replace("__RATE__", str(float(cfg["picks"].get("fee_rate", 0.07)))) + FOLD_JS + "</body></html>")
     return "".join(h)
 
 
