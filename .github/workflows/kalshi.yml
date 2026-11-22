@@ -67,8 +67,8 @@ jobs:
       - name: Update
         if: ${{ !inputs.scorecard_only }}
         env:
-          # Optional view-only Kalshi key. The app only reads /portfolio/fills and
-          # /portfolio/settlements with it and never prints it.
+          # Optional view-only Kalshi key. The app only reads /portfolio/fills,
+          # /portfolio/settlements and /portfolio/orders (waiting orders) with it and never prints it.
           KALSHI_API_KEY_ID: ${{ secrets.KALSHI_API_KEY_ID }}
           KALSHI_PRIVATE_KEY: ${{ secrets.KALSHI_PRIVATE_KEY }}
           # Optional free sportsbook-odds key (the-odds-api.com) for sports picks.

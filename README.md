@@ -9,7 +9,7 @@ next morning it checks the official result and grades each practice bet.
 It is read-only. It has no code that can place, change or cancel a bet. You decide,
 and you place any real bet yourself. It can grade the bets you place, either from a
 file you add a line to, or (optional) from your Kalshi account using a **view-only**
-API key that only reads your fills and settlements.
+API key that only reads your fills, settlements and waiting orders.
 
 ## What's inside
 
@@ -23,7 +23,7 @@ API key that only reads your fills and settlements.
 | `kweather/settle.py` | Grades practice bets from Kalshi's official results |
 | `bets.csv` | Your real bets, one line each (see "Logging your bets") |
 | `kweather/bets.py` | Grades your real bets from Kalshi's results, after fees |
-| `kweather/sources/kalshi_account.py` | Optional: reads your own fills and settlements with a view-only key |
+| `kweather/sources/kalshi_account.py` | Optional: reads your own fills, settlements and waiting orders with a view-only key |
 | `kweather/kinds.py` | Sorts any market into weather, sports, combo or other |
 | `kweather/sports.py` | Single games: Kalshi's price next to the sportsbooks' no-cut odds |
 | `kweather/sources/odds.py` | Optional: sportsbook odds from the-odds-api.com |
@@ -132,7 +132,8 @@ instead. Never put either one in `config.yaml`, `bets.csv` or any file in the re
 
 What the app does with the key:
 
-- It only sends GET requests to `/portfolio/fills` and `/portfolio/settlements`,
+- It only sends GET requests to `/portfolio/fills`, `/portfolio/settlements` and
+  `/portfolio/orders` (your orders that haven't filled yet, read as a list),
   signed the way Kalshi's docs describe. Any other address is refused before a
   request is made. There is no code that places, changes or cancels an order; a
   built-in test fails if any appears.
@@ -141,6 +142,10 @@ What the app does with the key:
 - It goes back `account_days` (120 by default, in `config.yaml`). Settled markets
   are graded from Kalshi's settlement record (payout minus cost minus fees);
   markets not settled yet show as waiting, from your fills.
+- Orders that haven't filled yet show under "Orders waiting to fill": buy
+  orders first, with what they'd cost if they fill and how far they are from
+  today's price, and copies of the same order flagged. Sell orders on bets you
+  hold are folded underneath. Change or cancel them in Kalshi.
 - Kalshi moves older history to separate "historical" endpoints the app doesn't
   read yet, so very old bets may not appear.
 

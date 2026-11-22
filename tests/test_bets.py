@@ -324,8 +324,16 @@ class Signing(unittest.TestCase):
         self.assertEqual(h["KALSHI-ACCESS-KEY"], "key-id")
         msg = (h["KALSHI-ACCESS-TIMESTAMP"] + "GET/trade-api/v2/portfolio/fills").encode()
         verify(base64.b64decode(h["KALSHI-ACCESS-SIGNATURE"]), msg)  # raises if wrong
-        with self.assertRaises(ValueError):
-            acct.get("/portfolio/orders")
+        for path in ("/portfolio/orders/abc", "/portfolio/orders/batched", "/portfolio/balance"):
+            with self.assertRaises(ValueError):
+                acct.get(path)  # anything that could touch an order is refused
+        http.calls.clear()
+        acct.resting_orders()
+        url, params, h = http.calls[0]
+        self.assertTrue(url.endswith("/trade-api/v2/portfolio/orders"))
+        self.assertEqual(params.get("status"), "resting")
+        msg = (h["KALSHI-ACCESS-TIMESTAMP"] + "GET/trade-api/v2/portfolio/orders").encode()
+        verify(base64.b64decode(h["KALSHI-ACCESS-SIGNATURE"]), msg)
 
     def test_ed25519(self):
         from cryptography.hazmat.primitives.asymmetric import ed25519
@@ -346,8 +354,11 @@ class Signing(unittest.TestCase):
                 if not name.endswith(".py"):
                     continue
                 src = open(os.path.join(folder, name)).read().lower()
+                if name == "kalshi_account.py":
+                    # The one read-only list of waiting orders (GET only) is allowed here.
+                    src = src.replace('"/portfolio/orders"', "")
                 for bad in (".post(", ".put(", ".delete(", ".patch(", "/orders", "create_order",
-                            "cancel_order", "batch_create"):
+                            "cancel_order", "batch_create", "amend", "decrease"):
                     self.assertNotIn(bad, src, f"{name} contains {bad}")
 
 

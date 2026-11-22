@@ -545,11 +545,58 @@ def grade_bets(db, kalshi, cfg, now_utc, root, bets_path=None, account=None, env
         else:
             try:
                 out = account_bets(account, res, cities, now_utc, int(bc.get("account_days") or 120))
-                return _store(db, out, problems, now_iso, res, source="account")
+                summary = _store(db, out, problems, now_iso, res, source="account")
+                try:
+                    if hasattr(account, "resting_orders"):
+                        summary["waiting_orders"] = save_orders(db, account, kalshi, res, now_iso)
+                except Exception as e:
+                    summary["notes"].append(f"Couldn't read your waiting orders ({str(e)[:120]}).")
+                return summary
             except Exception as e:
                 problems.append(f"Couldn't read your Kalshi account ({str(e)[:160]}). Using bets.csv instead.")
         return _grade_csv(db, cfg, root, bets_path, bc, rate, now_utc, now_iso, res, cities, problems)
     return _grade_csv(db, cfg, root, bets_path, bc, rate, now_utc, now_iso, res, cities, [])
+
+
+def _order_price(o, side):
+    v = o.get(f"{side}_price_dollars")
+    if v not in (None, ""):
+        return _f(v)
+    c = o.get(f"{side}_price")
+    return _f(c) / 100 if c not in (None, "") else None
+
+
+def save_orders(db, account, kalshi, res, now_iso):
+    """Your orders that haven't filled yet, with what the market asks right now.
+    Read only: the app shows them, you change or cancel them in Kalshi."""
+    orders = account.resting_orders()
+    live = {}
+    try:
+        live = kalshi.markets_by_ticker([o.get("ticker") for o in orders if o.get("ticker")])
+    except Exception:
+        pass
+    db.x("DELETE FROM waiting_orders")
+    for o in orders:
+        t, side, action = o.get("ticker"), (o.get("side") or "").lower(), (o.get("action") or "").lower()
+        if not t or side not in ("yes", "no") or action not in ("buy", "sell"):
+            continue
+        left = _f(o.get("remaining_count_fp") or o.get("remaining_count"))
+        if left <= 0:
+            continue
+        m = parse_market(live[t]) if t in live else None
+        info = res.market(t) if m is None else m
+        title = (market_title(res, t, info) if info else None) or t
+        label = (info or {}).get("label")
+        if label and label.lower() not in title.lower() and label != t:
+            title = f"{title} ({label})"
+        bid = ask = None
+        if m:
+            bid = m["yes_bid"] if side == "yes" else m["no_bid"]
+            ask = m["yes_ask"] if side == "yes" else m["no_ask"]
+        db.x("INSERT INTO waiting_orders VALUES (?,?,?,?,?,?,?,?,?,?)",
+             (t, title, side, action, _order_price(o, side), left, o.get("created_time"), bid, ask, now_iso))
+    db.commit()
+    return len(orders)
 
 
 def _grade_csv(db, cfg, root, bets_path, bc, rate, now_utc, now_iso, res, cities, problems):
