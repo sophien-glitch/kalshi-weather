@@ -154,6 +154,17 @@ picks:
     max_trusted_prob: 0.97     # count the chance as no higher than this (models are least sure near 100%)
     show: 8                    # how many to list
 
+# Tennis comeback test (practice only, never shown as a pick). When the
+# favorite (60%+ before the match) loses the first set, log a pretend bet on
+# them at that moment and grade it, to see whether the idea makes money.
+tennis:
+  enabled: true
+  series: [KXATPMATCH, KXWTAMATCH]   # Kalshi's ATP and WTA match-winner markets
+  tours: [atp, wta]                  # ESPN scoreboards used for live set scores
+  min_favorite: 0.60                 # price before the match, at least
+  max_price: 0.95                    # skip if the favorite still costs more than this
+  stake: 10                          # contracts per pretend bet
+
 # Sports, single games. The app has no sports model of its own: it compares
 # Kalshi's price for each team with the sportsbooks' odds (their cut removed).
 # Picks need a free key from the-odds-api.com saved as the ODDS_API_KEY secret

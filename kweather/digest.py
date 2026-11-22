@@ -100,7 +100,11 @@ def gather(db, cfg):
         vs_market = market_scorecard(db)
     except Exception:
         vs_market = {}
-    return {"vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
+    try:
+        tennis = db.q("SELECT * FROM tennis_trials ORDER BY logged_at DESC")
+    except Exception:
+        tennis = []
+    return {"tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
             "results": results, "totals": totals, "open": open_n, "calibration": calibration(db),
             "bets": bets, "by_cat": by_cat, "by_band": by_band, "my_combos": my_combos, "odds_meta": odds_meta,
             "closest": closest, "mine": mine, "waiting": waiting,
@@ -1253,7 +1257,37 @@ def render_practice(g, cfg):
         out.append(f"<p class='plain'>No results yet. {g['open']} practice bet(s) are waiting to finish "
                    "(weather the morning after, games once they end).</p>")
         out.append(render_waiting(g, cfg, _today(g)))
+    out.append(render_tennis(g))
     out.append("</div></section>")
+    return "".join(out)
+
+
+def render_tennis(g):
+    """The tennis comeback test: pretend bets only, kept out of the picks and the record above."""
+    rows = g.get("tennis") or []
+    out = ["<h3>Tennis comeback test</h3><p class='muted'>Practice only, never a pick. When a player "
+           "who was 60% or more before the match loses the first set, the app logs a pretend bet on "
+           "them at that moment. It checks about once an hour, so it only catches some of these.</p>"]
+    done = [r for r in rows if r["result"]]
+    if not rows:
+        out.append("<p class='plain'>None caught yet. Most of the tennis tour is off until late December.</p>")
+        return "".join(out)
+    if done:
+        w = sum(1 for r in done if r["result"] == "won")
+        pnl = sum(r["pnl_dollars"] or 0 for r in done)
+        word = "up" if pnl >= 0 else "down"
+        out.append(f"<p class='plain'>Won <b>{w} of {len(done)}</b>, {word} "
+                   f"<b class='{'won' if pnl >= 0 else 'lost'}'>${abs(pnl):.2f}</b> after fees. "
+                   "It takes dozens of these before the record means much.</p>")
+    out.append("<table>")
+    for r in rows[:6]:
+        res = r["result"] or "waiting"
+        money = f"<br><span class='muted'>{_money(r['pnl_dollars'])}</span>" if r["result"] else ""
+        out.append(f"<tr><td>{E(r['player'])} vs {E(r['opponent'] or '')}<br><span class='muted'>"
+                   f"Was {_c(r['pre_price'])} before, lost set 1 {E(r['first_set'] or '')}, "
+                   f"logged at {_c(r['price'])}</span></td>"
+                   f"<td class='r'><span class='{res}'>{res}</span>{money}</td></tr>")
+    out.append("</table>")
     return "".join(out)
 
 
