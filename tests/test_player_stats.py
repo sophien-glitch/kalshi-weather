@@ -183,18 +183,28 @@ class Pipeline(unittest.TestCase):
 
     def test_box_scores_fetched_once(self):
         with tempfile.TemporaryDirectory() as d:
-            cfg, db, up = run(d)
-            http = up.http
+            cfg = load_config()
+            stats = dict(cfg["props"]["stats"], max_box_scores_per_run=15)
+            cfg = dict(cfg, props=dict(cfg["props"], stats=stats),
+                       cities=[dict(c, enabled=c["name"] == "New York") for c in cfg["cities"]])
+            db = DB(os.path.join(d, "t.db"))
+            http = FakeHttp(NOW, cfg["cities"])
             count = lambda end: len([u for u in http.calls if u.endswith(end)])
-            summaries, boards = count("/summary"), count("/nba/scoreboard")
-            self.assertEqual(summaries, db.q("SELECT COUNT(DISTINCT game_id) n FROM player_games")[0]["n"])
-            # An hour later: no new look for games (at most every 110 minutes).
-            Updater(cfg, http, db, now_utc=NOW + timedelta(hours=1), environ=KEYS).run()
-            self.assertEqual((count("/summary"), count("/nba/scoreboard")), (summaries, boards))
-            # Three hours later it looks again: it fills in the days the first run had no room for
-            # (40 box scores a run), but never asks for a saved game twice.
+            saved = lambda: db.q("SELECT COUNT(DISTINCT game_id) n FROM player_games WHERE league='NBA'")[0]["n"]
+            seen = []
+            for h in range(2):
+                Updater(cfg, http, db, now_utc=NOW + timedelta(hours=h), environ=KEYS).run()
+                seen.append(saved())
+            # 15 box scores a run: the next run fills in the rest straight away...
+            self.assertEqual(seen, [15, 30])
+            # ...then it looks only when the next check is due (every 110 minutes).
+            boards = count("/nba/scoreboard")
+            Updater(cfg, http, db, now_utc=NOW + timedelta(hours=2), environ=KEYS).run()
+            self.assertEqual(count("/nba/scoreboard"), boards)
             Updater(cfg, http, db, now_utc=NOW + timedelta(hours=3), environ=KEYS).run()
-            self.assertGreater(count("/summary"), summaries)
+            self.assertGreater(count("/nba/scoreboard"), boards)
+            self.assertEqual(saved(), 30)
+            # No saved game is ever asked for twice.
             self.assertEqual(count("/summary"), db.q("SELECT COUNT(DISTINCT game_id) n FROM player_games")[0]["n"])
 
     def test_stats_can_be_turned_off(self):
