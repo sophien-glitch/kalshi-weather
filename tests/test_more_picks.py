@@ -105,22 +105,34 @@ if __name__ == "__main__":
 
 
 class PageOrder(unittest.TestCase):
-    def test_better_than_even_first_then_long_shots_then_record(self):
+    def test_picks_by_day_likely_first_then_long_shots_then_record(self):
+        import re
         import subprocess, sys
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         subprocess.run([sys.executable, os.path.join(root, "run.py"), "demo"], cwd=root,
                        check=True, capture_output=True)
         page = open(os.path.join(root, "output", "demo.html")).read()
-        a = page.index("id='likely-picks'")
-        b = page.index("id='long-shots'")
-        c = page.index("id='record'")
-        self.assertLess(a, b)
-        self.assertLess(b, c)
+        a, c = page.index("id='picks'"), page.index("id='record'")
+        self.assertLess(page.index("id='mine'"), page.index("id='combos'"))
+        self.assertLess(page.index("id='combos'"), c)
         self.assertIn("Did the likely ones win?", page)
-        # Every card above "Long shots" is 50% or better.
-        odds = [int(x) for x in __import__("re").findall(r"<b>(\d+)%</b><span>App's chance", page[a:b])]
-        self.assertTrue(odds and min(odds) >= 50)
-        self.assertEqual(odds, sorted(odds, reverse=True))
+        self.assertIn("class='tabs'", page)
+        self.assertIn("/api/prices", page)
+        days = page[a:page.index("id='mine'")].split("<div class='day'>")[1:]
+        self.assertTrue(days)
+        self.assertIn("Today", days[0][:300])
+        for day in days:
+            cards = day.split("<div class='card pick'")[1:]
+            long_seen = False
+            odds = []
+            for card in cards:
+                ls = "Long shot" in card[:600]
+                self.assertFalse(long_seen and not ls, "a likely pick sits below a long shot")
+                long_seen = long_seen or ls
+                if not ls:
+                    odds += [int(x) for x in re.findall(r"<b>(\d+)%</b><span>App's chance", card)]
+            self.assertEqual(odds, sorted(odds, reverse=True))
+            self.assertTrue(all(o >= 50 for o in odds))
 
 
 class MyBets(unittest.TestCase):

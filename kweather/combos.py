@@ -106,13 +106,11 @@ def run_combos(up, run_id):
     # Recently made combos on Kalshi.
     if cc.get("scan", True):
         try:
-            pages = max(1, int(cc.get("scan_events", 200)) // 100)
-            for ev in k.combo_events(limit=100, pages=pages):
-                for raw in ev.get("markets") or []:
-                    m = parse_market(raw)
-                    if m["ticker"] and m["ticker"] not in combos and m["legs"] and \
-                            (m["status"] or "") in ("active", "open"):
-                        combos[m["ticker"]] = dict(m, _mine=False)
+            for raw in k.open_combos(limit=min(1000, int(cc.get("scan_events", 200)))):
+                m = parse_market(raw)
+                if m["ticker"] and m["ticker"] not in combos and m["legs"] and \
+                        (m["status"] or "") in ("active", "open"):
+                    combos[m["ticker"]] = dict(m, _mine=False)
         except Exception as e:
             up.problems.append(f"Combos: couldn't scan Kalshi's combos ({e})")
     out["scanned"] = sum(1 for m in combos.values() if not m["_mine"])

@@ -163,6 +163,24 @@ class KalshiClient:
         """One series' details (its category, like Sports or Climate)."""
         return self._get(f"/series/{series_ticker}").get("series") or {}
 
+    def open_combos(self, limit=200, pages=1):
+        """Open combo markets (Kalshi calls them multivariate), newest first.
+
+        /events/multivariate only returns old, settled combos, so ask the
+        markets list for open combos directly.
+        """
+        out, cursor = [], None
+        for _ in range(pages):
+            p = {"limit": limit, "status": "open", "mve_filter": "only"}
+            if cursor:
+                p["cursor"] = cursor
+            data = self._get("/markets", p)
+            out.extend(data.get("markets") or [])
+            cursor = data.get("cursor")
+            if not cursor:
+                break
+        return out
+
     def combo_events(self, limit=100, pages=2):
         """Recently made combo (multivariate) events, with their markets."""
         out, cursor = [], None

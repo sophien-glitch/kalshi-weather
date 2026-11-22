@@ -119,9 +119,48 @@ def run_check(cfg, http, now_utc, out=print):
             problems += 1
             out(f"{BAD}Live readings: {e}")
 
+    problems += _check_combos(k, out)
+    _check_browser_access(cfg, out)
+
     out("")
     if problems:
         out(f"{problems} thing(s) need a look. Copy this output into Claude Code and ask it to fix them.")
     else:
         out("Everything answered. You're ready for: python run.py")
     return problems
+
+
+def _check_combos(k, out):
+    """Can the app see Kalshi's ready-made combos, and do they list their legs?"""
+    out("\nCombos")
+    try:
+        ms = k.open_combos(limit=100)
+    except Exception as e:
+        out(f"{BAD}Combos: {e}")
+        return 1
+    evs = ms
+    status = {}
+    for m in ms:
+        status[m.get("status")] = status.get(m.get("status"), 0) + 1
+    legs = sum(1 for m in ms if m.get("mve_selected_legs"))
+    out(f"{OK if ms else NOTE}Combos: {len(ms)} open combo markets, statuses {status}, "
+        f"{legs} list their legs")
+    if ms:
+        out(f"{NOTE}  first: {ms[0].get('ticker')} status={ms[0].get('status')} "
+            f"legs={len(ms[0].get('mve_selected_legs') or [])}")
+    return 0
+
+
+def _check_browser_access(cfg, out):
+    """Can a web page read Kalshi's public prices straight from the browser?"""
+    import urllib.request
+    url = cfg["kalshi"]["base_urls"][0] + "/markets?limit=1"
+    req = urllib.request.Request(url, headers={"Origin": "https://kalshi-weather.pages.dev",
+                                               "User-Agent": "kalshi-weather-check"})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            allow = r.headers.get("Access-Control-Allow-Origin")
+            out(f"{NOTE}Browser access to Kalshi prices: status {r.status}, "
+                f"Access-Control-Allow-Origin={allow!r}")
+    except Exception as e:
+        out(f"{NOTE}Browser access to Kalshi prices: {e}")
