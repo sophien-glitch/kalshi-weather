@@ -243,6 +243,7 @@ def run_review(db, cfg, out=print):
             f"{' (app pick)' if r['followed_pick'] else ''}")
     _big_gaps(db, out)
     _vs_market(db, out)
+    _probe_week(db)
     out("=== End of scorecard ===")
 
 
@@ -297,3 +298,33 @@ def _vs_market(db, out):
     out("-- Your bets held to the end: win rate vs the price you paid --")
     for k, d in sorted(my_bets_vs_price(db).items()):
         out(f"  {k}: {d['n']} held, won {d['win_rate']:.0%}, paid {d['paid']:.0%} on average")
+
+
+def _probe_week(db):
+    """Temporary, read-only: the past 7 days of results by bet type."""
+    print("\n=== PROBE: week ===")
+    since = "2026-11-15T23"
+    print("-- your settled/sold bets since", since)
+    for r in db.q("""SELECT substr(ticker,1,instr(ticker,'-')-1) series, followed_pick f, status, COUNT(*) n,
+                     SUM(pnl) pnl, SUM(pnl>0) ahead FROM bet_results
+                     WHERE status IN ('won','lost','sold') AND (at >= ? OR day >= '2026-11-16')
+                     GROUP BY 1,2,3 ORDER BY 1,2,3""", (since,)):
+        print("  MY", r["series"], "pick" if r["f"] else "own", r["status"], r["n"], "ahead", r["ahead"],
+              "pnl", round(r["pnl"] or 0, 2))
+    print("  MY range", [dict(x) for x in db.q("""SELECT MIN(at) a, MAX(at) b, MIN(day) c, MAX(day) d, COUNT(*) n
+          FROM bet_results WHERE status IN ('won','lost','sold')""")])
+    print("-- app practice picks settled, market_date >= 2026-11-16")
+    for r in db.q("""SELECT category, substr(ticker,1,instr(ticker,'-')-1) series, COUNT(*) n,
+                     SUM(result='won') w, SUM(pnl_dollars) pnl FROM picks
+                     WHERE result IS NOT NULL AND market_date >= '2026-11-16'
+                     GROUP BY 1,2 ORDER BY 1,2"""):
+        print("  PICK", r["category"], r["series"], r["n"], "won", r["w"], "pnl", round(r["pnl"] or 0, 2))
+    for r in db.q("""SELECT category, market_date, COUNT(*) n, SUM(result='won') w, SUM(pnl_dollars) pnl
+                     FROM picks WHERE result IS NOT NULL AND market_date >= '2026-11-16'
+                     GROUP BY 1,2 ORDER BY 1,2"""):
+        print("  PICKDAY", r["category"], r["market_date"], r["n"], "won", r["w"], "pnl", round(r["pnl"] or 0, 2))
+    try:
+        for r in db.q("SELECT result, COUNT(*) n, SUM(pnl_dollars) pnl FROM tennis_trials GROUP BY 1"):
+            print("  TENNIS", r["result"], r["n"], round(r["pnl"] or 0, 2))
+    except Exception as e:
+        print("  TENNIS error", e)
