@@ -414,6 +414,30 @@ and player props), it adds a call:
   to hold (`bets: take_profit`). Selling then locks in most of the gain for the
   small cost of the fee and the buyer's discount.
 
+Each open bet also shows a **break-even** price: the lowest price you can sell
+at and still come out ahead once Kalshi's fees on the buy and the sell are paid.
+It uses the fee you actually paid when your account shows it (a limit order
+that rested is often free). Selling a penny above what you paid usually loses
+money.
+
+## Thin markets
+
+A pick gets a "Thin market" warning when nobody is buying that side right now,
+when the buy and sell prices are more than 5¢ apart, or when fewer than 100
+contracts have traded (`picks: thin`). You could buy it, but you might not be
+able to sell it early at a fair price. Use a limit order at your own price, or
+skip it.
+
+## Tennis comeback test (practice only)
+
+When a tennis player who was priced at 60% or more before the match loses the
+first set, the app logs a pretend bet on them at that moment and grades it when
+Kalshi settles the match (`tennis` in config.yaml). These never show as picks
+and stay out of the main record; they have their own small table under the
+App's record. Live set scores come from ESPN's public scoreboard. The app looks
+about once an hour (every half hour in the evening) and a set often takes 30 to
+60 minutes, so it catches only some of these moments.
+
 ## Is it beating Kalshi?
 
 The App's record section compares every practice pick with Kalshi's price when

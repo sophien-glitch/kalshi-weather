@@ -72,6 +72,14 @@ CREATE TABLE IF NOT EXISTS pick_marks (
   ticker TEXT PRIMARY KEY, fetched_at TEXT, yes_bid REAL, yes_ask REAL, no_bid REAL, no_ask REAL,
   status TEXT, result TEXT, settles_at TEXT
 );
+CREATE TABLE IF NOT EXISTS tennis_watch (
+  ticker TEXT PRIMARY KEY, event_ticker TEXT, player TEXT, pre_price REAL, seen_at TEXT
+);
+CREATE TABLE IF NOT EXISTS tennis_trials (
+  ticker TEXT PRIMARY KEY, event_ticker TEXT, player TEXT, opponent TEXT, pre_price REAL,
+  price REAL, first_set TEXT, logged_at TEXT, stake INTEGER, result TEXT, pnl_dollars REAL,
+  settled_at TEXT
+);
 CREATE TABLE IF NOT EXISTS series_info (
   series TEXT PRIMARY KEY, category TEXT, title TEXT
 );
@@ -128,6 +136,7 @@ class DB:
         # The market's own question, and when it settled or you last traded it.
         self._add_columns("bet_results", {"title": "TEXT", "at": "TEXT"})
         self._add_columns("bet_markets", {"title": "TEXT"})
+        self._add_columns("pick_marks", {"volume": "REAL"})  # contracts traded so far
 
     def _add_columns(self, table, cols):
         have = {r["name"] for r in self.conn.execute(f"PRAGMA table_info({table})")}

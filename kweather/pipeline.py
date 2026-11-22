@@ -337,6 +337,12 @@ class Updater:
             self.problems.append(f"Combos: couldn't finish ({e})")
         self.db.commit()
         try:
+            from .tennis import run_tennis
+            self.counts["_tennis"] = run_tennis(self, self.now_iso)
+        except Exception as e:
+            self.problems.append(f"Tennis comeback test: couldn't finish ({e})")
+        self.db.commit()
+        try:
             from .marks import mark_open_picks
             self.counts["_marks"] = mark_open_picks(self.db, self.kalshi, self.now_iso)
         except Exception as e:

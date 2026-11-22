@@ -138,6 +138,11 @@ picks:
   fee_rate: 0.07               # Kalshi taker fee rate (0.07 x C x P x (1-P), rounded up)
   near_misses_to_show: 4       # closest non-picks shown on quiet days
   hide_weak_types: true        # tuck away picks of a type (weather, games, props) whose record isn't beating Kalshi
+  # Thin-market warning on a pick: buy and sell prices this far apart (cents),
+  # or fewer contracts than this traded so far.
+  thin:
+    max_spread_cents: 5
+    min_volume: 100
   long_shot_below: 0.50        # picks under this chance are listed apart, under "Long shots"
   # "Likely, small gain": bets the app gives a high chance that still come out
   # ahead after the fee, just by less than the pick bar. Listed apart from picks.
@@ -148,6 +153,17 @@ picks:
     max_price_cents: 97        # skip ones costing more (almost nothing left to win)
     max_trusted_prob: 0.97     # count the chance as no higher than this (models are least sure near 100%)
     show: 8                    # how many to list
+
+# Tennis comeback test (practice only, never shown as a pick). When the
+# favorite (60%+ before the match) loses the first set, log a pretend bet on
+# them at that moment and grade it, to see whether the idea makes money.
+tennis:
+  enabled: true
+  series: [KXATPMATCH, KXWTAMATCH]   # Kalshi's ATP and WTA match-winner markets
+  tours: [atp, wta]                  # ESPN scoreboards used for live set scores
+  min_favorite: 0.60                 # price before the match, at least
+  max_price: 0.95                    # skip if the favorite still costs more than this
+  stake: 10                          # contracts per pretend bet
 
 # Sports, single games. The app has no sports model of its own: it compares
 # Kalshi's price for each team with the sportsbooks' odds (their cut removed).
