@@ -221,9 +221,14 @@ props:
     min_games: 8                 # fewer than this and recent games aren't used
     min_minutes: 12              # NBA: skip recent-games pricing for players averaging fewer minutes
     prior_games: 6               # how much the smooth model counts, in games, next to the raw hit rate
-    exact_line_weight: 0.15      # share for recent games when books have Kalshi's exact line
-    stretched_line_weight: 0.5   # share for recent games when a nearby book line is stretched
-    kalshi_weight: 0.4           # no book line at all: this share comes from Kalshi's own price
+    exact_line_weight: 0.1       # how far recent games pull the books' price, when books have Kalshi's exact line...
+    exact_max_shift: 0.03        # ...and never by more than 3 points
+    stretched_line_weight: 0.25  # same when a nearby book line is stretched...
+    stretched_max_shift: 0.05    # ...never more than 5 points
+    kalshi_weight: 0.4           # no book line at all: this share comes from Kalshi's own price...
+    recent_only_max_gap: 0.2     # ...skipped when recent games and Kalshi are this far apart...
+    recent_only_extra_cents: 2   # ...and the bar is 2 cents higher
+    full_weight_games: 12        # fewer games than this (like the NFL's 8) count for less
     questionable_extra_cents: 4  # bigger bar for a questionable or minutes-limited player
     teammate_out_extra_cents: 3  # bigger bar for an under when a key teammate is out
     key_minutes: 24              # NBA: a teammate averaging this many minutes counts as key
