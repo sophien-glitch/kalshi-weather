@@ -26,6 +26,7 @@ from .fees import fee_per_contract
 from .flag import pct as _pct
 from .icon import APP_NAME, head_tags, write_icons
 from .bets import summary as bets_summary
+from .market_check import scorecard as market_scorecard
 from .kinds import KIND_NAMES, series_of
 from .look import LEAGUE_ICONS, day_word, describe, league_chip, nice_day
 
@@ -92,7 +93,11 @@ def gather(db, cfg):
     bets["advice"] = sell_advice(db, rid, bets["rows"], cfg)
     mine = my_positions(db)
     bet_dates = open_bet_dates(db, bets["rows"])
-    return {"bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
+    try:
+        vs_market = market_scorecard(db)
+    except Exception:
+        vs_market = {}
+    return {"vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
             "results": results, "totals": totals, "open": open_n, "calibration": calibration(db),
             "bets": bets, "by_cat": by_cat, "by_band": by_band, "my_combos": my_combos, "odds_meta": odds_meta,
             "closest": closest, "mine": mine, "waiting": waiting,
@@ -360,7 +365,7 @@ font-size:13px;font-weight:700}
 .betrow .br .muted{font-size:13px}
 .pill{display:inline-block;border-radius:999px;padding:1px 9px;font-size:12px;font-weight:700;margin-top:2px}
 .pwon{background:var(--goodbg);color:var(--good)}.plost{background:var(--badbg);color:var(--bad)}
-.psold{background:var(--line);color:var(--mute)}.phold{background:var(--accentbg);color:var(--accent)}.ptake{background:var(--warnbg);color:var(--warn)}
+.psold{background:var(--line);color:var(--mute)}.phold{background:var(--accentbg);color:var(--accent)}.ptake{background:var(--warnbg);color:var(--warn)}.chip-weak{background:var(--warnbg);color:var(--warn)}.warnline{background:var(--warnbg);color:var(--warn);border-radius:12px;padding:10px 12px;font-size:14px}.warnline a{color:inherit;font-weight:650}
 .stats .loss b{color:var(--bad)}
 details.more{border:0;padding:0;margin:4px 0 0;background:none}
 details.more summary{color:var(--accent);font-size:14px;padding:8px 0}
@@ -895,7 +900,12 @@ def _is_new(p):
     return "logged_run" in keys and p["logged_run"] == p["run_id"]
 
 
-def _pick_card(p, cfg, today=None, mine=None, long_shot=False):
+def weak_categories(g):
+    """Pick types whose record says they aren't beating Kalshi."""
+    return {c for c, d in (g.get("vs_market") or {}).items() if d.get("verdict", "").startswith("Not beating")}
+
+
+def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False):
     today = today or datetime.now(EASTERN).date()
     d = describe(p, _stations(cfg))
     side = p["side"]
@@ -907,6 +917,8 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False):
     chips = league_chip(p['category'], p['city'])
     if long_shot:
         chips += " <span class='chip chip-ls'>Long shot</span>"
+    if weak:
+        chips += " <span class='chip chip-weak'>Not beating Kalshi</span>"
     h.append(f"<div class='head'><span>{chips}<span class='newb'{'' if new else ' hidden'}>New</span></span>"
              f"<span class='date'>{when}</span></div>")
     note = _mine_note(p["ticker"], side, mine)
@@ -1080,6 +1092,31 @@ def render_waiting(g, cfg, today):
     return "".join(out)
 
 
+def render_vs_kalshi(g):
+    """Is each kind of pick beating Kalshi's own prices? Plain and honest."""
+    vm = g.get("vs_market") or {}
+    if not vm:
+        return ""
+    h = ["<h3 id='vs-kalshi'>Is it beating Kalshi?</h3><div class='split'>"]
+    order = ["props", "sports", "weather", "combo"]
+    for cat in sorted(vm, key=lambda c: order.index(c) if c in order else 9):
+        d = vm[cat]
+        bits = []
+        if d.get("n"):
+            bits.append(f"won {d['win_rate']:.0%} of {d['n']} when Kalshi's price said {d['kalshi_said']:.0%}")
+        if d.get("moves_n"):
+            bits.append(f"price moved {d['move_cents']:+.1f}¢ after picks")
+        bad = d["verdict"].startswith("Not beating")
+        good = d["verdict"].startswith("Beating")
+        cls = "lost" if bad else "won" if good else "muted"
+        h.append(f"<div><span>{E(d['name'])}: {E('; '.join(bits) or 'nothing finished yet')}</span>"
+                 f"<b class='{cls}'>{E(d['verdict'])}</b></div>")
+    h.append("</div><p class='muted'>Beating Kalshi means winning more often than Kalshi's price said, "
+             "or Kalshi's price moving toward the pick after it was made. Under about 100 finished "
+             "picks, luck can swamp either way.</p>")
+    return "".join(h)
+
+
 def render_practice(g, cfg):
     """The app's own record on its practice picks, in plain words."""
     out = ["<section id='record'><h2>App's record</h2>"
@@ -1111,6 +1148,7 @@ def render_practice(g, cfg):
                            f"({rate:.0%})</span><b class='{'won' if v >= 0 else 'lost'}'>{_money(v)}</b></div>")
             out.append("</div><p class='muted'>If the app is honest, picks it gives 80% or more should win "
                        "about 8 or 9 times in 10.</p>")
+        out.append(render_vs_kalshi(g))
         out.append(_record_mine(g, cfg))
         out.append(render_waiting(g, cfg, _today(g)))
         out.append("<h3>Latest results</h3><table>")
@@ -1227,6 +1265,13 @@ def render_picks(g, cfg, today):
     h.append("<p class='sub'>Grouped by the day each bet is about, so you can see what's on today. "
              f"Most likely first; <b>Long shot</b> means under {cut:.0%} to win. <b>New</b> marks picks "
              "you haven't seen yet. Kalshi's prices refresh every minute while the page is open.</p>")
+    weak = weak_categories(g)
+    hide_weak = bool(cfg["picks"].get("hide_weak_types", True))
+    if weak:
+        names = " and ".join(CATEGORY_NAMES.get(c, c).lower() for c in sorted(weak))
+        h.append(f"<p class='warnline'>The app's {E(names)} picks haven't beaten Kalshi's own prices so far, "
+                 f"so {'they are tucked away under each day' if hide_weak else 'skip them or go tiny'}. "
+                 "<a href='#vs-kalshi'>See the check</a>.</p>")
     all_items = [("pick", p) for p in picks] + [("likely", n) for n in likely]
     days = _by_day(all_items, lambda it: it[1]["market_date"], today)
     if len(days) > 1:
@@ -1234,14 +1279,24 @@ def render_picks(g, cfg, today):
     for d, items in days:
         ps = [p for k, p in items if k == "pick"]
         lk = [n for k, n in items if k == "likely"]
+        hide = [p for p in ps if p["category"] in weak] if hide_weak else []
+        ps = [p for p in ps if p not in hide]
         better = sorted((p for p in ps if p["prob"] >= cut), key=lambda p: (-p["prob"], -p["ev_cents"]))
         longs = sorted((p for p in ps if p["prob"] < cut), key=lambda p: -p["ev_cents"])
         new = sum(1 for p in ps if _is_new(p))
         words = f"{len(ps)} pick{'s' if len(ps) != 1 else ''}" if ps else "small-gain bets"
         words += f" · <span class='newc'>{new}</span> new" if ps else ""
         h.append(f"<div class='day'>{_day_head(d, today, words)}")
-        h.extend(_pick_card(p, cfg, today, g.get('mine')) for p in better)
-        h.extend(_pick_card(p, cfg, today, g.get('mine'), long_shot=True) for p in longs)
+        h.extend(_pick_card(p, cfg, today, g.get('mine'), weak=p["category"] in weak) for p in better)
+        h.extend(_pick_card(p, cfg, today, g.get('mine'), long_shot=True, weak=p["category"] in weak)
+                 for p in longs)
+        if hide:
+            kinds = sorted({CATEGORY_NAMES.get(p["category"], p["category"]).lower() for p in hide})
+            h.append(f"<details class='more'><summary>{len(hide)} {' and '.join(E(k) for k in kinds)} "
+                     f"pick{'s' if len(hide) != 1 else ''} hidden: not beating Kalshi so far</summary>")
+            h.extend(_pick_card(p, cfg, today, g.get('mine'), long_shot=p["prob"] < cut, weak=True)
+                     for p in sorted(hide, key=lambda p: -p["ev_cents"]))
+            h.append("</details>")
         if lk:
             h.append("<div class='card'><div class='kind'>Likely, small gain</div>")
             for n in lk:

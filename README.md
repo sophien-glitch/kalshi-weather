@@ -394,9 +394,31 @@ Kalshi would pay you to sell it now (after the fee), and the gain or loss if you
 sold. When the app can price that bet itself (weather, single NBA or NFL games,
 and player props), it adds a call:
 
-- **Sell**: Kalshi pays more now than the bet is worth by the app's odds.
-- **Hold**: the bet is worth more than Kalshi pays to sell it.
-- **Either way**: within 2¢ a contract (`bets: sell_margin_cents`).
+- **Hold**: the bet is worth more than Kalshi pays to sell it. Anything Kalshi's
+  buyers already pay 85¢ or more for says Hold (`bets: near_sure`), because
+  holding to the end pays the rest of the dollar and the app's own number is
+  usually a pre-game or morning one that hasn't seen the score.
+- **Sell**: Kalshi pays at least 3¢ a contract more than the app thinks the bet
+  is worth (`bets: sell_margin_cents`), and the app is within 20 points of
+  Kalshi (`bets: max_gap`). A bigger gap usually means the app is missing live
+  news, so it says Either way and goes by Kalshi instead.
+- **Either way**: no real difference.
+- **Take profit**: you're up at least 40% after the fee, Kalshi's buyers pay
+  between 30¢ and 85¢ (it could still swing), and the app sees no real reason
+  to hold (`bets: take_profit`). Selling then locks in most of the gain for the
+  small cost of the fee and the buyer's discount.
+
+## Is it beating Kalshi?
+
+The App's record section compares every practice pick with Kalshi's price when
+it was picked (did it win more often than that price said?) and with Kalshi's
+price the last time the app looked before the close (did the price move toward
+the pick?). A type of pick (weather, games, props) that is losing on both counts
+is marked "Not beating Kalshi", and its picks are tucked away under each day
+(`picks: hide_weak_types`). `python run.py review` prints the same check.
+
+Picks under 10¢ are skipped (`picks: min_price_cents`): a study of over 300,000
+Kalshi contracts found ones that cheap lose most of their stake on average.
 
 Combos and markets the app doesn't cover say "Can't judge". Below that, "Closed:
 sold or settled" shows profit today and over the last 7 days, and each closed

@@ -389,7 +389,7 @@ class FakeHttp:
 
         nfl = sorted(t for t in open_ if t.startswith("KXNFLGAME"))
         nba = sorted(t for t in open_ if t.startswith("KXNBAGAME"))
-        specs = [("A", [nfl[-1], nba[-1]], 1.30), ("B", [nfl[0], nba[0]], 0.45),
+        specs = [("A", [nfl[-1], nba[-1]], 1.30), ("B", [nfl[-1], nba[-1]], 0.6),
                  ("C", [nfl[0], nfl[1]], 1.20)]
         out = []
         for name, legs, mult in specs:
