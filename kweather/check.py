@@ -120,6 +120,8 @@ def run_check(cfg, http, now_utc, out=print):
             out(f"{BAD}Live readings: {e}")
 
     problems += _check_combos(k, out)
+    from .nba_probe import probe
+    probe(now_utc)
     _check_browser_access(cfg, out)
 
     out("")
