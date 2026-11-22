@@ -142,7 +142,44 @@ def _mine_note(ticker, side, mine, short=False):
         return "<span class='mine done'>✓ You bet this (sold or settled)</span>"
     if other and (other["open"] or other["done"]):
         return f"<span class='mine other'>You bet the other side ({('no' if side == 'yes' else 'yes').upper()})</span>"
+    near = _nearby_bet(ticker, mine)
+    if near:
+        return f"<span class='mine other'>{E(near)}</span>"
     return ""
+
+
+def _line_name(suffix):
+    """'25' -> '25+', 'B73.5' -> '73-74°', 'T73' -> 'past 73°'; None if unclear."""
+    if re.fullmatch(r"\d+(\.\d+)?", suffix):
+        return f"{float(suffix):g}+"
+    m = re.fullmatch(r"B(\d+)\.5", suffix)
+    if m:
+        return f"{m.group(1)}-{int(m.group(1)) + 1}°"
+    return None
+
+
+def _nearby_bet(ticker, mine):
+    """A still-open bet of yours on another line of the same player or day, like
+    No on 25+ receiving yards when the pick is 20+. Kalshi gives each line its own
+    market, so 'You bet this' can't see it."""
+    base, _, _ = (ticker or "").rpartition("-")
+    if not base:
+        return ""
+    held = sorted((t, s) for (t, s), m in mine.items()
+                  if m["open"] and t != ticker and t.rpartition("-")[0] == base)
+    if not held:
+        return ""
+    t, s = held[0]
+    suf = t.rpartition("-")[2]
+    name = _line_name(suf)
+    more = f" and {len(held) - 1} more" if len(held) > 1 else ""
+    if name and name.endswith("+"):
+        return f"You bet {s.upper()} on {name}{more} for this player"
+    if name:
+        return f"You bet {s.upper()} on {name}{more} for this day"
+    if suf.isalpha():
+        return f"You bet {s.upper()} on {suf}{more} in this game"
+    return f"You bet another line{more} here"
 
 
 def _side_prob(e, side):
@@ -595,9 +632,18 @@ def render_open_bets(b, dates=None, today=None):
     adv = b.get("advice") or {}
     dates = dates or {}
     today = today or datetime.now(EASTERN).date()
+    asof = ""
+    if b.get("updated_at"):
+        try:
+            t = datetime.fromisoformat(b["updated_at"]).astimezone(EASTERN)
+            asof = (f" Your bets as of {t.strftime('%a')} {t.strftime('%I:%M %p').lstrip('0')}. "
+                    "A bet you place after that shows up at the next update, within about an hour "
+                    "(every half hour in the evening).")
+        except ValueError:
+            pass
     h = ["<h3 id='open-bets' class='sech'>Open bets</h3>"
          "<p class='sub'>Every bet in your Kalshi account that isn't over yet, by the day it's about. "
-         "What each sells for refreshes every minute; the bets themselves update hourly.</p>"]
+         f"What each sells for refreshes every minute.{E(asof)}</p>"]
     if not rows:
         h.append("<div class='card'><p class='muted'>Nothing open right now.</p></div>")
         return "".join(h)
