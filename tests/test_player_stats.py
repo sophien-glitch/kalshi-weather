@@ -4,6 +4,8 @@ change when a player is out, questionable, or has a key teammate out."""
 import os
 import tempfile
 import unittest
+
+from kweather import playerstats
 from datetime import date, datetime, timedelta, timezone
 
 from kweather.config import load_config
@@ -148,11 +150,12 @@ class Pipeline(unittest.TestCase):
             self.assertIn("NBA's official report", nba["stats"]["injuries"]["sources"][0])
             self.assertEqual(nba["with_recent_games"], nba["compared"])
             picks = {p["label"].split(" (")[0] + p["side"]: p for p in db.q("SELECT * FROM picks WHERE category='props'")}
-            # No sportsbook lists the bench player: recent games and Kalshi's price.
-            bench = picks["Neil Benchno"]
+            # No sportsbook lists the bench player: recent games, pulled toward Kalshi's price, and a
+            # higher bar (10 cents), so a 20-point disagreement with Kalshi still isn't quite a pick.
+            bench = db.q("SELECT * FROM evaluations WHERE label LIKE 'Neil Bench%' AND side='no'")[0]
             self.assertEqual(bench["model_version"], "props-recent-games-kalshi-v2")
-            self.assertIn("No sportsbook lists this player", bench["reason"])
-            self.assertIn("Last 12 games: 2+ in", bench["reason"])
+            self.assertAlmostEqual(bench["prob"], 0.818, places=2)
+            self.assertIn("is under 10.0¢", bench["skip_reason"])
             # The key teammate who's out is named on the other team's picks.
             hale = [p for k, p in picks.items() if k.startswith("Marcus Hale")]
             self.assertTrue(hale and all("Jalen Cross" in p["reason"] for p in hale))
@@ -161,10 +164,11 @@ class Pipeline(unittest.TestCase):
                          AND skip_reason LIKE 'expected gain%'""")
             self.assertTrue(ev and all(("9.0¢" in r["skip_reason"]) or ("12.0¢" in r["skip_reason"]) for r in ev))
             # The quarterback isn't told a receiver being out means more yards.
-            qb = db.q("SELECT reason FROM picks WHERE label LIKE 'Dante Brooks%'")
-            self.assertTrue(qb and not any("Wade Runner" in r["reason"] for r in qb))
+            nfl = playerstats.LeagueInfo(db, "NFL", dict(cfg["props"]["stats"], min_games=4), up.now)
+            self.assertEqual(nfl.key_teammates_out("dante brooks", "passing_yards"), [])
+            self.assertEqual(nfl.key_teammates_out("dante brooks", "receiving_yards"), ["Wade Runner"])
             with open(write_digest(db, cfg, os.path.join(d, "p.html"))[0]) as f:
-                self.assertIn("No sportsbook lists this player", f.read())
+                self.assertIn("Last 12 games: ", f.read())
 
     def test_players_listed_out_are_skipped(self):
         class HaleOut(FakeHttp):
