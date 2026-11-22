@@ -243,6 +243,7 @@ def run_review(db, cfg, out=print):
             f"{' (app pick)' if r['followed_pick'] else ''}")
     _big_gaps(db, out)
     _vs_market(db, out)
+    _probe_today(db)
     out("=== End of scorecard ===")
 
 
@@ -297,3 +298,25 @@ def _vs_market(db, out):
     out("-- Your bets held to the end: win rate vs the price you paid --")
     for k, d in sorted(my_bets_vs_price(db).items()):
         out(f"  {k}: {d['n']} held, won {d['win_rate']:.0%}, paid {d['paid']:.0%} on average")
+
+
+def _probe_today(db):
+    """Temporary: today's finished bets and how the app's picks for today did."""
+    print("\n=== PROBE: today ===")
+    print("bet_meta", [dict(r) for r in db.q("SELECT * FROM bet_meta")])
+    try:
+        print("waiting orders", db.q("SELECT COUNT(*) n FROM waiting_orders")[0]["n"])
+    except Exception as e:
+        print("waiting orders error", e)
+    for r in db.q("""SELECT * FROM bet_results WHERE status IN ('won','lost','sold')
+                     AND (at >= '2026-11-22T05' OR day = '2026-11-22') ORDER BY at"""):
+        print("  BET", r["at"], r["ticker"], "|", (r["title"] or r["label"] or "")[:60], "|", r["side"],
+              r["contracts"], "@", r["price"], r["status"], "sold", r["sold_price"], "pnl", r["pnl"],
+              "pick" if r["followed_pick"] else "own")
+    print("-- app picks on today's markets")
+    for p in db.q("""SELECT p.*, b.status AS my_status, b.pnl AS my_pnl FROM picks p
+                     LEFT JOIN bet_results b ON b.ticker=p.ticker AND b.side=p.side
+                     WHERE p.market_date='2026-11-22' ORDER BY p.category, p.result"""):
+        print("  PICK", p["category"], p["ticker"], "|", (p["label"] or "")[:45], "|", p["side"],
+              "@", p["price"], "prob", p["prob"], "tier", p["tier"], "->", p["result"], p["pnl_dollars"],
+              "| you:", p["my_status"], p["my_pnl"])
