@@ -142,8 +142,9 @@ def run_props(up, run_id, environ=None):
         c = out["leagues"].setdefault(name, {"markets": 0, "compared": 0, "picks": 0})
         info = None
         if sc.get("enabled") and lg.get("stats", True) and name in playerstats.SPORT:
-            c["stats"] = playerstats.refresh(up, name, sc)
-            info = playerstats.LeagueInfo(up.db, name, sc, up.now)
+            lsc = {**sc, **((sc.get("by_league") or {}).get(name) or {})}
+            c["stats"] = playerstats.refresh(up, name, lsc)
+            info = playerstats.LeagueInfo(up.db, name, lsc, up.now)
         # This run's games for the league, from the sports step.
         games = [r["event_ticker"] for r in up.db.q(
             """SELECT DISTINCT event_ticker FROM market_snapshots
