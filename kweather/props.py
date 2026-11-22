@@ -42,6 +42,26 @@ def estimate_over(line, p_over, floor, k):
     return 1 - N01.cdf((floor - mu) / sd), abs(floor - line) / sd
 
 
+def nearby_line(rows, floor, min_books, min_line):
+    """The book line to stretch to Kalshi's rung `floor`, or None. Only lines that
+    at least `min_books` real sportsbooks list (the odds site's own consensus line
+    can be a placeholder, like 0.5 assists at 50%), and none below `min_line`, where
+    a player's total is too lumpy for a bell curve."""
+    real = [r for r in rows if r["books"] >= min_books and r["line"] >= min_line]
+    if not real:
+        return None
+    return min(real, key=lambda r: (abs(r["line"] - floor), -r["books"]))
+
+
+def too_far_from_kalshi(p_over, market, max_gap):
+    """True when a rough guess lands more than `max_gap` from Kalshi's own price:
+    then the guess is likelier wrong than a real find."""
+    ya, yb = market.get("yes_ask"), market.get("yes_bid")
+    if ya is None or yb is None:
+        return False
+    return abs(p_over - (ya + yb) / 2) > max_gap
+
+
 def game_info(db, run_id, series):
     """This run's games for a league from the sports step:
     {suffix: {"codes": {code: team}, "away": team, "home": team}}."""
@@ -148,11 +168,13 @@ def run_props(up, run_id, environ=None):
         book = {(r["player"], r["stat"], r["line"]): r for r in rows}
         by_player = {}
         for r in rows:
-            if r["books"] >= min_books or r["books"] == 0:
+            if r["books"] >= min_books:
                 by_player.setdefault((r["player"], r["stat"]), []).append(r)
         est_on = bool(pc.get("estimate_nearby", True))
         est_max = float(pc.get("estimate_max_spreads", 1.5))
         est_bar = float(pc.get("estimate_min_ev_cents", 8))
+        est_min_line = float(pc.get("estimate_min_line", 2.5))
+        est_max_gap = float(pc.get("estimate_max_gap", 0.25))
         ks = dict(SPREAD_K, **(pc.get("spread_k") or {}))
         fetched = datetime.fromisoformat(rows[0]["fetched_at"])
         age_h = (up.now - fetched).total_seconds() / 3600
@@ -178,18 +200,29 @@ def run_props(up, run_id, environ=None):
                     player = kalshi_player(x)
                     who = norm_name(player)
                     hit = book.get((who, stat, m["floor"]))
-                    if hit and (hit["books"] < min_books and hit["books"] != 0):
+                    if hit and hit["books"] < min_books:
+                        # Lines with no book behind them (the odds site's own consensus) can be
+                        # placeholders, like 0.5 assists at 50%, so they aren't used.
                         hit = None
                     estimated = False
                     if hit:
                         p_over, line, nbooks, start_s = hit["p_over"], hit["line"], hit["books"], hit["start"]
                     elif est_on and by_player.get((who, stat)):
                         # No book has this exact number: stretch the nearest line the books do have.
-                        near = min(by_player[(who, stat)], key=lambda r: (abs(r["line"] - m["floor"]), -r["books"]))
+                        # Only from lines real books list (the odds site's own consensus line can be a
+                        # placeholder, like 0.5 assists at 50%), and not from tiny lines, where a
+                        # player's total is too lumpy for a bell curve.
+                        near = nearby_line(by_player[(who, stat)], m["floor"], min_books, est_min_line)
+                        if near is None:
+                            continue
                         p_over, dist = estimate_over(near["line"], near["p_over"], m["floor"], ks.get(stat_key, 1.0))
                         if dist > est_max:
                             continue
                         line, nbooks, start_s, estimated = near["line"], near["books"], near["start"], True
+                        # A rough guess that lands far from Kalshi's price is more likely wrong than a find.
+                        if too_far_from_kalshi(p_over, m, est_max_gap):
+                            c["estimate_skipped"] = c.get("estimate_skipped", 0) + 1
+                            continue
                     else:
                         continue
                     c["compared"] += 1
