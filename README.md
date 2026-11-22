@@ -304,8 +304,39 @@ can be a placeholder), never stretches from lines under 2.5 (a bench player's
 0.5 assists is too lumpy to guess from), and drops any estimate more than 25
 points away from Kalshi's price. Kalshi has no
 college player props, so those are NBA and NFL only. Sportsbook prop lines also move fast
-on injury and minutes news, so every prop pick says to check the injury report
-first. Picks are practice bets, tracked like the others; nothing is ever bought.
+on injury and minutes news, which the app now checks itself (below). Picks are
+practice bets, tracked like the others; nothing is ever bought.
+
+### Recent games and injury news (free, no key)
+
+Each prop is also checked against how the player has actually played:
+
+- **Recent games.** Box scores come from ESPN's public data (NBA.com's own feeds
+  refuse GitHub's computers). Each finished game is saved once, so after the
+  first few runs fill in the past weeks (40 box scores a run), the app only adds
+  last night's games. A prop like "2+ assists" is checked against the player's
+  last 12 games: how often they got there, smoothed with a simple count model so
+  one odd night doesn't swing it. The pick says it, e.g. "Last 12 games: 2+ in 3
+  of 12, averaging 1.1 in 17 minutes."
+- **How it's blended.** When the books have Kalshi's exact line, they still count
+  most (85%, recent games 15%). When a nearby book line is stretched, it's half
+  and half. When no sportsbook lists the player at all (common for bench
+  players), recent games are blended with Kalshi's own price (60/40), never priced
+  more than 25 points away from Kalshi, and need the bigger 8¢ gap. NBA players
+  averaging under 12 minutes are skipped there.
+- **Injuries.** NBA: the league's official injury report (a new PDF every 15
+  minutes on game days), plus ESPN's list for minutes-limit notes. NFL: ESPN's
+  injury list (Out, Doubtful, Questionable, IR). Players listed Out or Doubtful
+  are skipped. Questionable, on a minutes limit, or just back from missing 2 of
+  the team's last 3 games: the pick needs 4¢ more and says why.
+- **Key teammates out.** A teammate who plays big minutes (NBA), or a receiver or
+  back with a real share of targets or carries (NFL), being out can mean more
+  chances for everyone else. That's named on the pick, and an "under" needs 3¢
+  more.
+
+All settings are under `props: stats:` in `config.yaml`; `enabled: false` turns
+it off. The run log prints a line per league with games saved, players listed
+and how many props were skipped or flagged.
 
 **Player props need a free key from SportsGameOdds** (props are off without
 one):

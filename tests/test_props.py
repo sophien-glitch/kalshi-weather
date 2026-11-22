@@ -17,8 +17,10 @@ NOW = datetime(2026, 11, 20, 14, 0, tzinfo=timezone.utc)
 KEYS = {"ODDS_API_KEY": "test-key-123", "SPORTSGAMEODDS_API_KEY": "props-secret-456"}
 
 
-def run(d, environ, days=1):
+def run(d, environ, days=1, stats=False):
     cfg = load_config()
+    if not stats:  # these checks are about the sportsbook lines alone
+        cfg = dict(cfg, props=dict(cfg["props"], stats={"enabled": False}))
     cities = [dict(c, enabled=c["name"] in ("New York", "Chicago")) for c in cfg["cities"]]
     cfg = dict(cfg, cities=cities)
     db = DB(os.path.join(d, "t.db"))
@@ -119,14 +121,14 @@ class Estimates(unittest.TestCase):
     def test_estimates_can_be_turned_off(self):
         with tempfile.TemporaryDirectory() as d:
             cfg = load_config()
-            cfg = dict(cfg, props=dict(cfg["props"], estimate_nearby=False),
+            cfg = dict(cfg, props=dict(cfg["props"], estimate_nearby=False, stats={"enabled": False}),
                        cities=[dict(c, enabled=c["name"] == "New York") for c in cfg["cities"]])
             db = DB(os.path.join(d, "t.db"))
             up = Updater(cfg, FakeHttp(NOW, cfg["cities"]), db, now_utc=NOW, environ=KEYS)
             up.run()
             nba = up.counts["_props"]["leagues"]["NBA"]
-            # Only the rung at the books' exact line is compared.
-            self.assertEqual(nba["compared"] * 3, nba["markets"])
+            # Only the rung at the books' exact line is compared (Neil Bench has no book line at all).
+            self.assertEqual(nba["compared"] * 3, nba["markets"] - 1)
 
 
 class Pipeline(unittest.TestCase):
@@ -137,8 +139,9 @@ class Pipeline(unittest.TestCase):
             self.assertTrue(c["key"])
             nba = c["leagues"]["NBA"]
             # Each made-up player has 3 rungs: one at the books' line, two stretched from it.
-            self.assertEqual(nba["compared"], nba["markets"])
-            self.assertEqual(nba["estimated"] * 3, nba["markets"] * 2)
+            # Neil Bench, a bench player, has no book line and isn't priced without recent games.
+            self.assertEqual(nba["compared"], nba["markets"] - 1)
+            self.assertEqual(nba["estimated"] * 3, (nba["markets"] - 1) * 2)
             picks = db.q("SELECT * FROM picks WHERE category='props'")
             self.assertEqual({p["side"] for p in picks}, {"yes"})
             self.assertTrue(all("Marcus Hale" in p["label"] for p in picks))

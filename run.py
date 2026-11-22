@@ -53,6 +53,15 @@ def summarize(up, g):
     pr = up.counts.get("_props") or {}
     for name, c in (pr.get("leagues") or {}).items():
         print(f"{name} props: {c['markets']} Kalshi market(s), {c['compared']} compared, {c['picks']} pick(s)")
+        st = c.get("stats")
+        if st is not None:
+            inj = st.get("injuries") or {}
+            print(f"  {name} recent games: {st.get('games', 0)} games saved (+{st.get('added', 0)} this run); "
+                  f"used for {c.get('with_recent_games', 0)} prop(s), {c.get('recent_games_only', 0)} with no book line"
+                  + (f"; injury news: {inj['players']} player(s) from {' + '.join(inj['sources'])}" if inj else "")
+                  + f"; skipped {c.get('injury_skipped', 0)} listed out/doubtful, "
+                  f"{c.get('injury_flagged', 0)} questionable or limited, "
+                  f"{c.get('teammate_flagged', 0)} with a key teammate out")
     co = up.counts.get("_combos")
     if co:
         print(f"Combos: {co['scanned']} scanned, {co['priced']} priced, {co['same_game']} same-game, "

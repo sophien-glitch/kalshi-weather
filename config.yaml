@@ -210,6 +210,29 @@ props:
   estimate_min_ev_cents: 8     # bigger bar, because it's a rougher guess
   estimate_min_line: 2.5       # don't stretch from tiny lines (0.5 or 1.5 assists): too lumpy to guess from
   estimate_max_gap: 0.25       # skip a guess more than 25 points away from Kalshi's price
+  # Recent games and injury news (free, no key). Box scores come from ESPN, saved
+  # once per game; injuries from the NBA's official report and ESPN's lists.
+  # Players listed Out or Doubtful are skipped. Questionable, a minutes limit, or
+  # just back from missed games raises the bar. Players no sportsbook lists get
+  # priced from recent games, blended with Kalshi's price.
+  stats:
+    enabled: true
+    last_games: 12               # how many of the player's most recent games to look at
+    min_games: 8                 # fewer than this and recent games aren't used
+    min_minutes: 12              # NBA: skip recent-games pricing for players averaging fewer minutes
+    prior_games: 6               # how much the smooth model counts, in games, next to the raw hit rate
+    exact_line_weight: 0.15      # share for recent games when books have Kalshi's exact line
+    stretched_line_weight: 0.5   # share for recent games when a nearby book line is stretched
+    kalshi_weight: 0.4           # no book line at all: this share comes from Kalshi's own price
+    questionable_extra_cents: 4  # bigger bar for a questionable or minutes-limited player
+    teammate_out_extra_cents: 3  # bigger bar for an under when a key teammate is out
+    key_minutes: 24              # NBA: a teammate averaging this many minutes counts as key
+    official_nba_report: true
+    games_every_minutes: 110     # look for newly finished games at most this often
+    injuries_every_minutes: 50   # injury news at most this often (about every run)
+    max_box_scores_per_run: 40   # the first few runs fill in past weeks, a bit at a time
+    days_back: 45                # NBA: how far back to fill in
+    pause_seconds: 0.3           # polite pause between box score requests
   leagues:
     - name: NBA
       game_series: KXNBAGAME   # the league's game series under sports: (must be on there)

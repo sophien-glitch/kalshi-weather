@@ -41,3 +41,28 @@ class Http:
             except ValueError:
                 raise HttpError(url, r.status_code, "response was not JSON")
         raise last
+
+    @staticmethod
+    def pause(seconds):
+        """A polite wait between many requests to the same free service."""
+        time.sleep(seconds)
+
+    def get_raw(self, url, params=None, headers=None):
+        """A web page or file (not JSON): returns the bytes."""
+        last = None
+        for attempt in range(self.retries + 1):
+            try:
+                r = self.session.get(url, params=params, timeout=self.timeout,
+                                     headers=dict({"Accept": "*/*"}, **(headers or {})))
+            except requests.RequestException as e:
+                last = HttpError(url, None, str(e)[:200])
+                time.sleep(1.5 * (attempt + 1))
+                continue
+            if r.status_code in (429, 500, 502, 503, 504):
+                last = HttpError(url, r.status_code, r.text[:200])
+                time.sleep(2 * (attempt + 1))
+                continue
+            if r.status_code >= 400:
+                raise HttpError(url, r.status_code, r.text[:200])
+            return r.content
+        raise last
