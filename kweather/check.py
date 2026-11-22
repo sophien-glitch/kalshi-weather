@@ -134,22 +134,20 @@ def _check_combos(k, out):
     """Can the app see Kalshi's ready-made combos, and do they list their legs?"""
     out("\nCombos")
     try:
-        evs = k.combo_events(limit=100, pages=1)
+        ms = k.open_combos(limit=100)
     except Exception as e:
         out(f"{BAD}Combos: {e}")
         return 1
-    ms = [m for ev in evs for m in (ev.get("markets") or [])]
+    evs = ms
     status = {}
     for m in ms:
         status[m.get("status")] = status.get(m.get("status"), 0) + 1
     legs = sum(1 for m in ms if m.get("mve_selected_legs"))
-    out(f"{OK if ms else NOTE}Combos: {len(evs)} events, {len(ms)} markets, statuses {status}, "
+    out(f"{OK if ms else NOTE}Combos: {len(ms)} open combo markets, statuses {status}, "
         f"{legs} list their legs")
-    if evs:
-        ev = evs[0]
-        out(f"{NOTE}  first event keys: {sorted(ev.keys())[:20]}")
-        if ms:
-            out(f"{NOTE}  first market keys: {sorted(ms[0].keys())[:40]}")
+    if ms:
+        out(f"{NOTE}  first: {ms[0].get('ticker')} status={ms[0].get('status')} "
+            f"legs={len(ms[0].get('mve_selected_legs') or [])}")
     return 0
 
 

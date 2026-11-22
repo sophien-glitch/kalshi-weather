@@ -110,7 +110,7 @@ What the page shows:
 
 ## Logging your bets
 
-The page has **Your open bets** and **Your finished bets** sections: each real bet,
+The page's **My bets** tab has **Open bets** (grouped by day) and **Finished bets**: each real bet,
 won or lost, profit after fees, a running total, and how bets that followed the
 app's picks did against your own calls. There are two ways to feed it. With a
 view-only Kalshi key set, it reads your account and you type nothing. Without one,
@@ -209,6 +209,18 @@ schedule."
 9 PM Eastern (7 AM to 10 PM in summer, because the schedule is set in UTC) and
 publishes the page to Cloudflare Pages at `https://kalshi-weather.pages.dev`.
 Add it to your phone's home screen from there and it opens like an app.
+
+- **Live prices between runs.** While the page is open it asks
+  `/api/prices` for Kalshi's current prices every minute and updates each pick's
+  price and expected gain, and what each open bet would sell for. That route is
+  `functions/api/prices.js`, a Cloudflare Pages Function published with the page.
+  It reads Kalshi's public market data only: it sends no key, so it can't see your
+  account or place a bet. Picks themselves, and your list of bets, still change
+  hourly, because each full run uses GitHub Actions minutes on a private repo.
+  If the route can't reach Kalshi, the page says "Prices from" the last run.
+- **New** marks picks you haven't seen on that phone yet (kept in the phone's
+  browser for two weeks). Picks and open bets are grouped by the day they're about,
+  today first.
 
 - The database lives in GitHub's Actions cache between runs. Once a week (Monday
   morning) a copy is also saved as a download on that run's page, kept 14 days.

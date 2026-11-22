@@ -310,6 +310,8 @@ class FakeHttp:
             combos = self._combos()
             return {"events": [{"event_ticker": m["event_ticker"], "series_ticker": "KXMVEDEMOSPORTS",
                                 "markets": [m]} for m in combos.values()], "cursor": ""}
+        if path.endswith("/markets") and params.get("mve_filter") == "only":
+            return {"markets": [m for m in self._combos().values() if m["status"] == "active"], "cursor": ""}
         if path.endswith("/markets") and params.get("tickers"):
             pool = dict(self._all_sports_markets(), **self._combos())
             want = str(params["tickers"]).split(",")

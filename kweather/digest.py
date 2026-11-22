@@ -91,7 +91,12 @@ def gather(db, cfg):
     bets = bets_summary(db)
     bets["advice"] = sell_advice(db, rid, bets["rows"], cfg)
     mine = my_positions(db)
-    return {"run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
+    try:
+        bet_dates = {r["ticker"]: r["market_date"] for r in db.q(
+            "SELECT ticker, market_date FROM bet_markets WHERE market_date IS NOT NULL")}
+    except Exception:
+        bet_dates = {}
+    return {"bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
             "results": results, "totals": totals, "open": open_n, "calibration": calibration(db),
             "bets": bets, "by_cat": by_cat, "by_band": by_band, "my_combos": my_combos, "odds_meta": odds_meta,
             "closest": closest, "mine": mine, "waiting": waiting,
@@ -213,16 +218,45 @@ CSS = """
 --bar:#8fa8ff;--mkt:#f2f2f4;--warn:#ffcf66;--warnbg:#3a2f12;--shadow:none}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);
 font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
-main{max-width:600px;margin:0 auto;padding:18px 16px 56px}
+main{max-width:600px;margin:0 auto;padding:10px 16px calc(96px + env(safe-area-inset-bottom))}
+body{font-variant-numeric:tabular-nums}[hidden]{display:none!important}
+.top{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 88%,transparent);
+-webkit-backdrop-filter:saturate(1.4) blur(12px);backdrop-filter:saturate(1.4) blur(12px);
+border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top)}
+.topin{max-width:600px;margin:0 auto;padding:10px 16px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.topin b{font-size:17px;letter-spacing:-.01em}
+.live{font-size:12px;font-weight:650;color:var(--mute);background:var(--card);border:1px solid var(--line);
+border-radius:999px;padding:4px 10px;white-space:nowrap}
+.live.on{color:var(--good)}.live.on::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;
+background:var(--good);margin-right:6px;vertical-align:1px}.live.old{color:var(--warn)}.live.old::before{background:var(--warn)}
+section{scroll-margin-top:58px}.sech,.dayh{scroll-margin-top:58px}
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;display:flex;justify-content:center;
+background:color-mix(in srgb,var(--card) 92%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+border-top:1px solid var(--line);padding:4px 6px calc(4px + env(safe-area-inset-bottom))}
+.tabs a{flex:1;max-width:120px;min-height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;
+gap:2px;text-decoration:none;color:var(--mute);font-size:11px;font-weight:650;border-radius:12px}
+.tabs svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.tabs a.cur{color:var(--accent)}
+.dayh{position:sticky;top:50px;z-index:5;display:flex;justify-content:space-between;align-items:baseline;gap:8px;
+background:var(--bg);margin:18px -16px 0;padding:8px 16px 6px;font-size:18px}
+.dsub{color:var(--mute);font-weight:500;font-size:14px}.dcount{color:var(--mute);font-weight:500;font-size:13px;white-space:nowrap}
+.sech{font-size:17px;margin:28px 0 4px}
+.newb{display:inline-block;background:var(--accent);color:var(--card);border-radius:999px;padding:2px 8px;
+font-size:11px;font-weight:800;letter-spacing:.03em;text-transform:uppercase;margin-left:6px;vertical-align:1px}
+.chip-ls{background:var(--warnbg);color:var(--warn)}
+.livenote{font-size:13px;color:var(--mute);margin-top:8px}.livenote.bad{color:var(--warn);font-weight:600}
+.pick.stale{border-color:var(--warn)}.pick.stale .stats,.pick.stale .vs{opacity:.55}
+details>summary{min-height:44px;display:block;padding-top:2px}
 h1{font-size:26px;margin:2px 0 2px;letter-spacing:-.01em}
-h2{font-size:19px;margin:34px 0 4px;letter-spacing:-.01em}h3{font-size:15px;margin:16px 0 6px}
+h2{font-size:24px;margin:38px 0 4px;letter-spacing:-.02em}h3{font-size:15px;margin:16px 0 6px}
 .sub{color:var(--mute);font-size:14px;margin:0 0 12px}
 .banner{background:var(--goodbg);color:var(--good);border-radius:12px;padding:10px 12px;font-size:14px;margin:10px 0}
 .nav{display:flex;gap:8px;overflow-x:auto;padding:4px 0 2px;margin:10px 0 4px;scrollbar-width:none}
 .nav a{white-space:nowrap;text-decoration:none;color:var(--ink);background:var(--card);border:1px solid var(--line);
 border-radius:999px;padding:6px 12px;font-size:14px;font-weight:550}
 .summary{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
-.summary div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;box-shadow:var(--shadow)}
+.summary a{display:block;text-decoration:none;color:var(--ink);background:var(--card);border:1px solid var(--line);
+border-radius:14px;padding:10px;box-shadow:var(--shadow);min-height:64px}
 .summary b{display:block;font-size:20px}.summary span{font-size:12px;color:var(--mute)}
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:12px 0;box-shadow:var(--shadow)}
 .head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
@@ -410,7 +444,7 @@ def render_bets(b, cfg):
         except ValueError:
             pass
     src = "your Kalshi account" if acct else "bets.csv"
-    h = ["<h2 id='your-bets'>Your finished bets</h2>"
+    h = ["<h3 id='your-bets' class='sech'>Finished bets</h3>"
          f"<p class='sub'>Every bet in {src} that's over: won, lost or sold early. App picks and your "
          f"own calls, newest first. The ones that matched an app pick say so.{E(checked)}</p>"
          "<div class='card'>"]
@@ -468,54 +502,68 @@ def render_bets(b, cfg):
     return "".join(h)
 
 
-def render_open_bets(b):
-    """Your bets still running on Kalshi: what each sells for now, and whether
-    the app would sell or hold it."""
+def render_open_bets(b, dates=None, today=None):
+    """Your bets still running on Kalshi, by the day each is about: what each
+    sells for now, and whether the app would sell or hold it."""
     rows = [r for r in b["rows"] if r["status"] in ("open", "waiting")]
     adv = b.get("advice") or {}
-    h = ["<h2 id='open-bets'>Your open bets</h2>"
-         "<p class='sub'>Every bet in your Kalshi account that isn't over yet, app picks and your own. "
-         "Once one wins, loses or is sold, it moves to Your finished bets.</p><div class='card'>"]
+    dates = dates or {}
+    today = today or datetime.now(EASTERN).date()
+    h = ["<h3 id='open-bets' class='sech'>Open bets</h3>"
+         "<p class='sub'>Every bet in your Kalshi account that isn't over yet, by the day it's about. "
+         "What each sells for refreshes every minute; the bets themselves update hourly.</p>"]
     if not rows:
-        h.append("<p class='muted'>Nothing open right now.</p></div>")
+        h.append("<div class='card'><p class='muted'>Nothing open right now.</p></div>")
         return "".join(h)
     order = {"sell": 0, "hold": 1, "even": 2, None: 3}
     rows.sort(key=lambda r: (order.get((adv.get(r["ticker"]) or {}).get("call"), 3), -(r["contracts"] or 0)))
-    for r in rows[:25]:
-        a = adv.get(r["ticker"]) or {}
-        call = a.get("call")
-        if call == "sell":
-            pill = "<span class='pill pwon'>Sell</span>"
-        elif call == "hold":
-            pill = "<span class='pill phold'>Hold</span>"
-        elif call == "even":
-            pill = "<span class='pill psold'>Either way</span>"
-        elif call == "dead":
-            pill = "<span class='pill plost'>Lost</span>"
-        else:
-            pill = "<span class='pill psold'>Can't judge</span>"
-        worth = f"<div class='muted'>Worth about {_pct(a['prob'])}</div>" if a.get("prob") is not None else ""
-        if a.get("decided") == "lost":
-            worth = (f"<div class='lost' style='font-size:13px'>Ruled out: today's high has already hit "
-                     f"{a['seen']:.0f}°</div>")
-        elif a.get("decided") == "won":
-            worth = (f"<div class='won' style='font-size:13px'>Already won: today's high has hit "
-                     f"{a['seen']:.0f}°. It pays $1 a contract when Kalshi settles.</div>")
-        now = "No buyers now" if not a.get("bid") else f"Sells for {_c(a['bid'])}"
-        gain = "" if a.get("gain") is None else (
-            f"<br><span class='{'won' if a['gain'] >= 0 else 'lost'}'>{_money(a['gain'])} if sold</span>")
-        h.append(f"<div class='betrow'>{_bet_left(r, 'Last traded ' + E(_when(r)) if _when(r) else '')}"
-                 f"<div class='br'>{pill}{worth}<div class='muted'>{now}{gain}</div></div></div>")
-    if len(rows) > 25:
-        h.append(f"<p class='muted'>{len(rows) - 25} more open bet(s) not shown.</p>")
-    h.append("<p class='muted'><b>Sell</b> means Kalshi pays more right now than the app thinks the bet is "
+    shown = rows[:40]
+    for d, rs in _by_day(shown, lambda r: dates.get(r["ticker"]), today):
+        h.append(f"<div class='day'>{_day_head(d, today, f'{len(rs)} open')}<div class='card'>")
+        for r in rs:
+            h.append(_open_row(r, adv))
+        h.append("</div></div>")
+    if len(rows) > len(shown):
+        h.append(f"<p class='muted'>{len(rows) - len(shown)} more open bet(s) not shown.</p>")
+    h.append("<details class='more'><summary>What Sell and Hold mean</summary><p class='muted'>"
+             "<b>Sell</b> means Kalshi pays more right now than the app thinks the bet is "
              "worth; <b>Hold</b> means the reverse. For weather the app's chance leans mostly on Kalshi's own "
              "price, and selling costs the gap to the buyer's price plus a fee, so it rarely says Sell unless "
              "today's measured high has already ruled your range out. The app can only judge weather, games "
              "and player props. "
              "\"If sold\" is your profit or loss after the fee if you sold all of it now. You sell on "
-             "Kalshi yourself; this app can't.</p></div>")
+             "Kalshi yourself; this app can't.</p></details>")
     return "".join(h)
+
+
+def _open_row(r, adv):
+    a = adv.get(r["ticker"]) or {}
+    call = a.get("call")
+    if call == "sell":
+        pill = "<span class='pill pwon'>Sell</span>"
+    elif call == "hold":
+        pill = "<span class='pill phold'>Hold</span>"
+    elif call == "even":
+        pill = "<span class='pill psold'>Either way</span>"
+    elif call == "dead":
+        pill = "<span class='pill plost'>Lost</span>"
+    else:
+        pill = "<span class='pill psold'>Can't judge</span>"
+    worth = f"<div class='muted'>Worth about {_pct(a['prob'])}</div>" if a.get("prob") is not None else ""
+    if a.get("decided") == "lost":
+        worth = (f"<div class='lost' style='font-size:13px'>Ruled out: today's high has already hit "
+                 f"{a['seen']:.0f}°</div>")
+    elif a.get("decided") == "won":
+        worth = (f"<div class='won' style='font-size:13px'>Already won: today's high has hit "
+                 f"{a['seen']:.0f}°. It pays $1 a contract when Kalshi settles.</div>")
+    now = "No buyers now" if not a.get("bid") else f"Sells for {_c(a['bid'])}"
+    gain = "" if a.get("gain") is None else (
+        f"<span class='{'won' if a['gain'] >= 0 else 'lost'}'>{_money(a['gain'])} if sold</span>")
+    attrs = (f" data-live='bet' data-tk='{E(r['ticker'] or '')}' data-side='{E(r['side'] or '')}' "
+             f"data-n='{r['contracts'] or 0}' data-paid='{r['price'] if r['price'] is not None else ''}'")
+    return (f"<div class='betrow'{attrs}>{_bet_left(r, 'Last traded ' + E(_when(r)) if _when(r) else '')}"
+            f"<div class='br'>{pill}{worth}<div class='muted ls'>{now}</div><div class='lgain'>{gain}</div>"
+            "</div></div>")
 
 
 def render_by_kind(kinds):
@@ -567,10 +615,10 @@ def render_sports_combos(g, cfg):
     counts = (g["notes"].get("counts") or {})
     sp, co = counts.get("_sports") or {}, counts.get("_combos") or {}
     sc, cc = cfg.get("sports") or {}, cfg.get("combos") or {}
-    if not (sc.get("enabled") or cc.get("enabled")):
+    if not sc.get("enabled"):
         return ""
-    h = ["<h2 id='checked'>What the app checked in sports</h2><p class='sub'>Not picks. This shows how "
-         "many games, player bets and combos the app compared with the sportsbooks this hour, and the "
+    h = ["<h3 id='checked' class='sech'>What the app checked in sports</h3><p class='sub'>Not picks. This shows how "
+         "many games and player bets the app compared with the sportsbooks this hour, and the "
          "closest ones that didn't make the cut. Anything good enough is already in the picks at the "
          "top.</p><details><summary>Show what it checked</summary>"]
     if sc.get("enabled"):
@@ -600,46 +648,94 @@ def render_sports_combos(g, cfg):
             if lines:
                 h.append("<ul class='muted'>" + "".join(lines) + "</ul>")
             h.append(_closest_table(g.get("closest", {}).get("props"), "Closest player bets", "Sportsbooks"))
-    if cc.get("enabled"):
-        mk = co.get("markup")
-        if not co.get("scanned"):
-            line = "🔗 Combos: none on Kalshi to compare this hour."
-        else:
-            line = (f"🔗 Combos: looked at {co.get('scanned', 0)}, and could price every part of "
-                    f"{co.get('priced', 0)} ({co.get('same_game', 0)} from a single game, skipped).")
-        if mk:
-            line += (f" Kalshi's Yes price was typically {mk:.2f}× what the legs' own prices say "
-                     "it's worth" + (", so buying Yes on a combo starts behind." if mk > 1.02 else "."))
-        h.append(f"<p class='muted'>{line}</p>")
-        h.append(_closest_table(g.get("closest", {}).get("combo"), "Closest combos", "Legs say"))
-        mine = g["my_combos"]
-        if mine:
-            h.append("<table><tr><th>Your open combos</th><th class='r'>Paid</th>"
-                     "<th class='r'>Legs say</th><th class='r'>Sell now</th></tr>")
-            for r in mine[:10]:
-                legs = (f"{_pct(r['legs_prob'])}" if r["legs_prob"] is not None
-                        else f"<span class='muted'>{r['legs_priced']} of {r['legs']} legs priced</span>")
-                same = " <span class='muted'>(same game)</span>" if r["same_game"] else ""
-                sell = _c(r["yes_bid"]) if (r["my_side"] or "yes") == "yes" else (
-                    _c(1 - r["yes_ask"]) if r["yes_ask"] else "")
-                h.append(f"<tr><td>{E(r['label'] or r['ticker'])}{same}</td>"
-                         f"<td class='r'>{_c(r['paid'])}</td><td class='r'>{legs}</td>"
-                         f"<td class='r'>{sell or '<span class=muted>none</span>'}</td></tr>")
-            h.append("</table><p class='muted'>Legs say: the combo's chance from each leg's price now "
-                     "(legs from the same game move together, so treat those as rough).</p>")
     h.append("</details>")
     return "".join(h)
 
 
-# Keeps the page current on a phone: reloads every 15 minutes while it's on
-# screen, and when you come back to it after 5 minutes or more away.
+# Keeps the page current on a phone: Kalshi's prices every minute through
+# /api/prices (a Cloudflare Pages Function that reads public market data, no
+# key), the whole page every 20 minutes, and "New" badges kept on this phone.
 # Email apps ignore scripts, so the emailed copy is unaffected.
-REFRESH_JS = """<script>(function(){
-var loaded=Date.now(),MIN=60000;
-function reload(){if(navigator.onLine!==false)location.reload();}
-setInterval(function(){if(!document.hidden)reload();},15*MIN);
+LIVE_JS = r"""<script>(function(){
+var RATE=__RATE__,EVERY=60000,MIN=60000,loaded=Date.now(),lastOk=0,busy=false;
+var live=document.getElementById('live');
+function fee(p,n){n=Math.max(1,Math.round(n||1));var raw=RATE*n*p*(1-p);return Math.ceil(Number((raw*100).toFixed(6)))/100/n;}
+function c(x){return Math.round(x*100)+'¢';}
+function pct(x){return x>=0.995?'99%+':x<0.005?'under 1%':Math.round(x*100)+'%';}
+function money(v){return (v>=0?'+':'−')+'$'+Math.abs(v).toFixed(2);}
+function q(el,s){return el.querySelector(s);}
+function set(el,s,t){var e=q(el,s);if(e)e.textContent=t;}
+function note(el,t,bad){var n=q(el,'.livenote');if(!n)return;n.hidden=!t;n.textContent=t||'';n.className='livenote'+(bad?' bad':'');}
+function ago(){
+  if(!live)return;
+  if(!lastOk){live.textContent='Prices from '+live.dataset.stamp;live.className='live';return;}
+  var s=Math.round((Date.now()-lastOk)/1000);
+  live.textContent='Live prices · '+(s<45?'just now':Math.round(s/60)+' min ago');
+  live.className='live on'+(s>300?' old':'');
+}
+function apply(prices){
+  document.querySelectorAll('[data-live]').forEach(function(el){
+    var m=prices[el.dataset.tk];if(!m)return;
+    var yes=el.dataset.side==='yes',open=!m.status||m.status==='active'||m.status==='open';
+    if(el.dataset.live==='pick'){
+      var ask=yes?m.ya:m.na,was=Number(el.dataset.price),prob=Number(el.dataset.prob);
+      if(!open){note(el,'Kalshi has closed this market.',true);el.classList.add('stale');return;}
+      if(ask==null||ask<=0||ask>=1){note(el,'No one is selling this right now.',true);return;}
+      set(el,'.lc',c(ask));set(el,'.lp',pct(ask));
+      var ev=prob-ask-fee(ask,10),ten=ev*10/ask;
+      set(el,'.lg',money(ten));
+      var g=q(el,'.lg');if(g)g.className='lg '+(ten>=0?'won':'lost');
+      if(ev<=0){el.classList.add('stale');note(el,'At '+c(ask)+' it’s no longer worth it (it was a pick at '+c(was)+').',true);}
+      else{el.classList.remove('stale');note(el,Math.abs(ask-was)>=0.01?'Price now '+c(ask)+', was '+c(was)+'.':'',false);}
+    }else{
+      var bid=yes?m.yb:m.nb,n=Number(el.dataset.n)||0,paid=el.dataset.paid===''?null:Number(el.dataset.paid);
+      if(m.result==='yes'||m.result==='no'){set(el,'.ls',m.result===el.dataset.side?'Settled: won':'Settled: lost');set(el,'.lgain','');return;}
+      if(!bid){set(el,'.ls','No buyers now');set(el,'.lgain','');return;}
+      set(el,'.ls','Sells for '+c(bid));
+      if(paid!=null&&n){var v=(bid-fee(bid,n)-paid)*n,e=q(el,'.lgain');
+        if(e)e.innerHTML='<span class="'+(v>=0?'won':'lost')+'">'+money(v)+' if sold</span>';}
+    }
+  });
+}
+function refresh(){
+  if(busy||document.hidden)return;
+  var seen={},t=[];
+  document.querySelectorAll('[data-live]').forEach(function(el){var k=el.dataset.tk;if(k&&!seen[k]&&t.length<200){seen[k]=1;t.push(k);}});
+  if(!t.length||!window.fetch)return;
+  busy=true;
+  fetch('/api/prices?t='+encodeURIComponent(t.join(',')),{credentials:'same-origin',cache:'no-store'})
+    .then(function(r){if(!r.ok)throw r.status;return r.json();})
+    .then(function(d){apply(d.prices||{});lastOk=Date.now();ago();})
+    .catch(function(){ago();})
+    .then(function(){busy=false;});
+}
+// New: picks you haven't seen on this phone before. Falls back to "new this hour".
+var KEY='kw-seen-v1',seen=null;
+try{seen=JSON.parse(localStorage.getItem(KEY)||'null');}catch(e){seen=null;}
+var cards=document.querySelectorAll('.pick[data-key]');
+if(seen){cards.forEach(function(el){var b=q(el,'.newb'),isNew=!seen[el.dataset.key];el.dataset.new=isNew?'1':'0';if(b)b.hidden=!isNew;});}
+document.querySelectorAll('.day').forEach(function(d){var nc=q(d,'.newc');if(nc)nc.textContent=d.querySelectorAll('.pick[data-new="1"]').length;});
+setTimeout(function(){
+  if(document.hidden)return;
+  try{var s=seen||{},now=Date.now();
+    cards.forEach(function(el){s[el.dataset.key]=now;});
+    for(var k in s){if(now-s[k]>14*864e5)delete s[k];}
+    localStorage.setItem(KEY,JSON.stringify(s));}catch(e){}
+},6000);
+// Highlight the tab for the section on screen.
+var tabs=document.querySelectorAll('.tabs a');
+function onScroll(){var cur=null;document.querySelectorAll('main section[id]').forEach(function(s){if(s.getBoundingClientRect().top<140)cur=s.id;});
+  tabs.forEach(function(a){a.classList.toggle('cur',a.dataset.tab===(cur||'picks'));});}
+window.addEventListener('scroll',onScroll,{passive:true});onScroll();
+// Prices every minute while the page is on screen; the whole page (new picks) every 20.
+refresh();
+setInterval(refresh,EVERY);setInterval(ago,15000);
+setInterval(function(){if(!document.hidden&&navigator.onLine!==false)location.reload();},20*MIN);
 document.addEventListener('visibilitychange',function(){
-  if(!document.hidden&&Date.now()-loaded>5*MIN)reload();});
+  if(document.hidden)return;
+  if(Date.now()-loaded>10*MIN&&navigator.onLine!==false){location.reload();return;}
+  if(Date.now()-lastOk>30000)refresh();
+});
 })();</script>"""
 
 
@@ -650,17 +746,34 @@ def _stations(cfg):
     return {c["name"]: c.get("station_name") for c in cfg.get("cities") or [] if c.get("station_name")}
 
 
-def _pick_card(p, cfg, today=None, mine=None):
+def _live_attrs(p, kind):
+    """data- attributes the page's live-price script reads."""
+    a = f" data-live='{kind}' data-tk='{E(p['ticker'] or '')}' data-side='{E(p['side'] or '')}'"
+    if kind == "pick":
+        a += (f" data-prob='{p['prob']:.4f}' data-price='{p['price']:.4f}'"
+              f" data-key='{E((p['ticker'] or '') + '|' + (p['side'] or ''))}'")
+    return a
+
+
+def _is_new(p):
+    keys = p.keys() if hasattr(p, "keys") else []
+    return "logged_run" in keys and p["logged_run"] == p["run_id"]
+
+
+def _pick_card(p, cfg, today=None, mine=None, long_shot=False):
     today = today or datetime.now(EASTERN).date()
     d = describe(p, _stations(cfg))
     side = p["side"]
-    word = day_word(p["market_date"], today)
-    when = f"<b>{word}</b> · " if word else ""
-    when += E(nice_day(p["market_date"]))
+    when = ""
     if d["time"]:
-        when += f" · {E(d['time'].split(' ', 1)[-1])}"
-    h = ["<div class='card'>"]
-    h.append(f"<div class='head'>{league_chip(p['category'], p['city'])}<span class='date'>{when}</span></div>")
+        when = E(d['time'].split(' ', 1)[-1])
+    new = 1 if _is_new(p) else 0
+    h = [f"<div class='card pick'{_live_attrs(p, 'pick')} data-new='{new}'>"]
+    chips = league_chip(p['category'], p['city'])
+    if long_shot:
+        chips += " <span class='chip chip-ls'>Long shot</span>"
+    h.append(f"<div class='head'><span>{chips}<span class='newb'{'' if new else ' hidden'}>New</span></span>"
+             f"<span class='date'>{when}</span></div>")
     note = _mine_note(p["ticker"], side, mine)
     if note:
         h.append(f"<div class='minerow'>{note}</div>")
@@ -671,8 +784,9 @@ def _pick_card(p, cfg, today=None, mine=None):
     ten = (p["ev_cents"] / 100) * (10 / p["price"]) if p["price"] else 0
     h.append("<div class='stats'>"
              f"<div><b>{_pct(p['prob'])}</b><span>App's chance</span></div>"
-             f"<div><b>{_pct(p['price'])}</b><span>Kalshi's chance ({_c(p['price'])})</span></div>"
-             f"<div class='gain'><b>+${ten:.2f}</b><span>Expected gain on $10</span></div></div>")
+             f"<div><b class='lp'>{_pct(p['price'])}</b><span>Kalshi's chance (<span class='lc'>{_c(p['price'])}</span>)</span></div>"
+             f"<div class='gain'><b class='lg'>+${ten:.2f}</b><span>Expected gain on $10</span></div></div>"
+             "<div class='livenote' hidden></div>")
     h.append(f"<div class='vs'><span class='app' style='width:{p['prob'] * 100:.0f}%'></span>"
              f"<span class='k' style='left:{min(p['price'], 0.99) * 100:.0f}%'></span></div>"
              "<div class='vslegend'><span>Bar: the app</span><span>Line: Kalshi</span></div>")
@@ -833,7 +947,7 @@ def render_waiting(g, cfg, today):
 
 def render_practice(g, cfg):
     """The app's own record on its practice picks, in plain words."""
-    out = ["<h2 id='record'>How the app's picks have done</h2>"
+    out = ["<section id='record'><h2>App's record</h2>"
            "<p class='sub'>Pretend bets the app logs on every pick, so you can see whether to trust it. "
            "No real money.</p><div class='card'>"]
     t = g["totals"]
@@ -879,7 +993,7 @@ def render_practice(g, cfg):
         out.append(f"<p class='plain'>No results yet. {g['open']} practice bet(s) are waiting to finish "
                    "(weather the morning after, games once they end).</p>")
         out.append(render_waiting(g, cfg, _today(g)))
-    out.append("</div>")
+    out.append("</div></section>")
     return "".join(out)
 
 
@@ -887,7 +1001,7 @@ def render_calibration(cal):
     """Weather only: when the app said a range had X% chance, how often did it happen?"""
     if not cal:
         return ""
-    h = ["<h2 id='honest'>Is the app's weather math honest?</h2>"
+    h = ["<h3 id='honest' class='sech'>Is the app's weather math honest?</h3>"
          "<p class='sub'>Every day the app gives each high-temperature range a chance. This checks those "
          "chances against what actually happened.</p><div class='card'>"]
     for c in cal:
@@ -929,78 +1043,191 @@ def _row_title(n, cfg, mine=None):
             f"{E(nice_day(n['market_date']))}</span>" + (f"<br>{note}" if note else ""))
 
 
+def _day_of(dstr, today):
+    try:
+        d = date.fromisoformat(dstr) if dstr else None
+    except (TypeError, ValueError):
+        d = None
+    if d is not None and d < today:
+        d = today  # still open, so it's something you can act on today
+    return d
+
+
+def _day_label(d, today):
+    if d is None:
+        return "Date not listed", ""
+    n = (d - today).days
+    nice = f"{d.strftime('%a %b')} {d.day}"
+    if n == 0:
+        return "Today", nice
+    if n == 1:
+        return "Tomorrow", nice
+    return nice, ""
+
+
+def _by_day(items, day_fn, today):
+    """[(date or None, [items])], today first, unknown dates last."""
+    groups = defaultdict(list)
+    for it in items:
+        groups[_day_of(day_fn(it), today)].append(it)
+    return sorted(groups.items(), key=lambda kv: (kv[0] is None, kv[0] or today))
+
+
+def _day_head(d, today, count_words, day_id=""):
+    big, small = _day_label(d, today)
+    small = f" <span class='dsub'>{E(small)}</span>" if small else ""
+    return (f"<h3 class='dayh'{day_id}><span>{E(big)}{small}</span>"
+            f"<span class='dcount'>{count_words}</span></h3>")
+
+
+def render_picks(g, cfg, today):
+    picks = g["picks"]
+    cut = float(cfg["picks"].get("long_shot_below", 0.5))
+    likely = g.get("likely") or []
+    h = ["<section id='picks'><h2>Picks</h2>"]
+    if not picks and not likely:
+        h.append("<div class='card'>No picks right now. Nothing clears the bar after fees "
+                 f"({cfg['picks']['min_ev_cents']}¢ a contract for weather).</div></section>")
+        return "".join(h)
+    h.append("<p class='sub'>Grouped by the day each bet is about, so you can see what's on today. "
+             f"Most likely first; <b>Long shot</b> means under {cut:.0%} to win. <b>New</b> marks picks "
+             "you haven't seen yet. Kalshi's prices refresh every minute while the page is open.</p>")
+    all_items = [("pick", p) for p in picks] + [("likely", n) for n in likely]
+    for d, items in _by_day(all_items, lambda it: it[1]["market_date"], today):
+        ps = [p for k, p in items if k == "pick"]
+        lk = [n for k, n in items if k == "likely"]
+        better = sorted((p for p in ps if p["prob"] >= cut), key=lambda p: (-p["prob"], -p["ev_cents"]))
+        longs = sorted((p for p in ps if p["prob"] < cut), key=lambda p: -p["ev_cents"])
+        new = sum(1 for p in ps if _is_new(p))
+        words = f"{len(ps)} pick{'s' if len(ps) != 1 else ''}" if ps else "small-gain bets"
+        words += f" · <span class='newc'>{new}</span> new" if ps else ""
+        h.append(f"<div class='day'>{_day_head(d, today, words)}")
+        h.extend(_pick_card(p, cfg, today, g.get('mine')) for p in better)
+        h.extend(_pick_card(p, cfg, today, g.get('mine'), long_shot=True) for p in longs)
+        if lk:
+            h.append("<div class='card'><div class='kind'>Likely, small gain</div>")
+            for n in lk:
+                ten = n["ev_cents"] / 100 * (10 / n["price"]) if n["price"] else 0
+                h.append(f"<div class='betrow pick'{_live_attrs(n, 'pick')} data-new='0'>"
+                         f"<div class='bl'>{_row_title(n, cfg, g.get('mine'))}"
+                         "<div class='livenote' hidden></div></div>"
+                         f"<div class='br'><b>{_pct(n['prob'])}</b> <span class='mini'>app</span><br>"
+                         f"<span class='mini'>Kalshi <span class='lc'>{_c(n['price'])}</span></span><br>"
+                         f"<span class='won lg'>+${ten:.2f}</span> <span class='mini'>on $10</span></div></div>")
+            lkc = cfg["picks"].get("likely") or {}
+            h.append(f"<p class='muted'>At least {float(lkc.get('min_prob', 0.8)):.0%} to win and ahead after "
+                     "the fee, but by less than a pick. One loss can wipe out several wins, so keep them "
+                     "small.</p></div>")
+        h.append("</div>")
+    h.append("</section>")
+    return "".join(h)
+
+
+def render_combos(g, cfg):
+    """Combos get their own section: yours first, then the closest the app found."""
+    cc = cfg.get("combos") or {}
+    if not cc.get("enabled"):
+        return ""
+    co = ((g["notes"].get("counts") or {}).get("_combos") or {})
+    mk = co.get("markup")
+    h = ["<section id='combos'><h2>Combos</h2>"]
+    pick_n = sum(1 for p in g["picks"] if p["category"] == "combo")
+    if pick_n:
+        lead = f"{pick_n} combo{'s are' if pick_n != 1 else ' is'} in the picks above."
+    else:
+        lead = "No combo is good enough to pick right now."
+    if mk and mk > 1.02:
+        lead += (f" Kalshi usually charges about <b>{mk:.1f}×</b> what a combo's legs are worth on their own, "
+                 "so Yes on a combo starts well behind. That's why they almost never qualify.")
+    h.append(f"<p class='sub'>{lead}</p>")
+    mine = g["my_combos"]
+    h.append("<div class='card'><div class='kind'>Your open combos</div>")
+    if mine:
+        for r in mine[:15]:
+            legs = (f"Legs say {_pct(r['legs_prob'])}" if r["legs_prob"] is not None
+                    else f"{r['legs_priced']} of {r['legs']} legs priced")
+            same = " · same game, rough" if r["same_game"] else ""
+            side = (r["my_side"] or "yes")
+            bid = r["yes_bid"] if side == "yes" else (1 - r["yes_ask"] if r["yes_ask"] else None)
+            sell = f"Sells for {_c(bid)}" if bid else "No buyers now"
+            n = r["my_contracts"] or 0
+            gain = ""
+            if bid and r["paid"] is not None and n:
+                fee = fee_per_contract(bid, max(1, int(round(n))), float(cfg["picks"].get("fee_rate", 0.07)))
+                v = round((bid - fee - r["paid"]) * n, 2)
+                gain = f"<span class='{'won' if v >= 0 else 'lost'}'>{_money(v)} if sold</span>"
+            attrs = (f" data-live='bet' data-tk='{E(r['ticker'])}' data-side='{E(side)}' "
+                     f"data-n='{n}' data-paid='{r['paid'] if r['paid'] is not None else ''}'")
+            h.append(f"<div class='betrow'{attrs}><div class='bl'><div class='bh'>{E(r['label'] or r['ticker'])}</div>"
+                     f"<div class='mini'>{E(legs)}{same}</div>"
+                     f"<div class='muted'>Paid {_c(r['paid'])}</div></div>"
+                     f"<div class='br'><div class='muted ls'>{sell}</div><div class='lgain'>{gain}</div></div></div>")
+        h.append("<p class='muted'>Legs say: the combo's chance from each leg's own price now. "
+                 "Sells for: what a buyer pays this minute. Combos have wide gaps between buy and sell "
+                 "prices, which is why one drops in value as soon as you buy it.</p>")
+    else:
+        h.append("<p class='muted'>No open combos in your account right now.</p>")
+    h.append("</div>")
+    closest = g.get("closest", {}).get("combo")
+    if closest:
+        h.append("<div class='card'>" + _closest_table(closest, "Closest combos on Kalshi", "Legs say") + "</div>")
+    if co.get("scanned"):
+        h.append(f"<p class='muted'>This hour the app looked at {co.get('scanned', 0)} open combos and could "
+                 f"price every leg of {co.get('priced', 0)} ({co.get('same_game', 0)} from a single game, "
+                 "skipped because their legs move together).</p>")
+    h.append("</section>")
+    return "".join(h)
+
+
+TABS = [("picks", "Picks", "M4 12l5 5L20 6"),
+        ("mine", "My bets", "M4 7h16M4 12h16M4 17h10"),
+        ("combos", "Combos", "M9 7a4 4 0 100 10 4 4 0 000-10zM15 7a4 4 0 100 10 4 4 0 000-10z"),
+        ("record", "Record", "M5 19V11M12 19V5M19 19v-6"),
+        ("more", "More", "M6 12h.01M12 12h.01M18 12h.01")]
+
+
 def render_html(g, cfg, demo=False):
     run_time = datetime.fromisoformat(g["run"]["started_at"]).astimezone(EASTERN)
-    stamp = f"{run_time.strftime('%a %b')} {run_time.day}, {run_time.strftime('%I:%M %p').lstrip('0')} ET"
+    clock = run_time.strftime('%I:%M %p').lstrip('0')
+    stamp = f"{run_time.strftime('%a %b')} {run_time.day}, {clock} ET"
     today = run_time.date()
     h = [f"<!doctype html><html lang='en'><head><meta charset='utf-8'>"
-         f"<meta name='viewport' content='width=device-width,initial-scale=1'>"
-         f"{head_tags()}<title>{APP_NAME}</title><style>{CSS}</style></head><body><main>"]
-    h.append("<h1>Today's picks</h1>")
-    h.append(f"<p class='sub'>Updated {E(stamp)}, every hour 6 AM to 9 PM ET. Practice mode: "
-             "nothing is bet for you.</p>")
+         f"<meta name='viewport' content='width=device-width,initial-scale=1,viewport-fit=cover'>"
+         f"{head_tags()}<title>{APP_NAME}</title><style>{CSS}</style></head><body>"]
+    h.append(f"<header class='top'><div class='topin'><b>{APP_NAME}</b>"
+             f"<span id='live' class='live' data-stamp='{E(clock)}'>Prices from {E(clock)}</span></div></header>"
+             "<main>")
     if demo:
         h.append("<div class='banner'>Sample data. These markets and forecasts are made up to show "
                  "how the page works. Run <b>python run.py</b> for real ones.</div>")
 
     picks = g["picks"]
-    cut = float(cfg["picks"].get("long_shot_below", 0.5))
-    better = sorted((p for p in picks if p["prob"] >= cut), key=lambda p: (-p["prob"], -p["ev_cents"]))
-    long_shots = [p for p in picks if p["prob"] < cut]
-
+    todays = [p for p in picks if _day_of(p["market_date"], today) == today]
     t, b = g["totals"], g["bets"]
     rec = (f"<b class='{'won' if (t['pnl'] or 0) >= 0 else 'lost'}'>{_money(t['pnl'])}</b>"
            if t["n"] else "<b>–</b>")
     mine = (f"<b class='{'won' if b['all']['pnl'] >= 0 else 'lost'}'>{_money(b['all']['pnl'])}</b>"
             if b and b["all"]["n"] else "<b>–</b>")
-    h.append(f"<div class='summary'><div><b>{len(better)}</b><span>picks at {cut:.0%}+</span></div>"
-             f"<div>{rec}<span>app's practice record</span></div>"
-             f"<div>{mine}<span>your real bets</span></div></div>")
-    nav = [("likely-picks", "Picks"), ("long-shots", "Long shots") if long_shots else None,
-           ("open-bets", "Open bets"), ("your-bets", "Finished bets"), ("record", "App's record"),
-           ("close", "Almost picks") if g["near"] else None, ("ranges", "Temperature odds"),
-           ("checked", "Sports checked"), ("honest", "Odds check")]
-    h.append("<nav class='nav'>" + "".join(f"<a href='#{i}'>{n}</a>" for i, n in (x for x in nav if x)) + "</nav>")
+    h.append(f"<div class='summary'><a href='#picks'><b>{len(todays)}</b><span>picks for today</span></a>"
+             f"<a href='#mine'>{mine}<span>your real bets</span></a>"
+             f"<a href='#record'>{rec}<span>app's practice</span></a></div>")
+    h.append(f"<p class='sub'>Picks update every hour, 6 AM to 9 PM ET (last at {E(stamp)}). "
+             "Practice mode: nothing is bet for you.</p>")
 
-    h.append("<h2 id='likely-picks'>Better than even</h2>")
-    if better:
-        h.append(f"<p class='sub'>Bets the app gives at least {cut:.0%} to win, most likely first.</p>")
-        h.extend(_pick_card(p, cfg, today, g.get('mine')) for p in better)
-    elif picks:
-        h.append(f"<div class='card'>No picks at {cut:.0%} or better right now. The long shots are "
-                 "further down.</div>")
-    else:
-        h.append("<div class='card'>No picks right now. Nothing clears the bar after fees "
-                 f"({cfg['picks']['min_ev_cents']}¢ a contract for weather).</div>")
+    h.append(render_picks(g, cfg, today))
 
-    if g.get("likely"):
-        lk = cfg["picks"].get("likely") or {}
-        h.append("<h2>Likely, small gain</h2>"
-                 f"<p class='sub'>At least {float(lk.get('min_prob', 0.8)):.0%} to win and still ahead after "
-                 "the fee, just by less than a pick. Each pays little and one loss can wipe out several wins, "
-                 "so keep them small.</p><div class='card'>")
-        for n in g["likely"]:
-            ten = n["ev_cents"] / 100 * (10 / n["price"]) if n["price"] else 0
-            h.append(f"<div class='betrow'><div class='bl'>{_row_title(n, cfg, g.get('mine'))}</div>"
-                     f"<div class='br'><b>{_pct(n['prob'])}</b> <span class='mini'>app</span><br>"
-                     f"<span class='mini'>Kalshi {_c(n['price'])}</span><br>"
-                     f"<span class='won'>+${ten:.2f}</span> <span class='mini'>on $10</span></div></div>")
-        h.append("<p class='muted'>App: its chance the bet wins. Kalshi: the price, which is Kalshi's "
-                 "chance. +$ on $10: the expected gain after fees if you put $10 on it.</p></div>")
-
-    if long_shots:
-        h.append(f"<h2 id='long-shots'>Long shots</h2><p class='sub'>Under {cut:.0%} to win. They lose more "
-                 "often than they win but cost less than their chance, so they should come out ahead over "
-                 "many bets. Expect losing streaks, and keep them small.</p>")
-        h.extend(_pick_card(p, cfg, today, g.get('mine')) for p in long_shots)
-
-    h.append(render_open_bets(g["bets"]))
+    h.append("<section id='mine'><h2>My bets</h2>")
+    h.append(render_open_bets(g["bets"], g.get("bet_dates"), today))
     h.append(render_bets(g["bets"], cfg))
+    h.append("</section>")
+
+    h.append(render_combos(g, cfg))
     h.append(render_practice(g, cfg))
 
+    h.append("<section id='more'><h2>More</h2><p class='sub'>The detail behind the picks.</p>")
     if g["near"]:
-        h.append("<h2 id='close'>Almost picks</h2><p class='sub'>Weather bets that just missed the bar. "
-                 "Not recommended; they're here so you can see what nearly made it and why.</p>"
+        h.append("<h3 id='close' class='sech'>Almost picks</h3><p class='sub'>Weather bets that just missed "
+                 "the bar. Not recommended; they're here so you can see what nearly made it and why.</p>"
                  "<div class='card'>")
         for n in g["near"]:
             h.append(f"<div class='betrow'><div class='bl'>{_row_title(n, cfg, g.get('mine'))}"
@@ -1014,15 +1241,16 @@ def render_html(g, cfg, demo=False):
         groups[(d["city"], d["market_date"])].append(d)
     if groups:
         mine = g.get("mine") or {}
-        h.append("<h2 id='ranges'>Temperature odds</h2><p class='sub'>Every high-temperature range Kalshi "
-                 "offers, by city and day: how likely the day's high lands in each one. Tap a city to open "
-                 "it. Blue bar: the app's chance. Dark line: Kalshi's price.</p>")
+        h.append("<h3 id='ranges' class='sech'>Temperature odds</h3><p class='sub'>Every high-temperature "
+                 "range Kalshi offers, by city and day. Tap a city to open it. Blue bar: the app's chance. "
+                 "Dark line: Kalshi's price.</p>")
         for (city, md), rows in groups.items():
             st = _stations(cfg).get(city)
             top = max(rows, key=lambda r: r["prob"] or 0)
             held = any(mine.get((r["ticker"], sd), {}).get("open") for r in rows for sd in ("yes", "no"))
             badge = " <span class='mine'>✓ you bet</span>" if held else ""
-            h.append(f"<details><summary>🌡️ {E(city)} · {E(nice_day(md))}{badge}"
+            big, _ = _day_label(_day_of(md, today), today)
+            h.append(f"<details><summary>🌡️ {E(city)} · {E(big if big in ('Today', 'Tomorrow') else nice_day(md))}{badge}"
                      f"<div class='mini'>Most likely {E(top['label'])} ({_pct(top['prob'])})</div></summary>"
                      + (f"<p class='muted'>Official reading at {E(st)}.</p>" if st else "") + "<table>")
             h.append("<tr><th>High</th><th></th><th class='r'>App</th><th class='r'>Kalshi</th></tr>")
@@ -1041,17 +1269,22 @@ def render_html(g, cfg, demo=False):
                      "are usually close. Where they're far apart, trust Kalshi more.</p></details>")
 
     h.append(render_sports_combos(g, cfg))
-
     h.append(render_calibration(g["calibration"]))
 
     problems = g["notes"].get("problems") or []
     if problems:
-        h.append("<h2>Couldn't reach</h2><div class='card'><ul class='muted'>")
+        h.append("<h3 class='sech'>Couldn't reach</h3><div class='card'><ul class='muted'>")
         for p in problems[:12]:
             h.append(f"<li>{E(p)}</li>")
         h.append("</ul></div>")
+    h.append("</section>")
     h.append("<p class='foot'>Read-only: this app can't place, change or cancel a bet. "
-             "Odds are estimates, not advice.</p></main>" + REFRESH_JS + "</body></html>")
+             "Odds are estimates, not advice.</p></main>")
+    h.append("<nav class='tabs'>" + "".join(
+        f"<a href='#{i}' data-tab='{i}'><svg viewBox='0 0 24 24' aria-hidden='true'><path d='{d}'/></svg>"
+        f"<span>{n}</span></a>" for i, n, d in TABS
+        if i != "combos" or (cfg.get("combos") or {}).get("enabled")) + "</nav>")
+    h.append(LIVE_JS.replace("__RATE__", str(float(cfg["picks"].get("fee_rate", 0.07)))) + "</body></html>")
     return "".join(h)
 
 
