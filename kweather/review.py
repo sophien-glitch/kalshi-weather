@@ -243,6 +243,7 @@ def run_review(db, cfg, out=print):
             f"{' (app pick)' if r['followed_pick'] else ''}")
     _big_gaps(db, out)
     _vs_market(db, out)
+    _probe_positions(cfg)
     out("=== End of scorecard ===")
 
 
@@ -297,3 +298,59 @@ def _vs_market(db, out):
     out("-- Your bets held to the end: win rate vs the price you paid --")
     for k, d in sorted(my_bets_vs_price(db).items()):
         out(f"  {k}: {d['n']} held, won {d['win_rate']:.0%}, paid {d['paid']:.0%} on average")
+
+
+def _probe_positions(cfg):
+    """Temporary: newest fills, resting orders, open positions with live bids."""
+    from datetime import datetime, timezone
+    from .http import Http
+    from .fees import break_even_sell
+    from .sources.kalshi import KalshiClient, parse_market
+    from .sources.kalshi_account import KalshiAccount
+    print("\n=== PROBE: positions ===")
+    http = Http("kalshi-weather-app", timeout=25, retries=1)
+    k = KalshiClient(http, cfg["kalshi"]["base_urls"])
+    a = KalshiAccount(http, cfg["kalshi"]["base_urls"])
+    now = datetime.now(timezone.utc)
+    print("now", now.isoformat(timespec="seconds"))
+    fills = a.get("/portfolio/fills", {"limit": 25}).get("fills") or []
+    print("-- newest fills:", len(fills))
+    for f in fills[:25]:
+        print("  ", f.get("created_time"), f.get("ticker"), f.get("side"), f.get("action"),
+              f.get("count_fp") or f.get("count"), f.get("yes_price_dollars"), f.get("no_price_dollars"),
+              "fee", f.get("fee_cost"))
+    try:
+        od = a.get("/portfolio/orders", {"status": "resting", "limit": 100}).get("orders") or []
+        print("-- resting orders:", len(od))
+        for o in od:
+            print("  ", o.get("created_time"), o.get("ticker"), o.get("side"), o.get("action"),
+                  "remaining", o.get("remaining_count_fp") or o.get("remaining_count"),
+                  "yes", o.get("yes_price_dollars"), "no", o.get("no_price_dollars"))
+    except Exception as e:
+        print("orders error", e)
+    try:
+        ps = a.get("/portfolio/positions", {"count_filter": "position", "limit": 200}).get("market_positions") or []
+    except Exception as e:
+        print("positions error", e); ps = []
+    print("-- open positions:", len(ps))
+    for p in ps:
+        n = float(p.get("position_fp") or p.get("position") or 0)
+        if not n:
+            continue
+        t = p.get("ticker")
+        side = "yes" if n > 0 else "no"
+        n = abs(n)
+        cost = float(p.get("market_exposure_dollars") or 0)
+        fees = float(p.get("fees_paid_dollars") or 0)
+        try:
+            raw = k.market(t); m = parse_market(raw)
+        except Exception as e:
+            print("  ", t, "market error", e); continue
+        bid = m["yes_bid"] if side == "yes" else m["no_bid"]
+        ask = m["yes_ask"] if side == "yes" else m["no_ask"]
+        avg = cost / n if n else None
+        be = break_even_sell(round(avg, 2), n, fees) if avg else None
+        print("  ", t, "|", (raw.get("title") or "")[:80], "|", m["label"][:40], "|", side.upper(), n,
+              "| avg", None if avg is None else round(avg, 3), "fees", fees, "| bid", bid, "ask", ask,
+              "| be", be, "| status", m["status"], "| close", m["close_time"],
+              "| realized", p.get("realized_pnl_dollars"))

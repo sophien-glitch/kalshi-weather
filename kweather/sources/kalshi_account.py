@@ -24,7 +24,7 @@ from urllib.parse import urlparse
 
 from ..http import HttpError
 
-ALLOWED_PATHS = ("/portfolio/fills", "/portfolio/settlements")
+ALLOWED_PATHS = ("/portfolio/fills", "/portfolio/settlements", "/portfolio/positions", "/portfolio/orders")
 KEY_ID_ENV = "KALSHI_API_KEY_ID"
 KEY_ENV = "KALSHI_PRIVATE_KEY"
 KEY_FILE_ENV = "KALSHI_PRIVATE_KEY_FILE"
