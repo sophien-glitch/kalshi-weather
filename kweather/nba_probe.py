@@ -41,8 +41,16 @@ def probe(now=None):
     now = now or datetime.now(timezone.utc)
     a = (now - timedelta(days=30)).strftime("%Y%m%d")
     b = (now - timedelta(days=1)).strftime("%Y%m%d")
-    show("basketball/nba", f"{a}-{b}")
-    show("football/nfl", f"{(now - timedelta(days=60)).strftime('%Y%m%d')}-{b}")
+    for rng in (b, f"{(now - timedelta(days=6)).strftime('%Y%m%d')}-{b}"):
+        r = requests.get(f"{E}/basketball/nba/scoreboard", params={"dates": rng}, headers=UA, timeout=25)
+        print("nba", rng, r.status_code, len(r.json().get("events") or []) if r.ok else r.text[:100])
+    for prm in ({"dates": b}, {"seasontype": 2, "week": 11}, {"dates": "2026", "seasontype": 2, "week": 11}):
+        r = requests.get(f"{E}/football/nfl/scoreboard", params=prm, headers=UA, timeout=25)
+        print("nfl", prm, r.status_code, len(r.json().get("events") or []) if r.ok else r.text[:100],
+              (r.json().get("week") if r.ok else ""), (r.json().get("season") if r.ok else ""))
+    show("basketball/nba", b)
+    show("football/nfl", (now - timedelta(days=5)).strftime("%Y%m%d"))
+    return
     r = requests.get("https://official.nba.com/nba-injury-report-2026-27-season/", headers=UA, timeout=25)
     import re, io
     links = re.findall(r"https://ak-static\.cms\.nba\.com/referee/injury/Injury-Report_[\w-]+\.pdf", r.text)
