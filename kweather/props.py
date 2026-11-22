@@ -193,9 +193,21 @@ def run_props(up, run_id, environ=None):
         fetched = datetime.fromisoformat(rows[0]["fetched_at"]) if rows else up.now
         age_h = (up.now - fetched).total_seconds() / 3600
         when = fetched.astimezone(timezone(timedelta(hours=-5))).strftime("%I:%M %p").lstrip("0")
-        ew = float(sc.get("exact_line_weight", 0.15))
-        sw = float(sc.get("stretched_line_weight", 0.5))
+        ew = float(sc.get("exact_line_weight", 0.1))
+        sw = float(sc.get("stretched_line_weight", 0.25))
         kw = float(sc.get("kalshi_weight", 0.4))
+        ecap = float(sc.get("exact_max_shift", 0.03))
+        scap = float(sc.get("stretched_max_shift", 0.05))
+        r_gap = float(sc.get("recent_only_max_gap", 0.2))
+        r_extra = float(sc.get("recent_only_extra_cents", 2))
+        full_n = float(sc.get("full_weight_games", 12))
+
+        def nudge(base, form, w, cap):
+            """Moves a price toward the recent-games rate, by less when there are fewer games
+            to go on, and never by more than `cap`: books already know most of what recent
+            games say (and things they don't, like a new role)."""
+            shift = w * min(1.0, form["n"] / full_n) * (form["p"] - base)
+            return base + max(-cap, min(cap, shift))
         min_minutes = float(sc.get("min_minutes", 12))
         q_extra = float(sc.get("questionable_extra_cents", 4))
         tm_extra = float(sc.get("teammate_out_extra_cents", 3))
@@ -250,10 +262,10 @@ def run_props(up, run_id, environ=None):
                     if hit:
                         p_over, line, nbooks, start_s = hit["p_over"], hit["line"], hit["books"], hit["start"]
                         if form:
-                            p_over = (1 - ew) * p_over + ew * form["p"]
+                            p_over = nudge(p_over, form, ew, ecap)
                     elif near is not None:
                         line, nbooks, start_s, estimated, kind = near["line"], near["books"], near["start"], True, "stretched"
-                        p_over = (1 - sw) * p_est + sw * form["p"] if form else p_est
+                        p_over = nudge(p_est, form, sw, scap) if form else p_est
                     elif form:
                         # No sportsbook line at all (common for bench players): recent games, leaning
                         # on Kalshi's own price because 12 games is a small sample.
@@ -267,11 +279,12 @@ def run_props(up, run_id, environ=None):
                         ya, yb = m.get("yes_ask"), m.get("yes_bid")
                         if ya is None or yb is None:
                             continue
-                        model = form["p"]
-                        if abs(model - (ya + yb) / 2) > est_max_gap:
+                        model, mid = form["p"], (ya + yb) / 2
+                        if abs(model - mid) > r_gap:
+                            # Far from Kalshi's price: more likely a role change than a find.
                             c["estimate_skipped"] = c.get("estimate_skipped", 0) + 1
                             continue
-                        p_over = (1 - kw) * model + kw * (ya + yb) / 2
+                        p_over = mid + (1 - kw) * min(1.0, form["n"] / full_n) * (model - mid)
                     else:
                         continue
                     if estimated and kind == "stretched" and too_far_from_kalshi(p_over, m, est_max_gap):
@@ -340,6 +353,7 @@ def run_props(up, run_id, environ=None):
                     if shaky:
                         bar += q_extra
                     if kind == "recent":
+                        bar += r_extra
                         version = RECENT_ONLY_VERSION
                     elif form:
                         version = STATS_ESTIMATE_VERSION if estimated else STATS_VERSION
