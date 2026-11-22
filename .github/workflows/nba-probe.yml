@@ -1,0 +1,18 @@
+# Temporary: checks which free NBA/NFL data sources the cloud runner can reach. Delete after.
+name: NBA probe
+on:
+  push:
+    branches: [nba-stats-probe]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install requests pypdf
+      - run: python -c "from kweather.nba_probe import probe; probe()"
