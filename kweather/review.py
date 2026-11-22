@@ -265,6 +265,23 @@ def _big_gaps(db, out, gap=0.3):
     est = sum(1 for p in picks if (p["reason"] or "").startswith("Estimated"))
     cons = sum(1 for p in picks if "consensus line" in (p["reason"] or ""))
     out(f"-- Prop picks this run: {len(picks)}, {est} estimated from a nearby line, {cons} from the consensus line only --")
+    opens = db.q("""SELECT * FROM bet_results WHERE status IN ('open','waiting') AND ticker IS NOT NULL
+                    AND (ticker LIKE 'KXNBAPTS%' OR ticker LIKE 'KXNBAREB%' OR ticker LIKE 'KXNBAAST%'
+                         OR ticker LIKE 'KXNBA3PT%' OR ticker LIKE 'KXNFLPASS%' OR ticker LIKE 'KXNFLRSH%'
+                         OR ticker LIKE 'KXNFLREC%' OR ticker LIKE 'KXNFLRUSH%' OR ticker LIKE 'KXNFLANYTD%'
+                         OR ticker LIKE 'KXNFL%YDS%' OR kind LIKE '%prop%')""")
+    out(f"-- Your open player props: {len(opens)} --")
+    for b in opens:
+        ev = db.q("""SELECT side, prob, price, flagged, reason FROM evaluations WHERE run_id=? AND ticker=?
+                     ORDER BY side=? DESC LIMIT 1""", (run[0]["id"], b["ticker"], b["side"]))
+        line = f"  {b['ticker']} you {(b['side'] or '').upper()} {b['contracts']} at {b['price']}, kind={b['kind']}"
+        if ev:
+            e = ev[0]
+            p = e["prob"] if e["side"] == b["side"] else 1 - e["prob"]
+            line += f" | app says your side {p:.0%}; why: {(e['reason'] or '')[:150]}"
+        else:
+            line += " | app didn't price it this run"
+        out(line)
     if not rows:
         return
     out(f"-- Player-prop picks {gap:.0%}+ apart from Kalshi, with the book lines behind them --")
