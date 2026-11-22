@@ -53,12 +53,13 @@ class Likely(unittest.TestCase):
 
 
 class SellOrHold(unittest.TestCase):
-    def advice(self, prob, bid, ev_side="yes"):
+    def advice(self, prob, bid, ev_side="yes", paid=0.40):
         with tempfile.TemporaryDirectory() as d:
             db = DB(os.path.join(d, "t.db"))
-            db.x("""INSERT INTO evaluations (run_id, category, ticker, side, prob) VALUES (1,'sports','T',?,?)""",
-                 (ev_side, prob))
-            rows = [{"status": "open", "ticker": "T", "side": "yes", "contracts": 10, "price": 0.40,
+            if prob is not None:
+                db.x("""INSERT INTO evaluations (run_id, category, ticker, side, prob) VALUES (1,'sports','T',?,?)""",
+                     (ev_side, prob))
+            rows = [{"status": "open", "ticker": "T", "side": "yes", "contracts": 10, "price": paid,
                      "bid_now": bid}]
             return sell_advice(db, 1, rows, load_config())["T"]
 
@@ -71,7 +72,28 @@ class SellOrHold(unittest.TestCase):
         self.assertEqual(self.advice(0.80, 0.60)["call"], "hold")
 
     def test_close_call(self):
-        self.assertEqual(self.advice(0.68, 0.70)["call"], "even")
+        self.assertEqual(self.advice(0.68, 0.70, paid=0.65)["call"], "even")
+
+    def test_near_sure_says_hold_even_if_the_app_is_lower(self):
+        # Kalshi's buyers pay 95c (the game is nearly won); the app's pre-game 85% is stale.
+        a = self.advice(0.85, 0.95)
+        self.assertEqual((a["call"], a["why"]), ("hold", "near_sure"))
+
+    def test_far_from_kalshi_goes_by_kalshi_not_sell(self):
+        # The app says 40% but buyers pay 70c: it's likely missing the score, so no Sell.
+        a = self.advice(0.40, 0.70, paid=0.65)
+        self.assertEqual((a["call"], a["why"]), ("even", "stale"))
+
+    def test_take_profit_when_well_up_and_still_swingy(self):
+        a = self.advice(0.66, 0.65, paid=0.35)
+        self.assertEqual((a["call"], a["why"]), ("take", "take_profit"))
+        self.assertGreater(a["gain"], 2.5)
+
+    def test_no_take_profit_when_the_app_sees_real_value_in_holding(self):
+        self.assertEqual(self.advice(0.80, 0.65, paid=0.35)["call"], "hold")
+
+    def test_take_profit_works_without_an_app_price(self):
+        self.assertEqual(self.advice(None, 0.60, paid=0.30)["call"], "take")
 
     def test_uses_the_other_side_when_only_that_was_priced(self):
         self.assertEqual(self.advice(0.20, 0.70, ev_side="no")["call"], "hold")  # Yes worth 80%
