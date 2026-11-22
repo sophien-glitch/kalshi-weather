@@ -254,6 +254,17 @@ def _big_gaps(db, out, gap=0.3):
         return
     rows = db.q("""SELECT * FROM evaluations WHERE run_id=? AND category='props' AND flagged>0
                    AND ABS(prob - price) >= ?""", (run[0]["id"], gap))
+    for lg in db.q("SELECT DISTINCT league FROM props_lines"):
+        st = db.q("""SELECT COUNT(*) n, SUM(books>0) real, SUM(books>=2) two, MAX(fetched_at) at FROM props_lines
+                     WHERE league=? AND fetched_at=(SELECT MAX(fetched_at) FROM props_lines WHERE league=?)""",
+                  (lg["league"], lg["league"]))[0]
+        out(f"-- {lg['league']} prop lines at {st['at']}: {st['n']} lines, {st['real'] or 0} from real books, "
+            f"{st['two'] or 0} from 2+ books --")
+    picks = db.q("""SELECT e.city league, e.reason FROM evaluations e WHERE e.run_id=? AND e.category='props'
+                    AND e.flagged>0""", (run[0]["id"],))
+    est = sum(1 for p in picks if (p["reason"] or "").startswith("Estimated"))
+    cons = sum(1 for p in picks if "consensus line" in (p["reason"] or ""))
+    out(f"-- Prop picks this run: {len(picks)}, {est} estimated from a nearby line, {cons} from the consensus line only --")
     if not rows:
         return
     out(f"-- Player-prop picks {gap:.0%}+ apart from Kalshi, with the book lines behind them --")
