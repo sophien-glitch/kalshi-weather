@@ -26,12 +26,13 @@ def _close_price(db, ticker, side, created_at):
     return None if not r else 1 - r[0]["price"]
 
 
-def scorecard(db):
-    """{category: {...}} over settled practice picks, plus open picks' price moves."""
+def scorecard(db, since=None):
+    """{category: {...}} over settled practice picks, plus open picks' price moves.
+    With since (an ISO time), only picks first made at or after it."""
     out = defaultdict(lambda: {"n": 0, "won": 0, "paid": 0.0, "app": 0.0, "pnl": 0.0, "fees": 0.0,
                                "moves": [], "open_moves": [], "brier_app": 0.0, "brier_mkt": 0.0})
     rows = db.q("""SELECT category, ticker, side, prob, price, fee, result, pnl_dollars, created_at
-                   FROM picks WHERE price IS NOT NULL""")
+                   FROM picks WHERE price IS NOT NULL AND created_at >= ?""", (since or "",))
     for p in rows:
         c = out[p["category"] or "other"]
         close = _close_price(db, p["ticker"], p["side"], p["created_at"])

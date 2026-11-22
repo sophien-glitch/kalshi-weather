@@ -294,6 +294,28 @@ def _vs_market(db, out):
                      f"{d['moved_our_way']:.0%} our way ({d['moves_n']} picks incl. {d['open_n']} open)")
         out(line)
         out(f"    -> {d['verdict']}")
+    since = ((cfg_props_since()) or "")
+    if since:
+        d = scorecard(db, since=since).get("props")
+        out(f"-- Player props since the current method ({since}) --")
+        if not d:
+            out("  No prop picks yet")
+        else:
+            line = f"  {d['n']} settled, won {d['won']}, ${d['pnl']:+.2f} after fees"
+            if d["n"]:
+                line += f"; won {d['win_rate']:.0%} vs Kalshi's price {d['kalshi_said']:.0%} vs app {d['app_said']:.0%} (z {d['z']:+.1f})"
+            if d.get("moves_n"):
+                line += f"; price moved {d['move_cents']:+.1f}c after picks ({d['moves_n']} incl. {d['open_n']} open)"
+            out(line)
+            out(f"    -> {d['verdict']}")
     out("-- Your bets held to the end: win rate vs the price you paid --")
     for k, d in sorted(my_bets_vs_price(db).items()):
         out(f"  {k}: {d['n']} held, won {d['win_rate']:.0%}, paid {d['paid']:.0%} on average")
+
+
+def cfg_props_since():
+    try:
+        from .config import load_config
+        return (load_config().get("props") or {}).get("method_since")
+    except Exception:
+        return None

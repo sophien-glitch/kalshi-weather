@@ -197,6 +197,9 @@ sports:
 # "Player props"). Their free plan counts one per game fetched, 2,500 a month.
 # Every 8 hours, NBA uses roughly 900 a month and NFL a few hundred.
 props:
+  # When the current props method went live (book lines + recent games + injuries).
+  # The scorecard grades picks made since then separately from older ones.
+  method_since: "2026-11-22T01:48:00+00:00"
   enabled: true
   odds_key_env: SPORTSGAMEODDS_API_KEY   # the name of the secret, not the key itself
   odds_every_hours: 8          # ask for prop odds at most this often per league
