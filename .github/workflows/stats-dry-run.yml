@@ -1,0 +1,42 @@
+# Temporary: runs the update on a copy of the saved database to count prop changes. Publishes nothing, saves nothing.
+name: Stats dry run
+on:
+  push:
+    branches: [stats-dry-run]
+permissions:
+  contents: read
+jobs:
+  dry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - uses: actions/cache/restore@v6
+        with:
+          path: data/weather.db
+          key: weather-db-none
+          restore-keys: weather-db-
+      - name: Update (copy of the database, nothing published)
+        env:
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+          SPORTSGAMEODDS_API_KEY: ${{ secrets.SPORTSGAMEODDS_API_KEY }}
+        run: |
+          python run.py
+          python - <<'PY'
+          import sqlite3
+          db = sqlite3.connect("data/weather.db"); db.row_factory = sqlite3.Row
+          rid = db.execute("SELECT MAX(id) FROM runs").fetchone()[0]
+          print("\nPROP EVALS THIS RUN by model:")
+          for r in db.execute("SELECT city, model_version, COUNT(*) n, SUM(flagged=1) picks FROM evaluations WHERE run_id=? AND category='props' GROUP BY 1,2", (rid,)):
+              print(dict(r))
+          print("\nPROP PICKS THIS RUN:")
+          for r in db.execute("SELECT label, side, prob, price, ev_cents, model_version, reason FROM evaluations WHERE run_id=? AND category='props' AND flagged=1", (rid,)):
+              print(f"{r['side']} {r['label']} {r['prob']:.0%} at {r['price']*100:.0f}c +{r['ev_cents']:.1f}c [{r['model_version']}]\n    {r['reason'][-260:]}")
+          prev = db.execute("SELECT MAX(id) FROM runs WHERE id<?", (rid,)).fetchone()[0]
+          print("\nPREVIOUS RUN prop picks:", db.execute("SELECT city, COUNT(*) FROM evaluations WHERE run_id=? AND category='props' AND flagged=1 GROUP BY 1", (prev,)).fetchall())
+          print("\nINJURY ROWS:", db.execute("SELECT league, source, status, COUNT(*) FROM injury_reports GROUP BY 1,2,3").fetchall())
+          PY
