@@ -208,6 +208,8 @@ props:
   estimate_nearby: true
   estimate_max_spreads: 1.5    # how far from the book's line (in typical swings)
   estimate_min_ev_cents: 8     # bigger bar, because it's a rougher guess
+  estimate_min_line: 2.5       # don't stretch from tiny lines (0.5 or 1.5 assists): too lumpy to guess from
+  estimate_max_gap: 0.25       # skip a guess more than 25 points away from Kalshi's price
   leagues:
     - name: NBA
       game_series: KXNBAGAME   # the league's game series under sports: (must be on there)

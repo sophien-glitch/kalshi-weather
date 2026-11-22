@@ -92,6 +92,23 @@ class Estimates(unittest.TestCase):
         self.assertLess(hi, 0.3)
         self.assertGreater(far, 0.5)
 
+    def test_no_guess_from_placeholder_or_tiny_lines(self):
+        from kweather.props import estimate_over, nearby_line, too_far_from_kalshi
+        # Saturday's Neemias Queta pick: the only assists line was the odds site's own
+        # 0.5 at 50%, with no book behind it, stretched to Kalshi's 2+ as an 8% chance.
+        queta = [{"line": 0.5, "p_over": 0.5, "books": 0}]
+        self.assertLess(estimate_over(0.5, 0.5, 1.5, 1.0)[0], 0.1)
+        self.assertIsNone(nearby_line(queta, 1.5, 2, 2.5))
+        # A real book line that's too small to stretch from is skipped too.
+        self.assertIsNone(nearby_line([{"line": 1.5, "p_over": 0.4, "books": 5}], 2.5, 2, 2.5))
+        # A real, bigger line is used, closest first.
+        rows = [{"line": 6.5, "p_over": 0.5, "books": 4}, {"line": 9.5, "p_over": 0.3, "books": 3}]
+        self.assertEqual(nearby_line(rows, 7.5, 2, 2.5)["line"], 6.5)
+        # And a guess far from Kalshi's price is dropped.
+        self.assertTrue(too_far_from_kalshi(0.08, {"yes_bid": 0.62, "yes_ask": 0.66}, 0.25))
+        self.assertFalse(too_far_from_kalshi(0.55, {"yes_bid": 0.62, "yes_ask": 0.66}, 0.25))
+        self.assertFalse(too_far_from_kalshi(0.55, {"yes_bid": None, "yes_ask": 0.66}, 0.25))
+
     def test_player_team(self):
         from kweather.props import player_team
         codes = {"PHX": "Phoenix", "UTA": "Utah"}

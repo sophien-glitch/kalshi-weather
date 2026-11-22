@@ -298,7 +298,11 @@ When a sportsbook offers the exact same line (Kalshi's "25+" is an over/under at
 24.5), the app uses it directly. For nearby rungs ("20+" or "30+" when the books
 only offer 24.5) it stretches the books' line into an estimate, and the pick
 says so. Estimates are rougher, so they need a bigger gap (8¢, under `props:` in
-`config.yaml`) and only reach rungs close to the books' line. Kalshi has no
+`config.yaml`) and only reach rungs close to the books' line. The app only uses
+lines that at least two real sportsbooks list (the odds site's own consensus line
+can be a placeholder), never stretches from lines under 2.5 (a bench player's
+0.5 assists is too lumpy to guess from), and drops any estimate more than 25
+points away from Kalshi's price. Kalshi has no
 college player props, so those are NBA and NFL only. Sportsbook prop lines also move fast
 on injury and minutes news, so every prop pick says to check the injury report
 first. Picks are practice bets, tracked like the others; nothing is ever bought.
