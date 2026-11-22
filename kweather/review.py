@@ -243,6 +243,7 @@ def run_review(db, cfg, out=print):
             f"{' (app pick)' if r['followed_pick'] else ''}")
     _big_gaps(db, out)
     _vs_market(db, out)
+    _probe_tennis(cfg)
     out("=== End of scorecard ===")
 
 
@@ -297,3 +298,51 @@ def _vs_market(db, out):
     out("-- Your bets held to the end: win rate vs the price you paid --")
     for k, d in sorted(my_bets_vs_price(db).items()):
         out(f"  {k}: {d['n']} held, won {d['win_rate']:.0%}, paid {d['paid']:.0%} on average")
+
+
+def _probe_tennis(cfg):
+    """Temporary: what tennis markets Kalshi lists and whether ESPN has live set scores."""
+    from .http import Http
+    from .sources.kalshi import KalshiClient, parse_market
+    print("\n=== PROBE: tennis ===")
+    http = Http("kalshi-weather-app", timeout=25, retries=1)
+    k = KalshiClient(http, cfg["kalshi"]["base_urls"])
+    try:
+        s = k._get("/series", {"category": "Sports"}).get("series") or []
+        ten = [x for x in s if any(w in (x.get("ticker", "") + " " + x.get("title", "")).upper()
+                                   for w in ("ATP", "WTA", "TENNIS", "CHALLENGER", "ITF"))]
+        print("sports series:", len(s), "tennis-like:", len(ten))
+        for x in ten[:40]:
+            print("  ", x.get("ticker"), "|", x.get("title"), "|", x.get("frequency"))
+        for x in ten[:12]:
+            try:
+                ms = k.open_markets(x["ticker"])
+            except Exception as e:
+                print("  ", x["ticker"], "markets error", e)
+                continue
+            print("  --", x["ticker"], "open markets:", len(ms))
+            for m in ms[:4]:
+                p = parse_market(m)
+                print("      ", p["ticker"], "|", (m.get("title") or "")[:70], "|", p["label"][:30],
+                      "| yb", p["yes_bid"], "ya", p["yes_ask"], "| vol", p["volume"], "| close", p["close_time"],
+                      "| status", p["status"])
+    except Exception as e:
+        print("kalshi series error", e)
+    for tour in ("atp", "wta"):
+        try:
+            d = http.get_json(f"https://site.api.espn.com/apis/site/v2/sports/tennis/{tour}/scoreboard")
+            evs = d.get("events") or []
+            print(f"espn {tour}: events", len(evs))
+            n = 0
+            for ev in evs:
+                for grp in ev.get("groupings") or [ev]:
+                    for c in grp.get("competitions") or []:
+                        st = (c.get("status") or {}).get("type", {}).get("state")
+                        names = [(x.get("athlete") or {}).get("displayName") for x in c.get("competitors") or []]
+                        sets = [[ls.get("value") for ls in (x.get("linescores") or [])] for x in c.get("competitors") or []]
+                        if n < 6:
+                            print("   ", st, names, sets, c.get("date"))
+                        n += 1
+            print(f"   competitions: {n}")
+        except Exception as e:
+            print(f"espn {tour} error", e)
