@@ -17,6 +17,7 @@ is a practice bet.
 from datetime import datetime, timedelta, timezone
 from statistics import NormalDist
 
+from . import playerstats
 from .flag import about, evaluate
 from .sources.kalshi import parse_market
 from .sports import game_date, game_time
@@ -24,6 +25,12 @@ from .sources.sgo import STATS, fetch_events, norm_name, prop_lines, sgo_key
 
 MODEL_VERSION = "sportsbook-props-v1"
 ESTIMATE_VERSION = "sportsbook-props-estimate-v1"
+# With recent games and injury news (v2): exact book lines get a small share from
+# recent games; stretched lines are half recent games; no line at all = recent
+# games blended with Kalshi's price.
+STATS_VERSION = "props-books-recent-games-v2"
+STATS_ESTIMATE_VERSION = "props-estimate-recent-games-v2"
+RECENT_ONLY_VERSION = "props-recent-games-kalshi-v2"
 N01 = NormalDist()
 # How much a player's total typically swings around the usual number, as
 # spread = k * sqrt(line). Rough rules of thumb, used only to stretch a book's
@@ -124,6 +131,7 @@ def run_props(up, run_id, environ=None):
     out["key"] = bool(key)
     if not key:
         return out
+    sc = pc.get("stats") or {}
     every = float(pc.get("odds_every_hours", 8))
     lookahead = timedelta(hours=float(pc.get("lookahead_hours", 30)))
     min_books = int(pc.get("min_books", 2))
@@ -132,6 +140,11 @@ def run_props(up, run_id, environ=None):
     for lg in [x for x in (pc.get("leagues") or []) if x.get("enabled")]:
         name = lg["name"]
         c = out["leagues"].setdefault(name, {"markets": 0, "compared": 0, "picks": 0})
+        info = None
+        if sc.get("enabled") and lg.get("stats", True) and name in playerstats.SPORT:
+            lsc = {**sc, **((sc.get("by_league") or {}).get(name) or {})}
+            c["stats"] = playerstats.refresh(up, name, lsc)
+            info = playerstats.LeagueInfo(up.db, name, lsc, up.now)
         # This run's games for the league, from the sports step.
         games = [r["event_ticker"] for r in up.db.q(
             """SELECT DISTINCT event_ticker FROM market_snapshots
@@ -139,7 +152,7 @@ def run_props(up, run_id, environ=None):
         if not games:
             continue
         suffixes = {g.split("-", 1)[1] for g in games if "-" in g}
-        info = game_info(up.db, run_id, lg["game_series"])
+        ginfo = game_info(up.db, run_id, lg["game_series"])
 
         # Sportsbook prop lines: reuse the last fetch if it's recent enough.
         rows = latest_lines(up.db, name, since)
@@ -151,19 +164,20 @@ def run_props(up, run_id, environ=None):
                 if getattr(e, "status", None) in (401, 403):
                     msg = "the props key was refused; check the SPORTSGAMEODDS_API_KEY secret"
                 up.problems.append(f"{name} props: sportsbook odds unavailable ({msg})")
-                continue
-            batch = []
-            for ev in events:
-                lines, start = prop_lines(ev)
-                for (who, stat, line), (p, n) in lines.items():
-                    batch.append((up.now_iso, name, who, stat, line, p, n,
-                                  start.isoformat() if start else None))
-            up.db.many("INSERT INTO props_lines VALUES (?,?,?,?,?,?,?,?)", batch)
-            up.db.x("INSERT OR REPLACE INTO sports_meta VALUES (?,?,?,?)",
-                    (f"{name} props", up.now_iso, None, f"{len(events)} games"))
-            up.db.commit()
-            rows = latest_lines(up.db, name, since)
-        if not rows:
+                events = None
+            if events is not None:
+                batch = []
+                for ev in events:
+                    lines, start = prop_lines(ev)
+                    for (who, stat, line), (p, n) in lines.items():
+                        batch.append((up.now_iso, name, who, stat, line, p, n,
+                                      start.isoformat() if start else None))
+                up.db.many("INSERT INTO props_lines VALUES (?,?,?,?,?,?,?,?)", batch)
+                up.db.x("INSERT OR REPLACE INTO sports_meta VALUES (?,?,?,?)",
+                        (f"{name} props", up.now_iso, None, f"{len(events)} games"))
+                up.db.commit()
+                rows = latest_lines(up.db, name, since)
+        if not rows and info is None:
             continue
         book = {(r["player"], r["stat"], r["line"]): r for r in rows}
         by_player = {}
@@ -176,9 +190,28 @@ def run_props(up, run_id, environ=None):
         est_min_line = float(pc.get("estimate_min_line", 2.5))
         est_max_gap = float(pc.get("estimate_max_gap", 0.25))
         ks = dict(SPREAD_K, **(pc.get("spread_k") or {}))
-        fetched = datetime.fromisoformat(rows[0]["fetched_at"])
+        fetched = datetime.fromisoformat(rows[0]["fetched_at"]) if rows else up.now
         age_h = (up.now - fetched).total_seconds() / 3600
         when = fetched.astimezone(timezone(timedelta(hours=-5))).strftime("%I:%M %p").lstrip("0")
+        ew = float(sc.get("exact_line_weight", 0.1))
+        sw = float(sc.get("stretched_line_weight", 0.25))
+        kw = float(sc.get("kalshi_weight", 0.4))
+        ecap = float(sc.get("exact_max_shift", 0.03))
+        scap = float(sc.get("stretched_max_shift", 0.05))
+        r_gap = float(sc.get("recent_only_max_gap", 0.2))
+        r_extra = float(sc.get("recent_only_extra_cents", 2))
+        full_n = float(sc.get("full_weight_games", 12))
+
+        def nudge(base, form, w, cap):
+            """Moves a price toward the recent-games rate, by less when there are fewer games
+            to go on, and never by more than `cap`: books already know most of what recent
+            games say (and things they don't, like a new role)."""
+            shift = w * min(1.0, form["n"] / full_n) * (form["p"] - base)
+            return base + max(-cap, min(cap, shift))
+        min_minutes = float(sc.get("min_minutes", 12))
+        q_extra = float(sc.get("questionable_extra_cents", 4))
+        tm_extra = float(sc.get("teammate_out_extra_cents", 3))
+        starts = {r["player"]: r["start"] for r in rows}
 
         for kseries, stat_key in (lg.get("kalshi_series") or {}).items():
             stat = STATS.get(stat_key)
@@ -188,7 +221,7 @@ def run_props(up, run_id, environ=None):
                 except Exception as e:
                     up.problems.append(f"{name} props: Kalshi {kseries} unavailable ({e})")
                     break
-                g = info.get(suf) or {}
+                g = ginfo.get(suf) or {}
                 matchup = (f"{g['away']} at {g['home']}" if g.get("away") and g.get("home") else "")
                 for x in raw:
                     m = parse_market(x)
@@ -199,37 +232,74 @@ def run_props(up, run_id, environ=None):
                     c["markets"] += 1
                     player = kalshi_player(x)
                     who = norm_name(player)
+                    # Injury news first: nothing to price for a player who won't play.
+                    inj, inj_words = info.status(who) if info else (None, "")
+                    if inj == "out":
+                        c["injury_skipped"] = c.get("injury_skipped", 0) + 1
+                        continue
                     hit = book.get((who, stat, m["floor"]))
                     if hit and hit["books"] < min_books:
                         # Lines with no book behind them (the odds site's own consensus) can be
                         # placeholders, like 0.5 assists at 50%, so they aren't used.
                         hit = None
-                    estimated = False
-                    if hit:
-                        p_over, line, nbooks, start_s = hit["p_over"], hit["line"], hit["books"], hit["start"]
-                    elif est_on and by_player.get((who, stat)):
+                    form = info.form(who, stat_key, m["floor"], ks.get(stat_key, 1.0)) if info else None
+                    if form and stat_key in ("points", "rebounds", "assists", "threes") and \
+                            (form["minutes"] or 0) < min_minutes:
+                        form = None  # deep bench: a few minutes either way swings everything
+                    estimated, kind = False, "book"
+                    near = None
+                    if not hit and est_on and by_player.get((who, stat)):
                         # No book has this exact number: stretch the nearest line the books do have.
                         # Only from lines real books list (the odds site's own consensus line can be a
                         # placeholder, like 0.5 assists at 50%), and not from tiny lines, where a
                         # player's total is too lumpy for a bell curve.
                         near = nearby_line(by_player[(who, stat)], m["floor"], min_books, est_min_line)
-                        if near is None:
+                        if near is not None:
+                            p_est, dist = estimate_over(near["line"], near["p_over"], m["floor"],
+                                                        ks.get(stat_key, 1.0))
+                            if dist > est_max:
+                                near = None
+                    if hit:
+                        p_over, line, nbooks, start_s = hit["p_over"], hit["line"], hit["books"], hit["start"]
+                        if form:
+                            p_over = nudge(p_over, form, ew, ecap)
+                    elif near is not None:
+                        line, nbooks, start_s, estimated, kind = near["line"], near["books"], near["start"], True, "stretched"
+                        p_over = nudge(p_est, form, sw, scap) if form else p_est
+                    elif form:
+                        # No sportsbook line at all (common for bench players): recent games, leaning
+                        # on Kalshi's own price because 12 games is a small sample.
+                        line, nbooks, estimated, kind = None, 0, True, "recent"
+                        start_s = starts.get(who)
+                        if not start_s:
+                            st = info.start_for(info.team(who))
+                            if st is None:
+                                continue  # can't tell whether the game has started
+                            start_s = st.isoformat()
+                        ya, yb = m.get("yes_ask"), m.get("yes_bid")
+                        if ya is None or yb is None:
                             continue
-                        p_over, dist = estimate_over(near["line"], near["p_over"], m["floor"], ks.get(stat_key, 1.0))
-                        if dist > est_max:
-                            continue
-                        line, nbooks, start_s, estimated = near["line"], near["books"], near["start"], True
-                        # A rough guess that lands far from Kalshi's price is more likely wrong than a find.
-                        if too_far_from_kalshi(p_over, m, est_max_gap):
+                        model, mid = form["p"], (ya + yb) / 2
+                        if abs(model - mid) > r_gap:
+                            # Far from Kalshi's price: more likely a role change than a find.
                             c["estimate_skipped"] = c.get("estimate_skipped", 0) + 1
                             continue
+                        p_over = mid + (1 - kw) * min(1.0, form["n"] / full_n) * (model - mid)
                     else:
+                        continue
+                    if estimated and kind == "stretched" and too_far_from_kalshi(p_over, m, est_max_gap):
+                        # A rough guess that lands far from Kalshi's price is more likely wrong than a find.
+                        c["estimate_skipped"] = c.get("estimate_skipped", 0) + 1
                         continue
                     c["compared"] += 1
                     c["estimated"] = c.get("estimated", 0) + (1 if estimated else 0)
+                    if form:
+                        c["with_recent_games"] = c.get("with_recent_games", 0) + 1
+                    if kind == "recent":
+                        c["recent_games_only"] = c.get("recent_games_only", 0) + 1
                     start = datetime.fromisoformat(start_s) if start_s else None
                     started = start is not None and start <= up.now + timedelta(minutes=10)
-                    ctx = {"fresh": not started and age_h <= every + 1,
+                    ctx = {"fresh": not started and (kind == "recent" or age_h <= every + 1),
                            "stale_reason": "the game has started" if started else "sportsbook odds are out of date"}
                     words = STAT_WORDS.get(stat_key, stat_key)
                     over = int(m["floor"] + 0.5)
@@ -238,24 +308,65 @@ def run_props(up, run_id, environ=None):
                     label = f"{player}{f' ({team})' if team else ''} {over}+ {words}" + (f", {where}" if where else "")
                     m2 = dict(m, label=label, no_ask_size=m.get("yes_bid_size"))
                     src = (f"{nbooks} sportsbooks" if nbooks else "the sportsbooks' consensus line")
-                    how = (f"Estimated from the sportsbooks' line of {line:g} {words} (no book has {over}+ "
-                           "exactly, so this is a rougher guess)" if estimated else f"Going by {src}")
+                    if kind == "recent":
+                        how = "No sportsbook lists this player. Leaning on recent games and Kalshi's own price"
+                    elif estimated:
+                        how = (f"Estimated from the sportsbooks' line of {line:g} {words} (no book has {over}+ "
+                               "exactly, so this is a rougher guess)")
+                    else:
+                        how = f"Going by {src}"
+                    if kind != "recent":
+                        how += f" (odds read {when} ET, their cut removed)"
 
-                    def describe(side, prob, price, fee, ev_c, how=how, over=over, who=player, words=words):
+                    # What recent games and injury news add.
+                    notes, shaky, missed = [], inj == "questionable", None
+                    if form:
+                        notes.append(f"Last {form['n']} games: {over}+ in {form['hits']} of {form['n']}, "
+                                     f"averaging {form['avg']:.1f}" +
+                                     (f" in {form['minutes']:.0f} minutes" if form["minutes"] else ""))
+                    if info:
+                        missed = info.missed_lately(who)
+                        if missed and missed >= 2 and inj != "out":
+                            shaky = True
+                            notes.append(f"{player} sat out {missed} of the team's last 3 games, so minutes may be limited")
+                    if inj_words:
+                        notes.append(f"{player} is {inj_words}")
+                    mates = info.key_teammates_out(who, stat_key) if info else []
+                    if mates:
+                        notes.append(f"Out for {player}'s team: {', '.join(mates[:3])}, which can mean more chances for {player}")
+                    if shaky:
+                        c["injury_flagged"] = c.get("injury_flagged", 0) + 1
+                    if mates:
+                        c["teammate_flagged"] = c.get("teammate_flagged", 0) + 1
+                    extra = (". ".join(notes) + ".") if notes else "Check the injury report and minutes before trusting it."
+
+                    def describe(side, prob, price, fee, ev_c, how=how, over=over, who=player, words=words,
+                                 extra=extra):
                         what = f"{who} gets {over}+ {words}" if side == "yes" else f"{who} stays under {over} {words}"
-                        return (f"{how} (odds read {when} ET, their cut removed), {what} "
-                                f"{about(prob)} of the time. On Kalshi it's \"{who}: {over}+\". Kalshi sells "
-                                f"{side.title()} at {price * 100:.0f}¢. After the {fee * 100:.1f}¢ fee, that's about "
-                                f"{ev_c:.1f}¢ expected gain per contract. Check the injury report and minutes "
-                                "before trusting it.")
+                        return (f"{how}, {what} {about(prob)} of the time. On Kalshi it's \"{who}: {over}+\". "
+                                f"Kalshi sells {side.title()} at {price * 100:.0f}¢. After the {fee * 100:.1f}¢ fee, "
+                                f"that's about {ev_c:.1f}¢ expected gain per contract. {extra}")
 
                     gd = game_date(m["event_ticker"])
                     date = gd.isoformat() if gd else up.now.date().isoformat()
                     bar = est_bar if estimated else float(pc.get("min_ev_cents", 5))
-                    for e in evaluate(m2, p_over, ctx, up.cfg["picks"], describe_fn=describe, min_ev_cents=bar,
-                                      likely=not estimated):
-                        c["picks"] += up.record(run_id, "props", name, m2, date, e,
-                                                ESTIMATE_VERSION if estimated else MODEL_VERSION)
+                    if shaky:
+                        bar += q_extra
+                    if kind == "recent":
+                        bar += r_extra
+                        version = RECENT_ONLY_VERSION
+                    elif form:
+                        version = STATS_ESTIMATE_VERSION if estimated else STATS_VERSION
+                    else:
+                        version = ESTIMATE_VERSION if estimated else MODEL_VERSION
+                    evs = evaluate(m2, p_over, ctx, up.cfg["picks"], describe_fn=describe, min_ev_cents=bar,
+                                   likely=not (estimated or shaky))
+                    for e in evs:
+                        if mates and e["side"] == "no" and e["flagged"] == 1 and e["ev_cents"] < bar + tm_extra:
+                            # An under with a key teammate out needs a bigger cushion.
+                            e.update(flagged=0, reason=None,
+                                     skip_reason=f"a key teammate is out; under needs {bar + tm_extra:g}¢")
+                        c["picks"] += up.record(run_id, "props", name, m2, date, e, version)
         up.db.commit()
     return out
 
