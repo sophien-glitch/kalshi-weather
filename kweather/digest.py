@@ -519,7 +519,13 @@ def _finished_row(r):
     elif st == "lost":
         pill, word = "plost", "Lost"
     else:
-        pill, word = "psold", f"Sold at {_c(r['sold_price'])}" if r["sold_price"] is not None else "Sold"
+        at = f" at {_c(r['sold_price'])}" if r["sold_price"] is not None else ""
+        if pnl > 0:
+            pill, word = "pwon", f"Sold for a profit{at}"
+        elif pnl < 0:
+            pill, word = "plost", f"Sold at a loss{at}"
+        else:
+            pill, word = "psold", f"Sold{at}"
     val = ""
     if st in ("won", "lost") and r["city"] and r["settled_value"]:
         val = f"<div class='muted'>High was {E(str(r['settled_value']))}°</div>"
@@ -542,7 +548,7 @@ def render_bets(b, cfg):
             pass
     src = "your Kalshi account" if acct else "bets.csv"
     h = ["<h3 id='your-bets' class='sech'>Finished bets</h3>"
-         f"<p class='sub'>Every bet in {src} that's over: won, lost or sold early. App picks and your "
+         f"<p class='sub'>Every bet in {src} that's over: won, lost or sold early. A sale for more than you paid counts as coming out ahead. App picks and your "
          f"own calls, newest first. The ones that matched an app pick say so.{E(checked)}</p>"
          "<div class='card'>"]
     finished = [r for r in rows if r["status"] in ("won", "lost", "sold")]
@@ -553,10 +559,10 @@ def render_bets(b, cfg):
             h.append("<p class='muted'>No finished bets yet. Add a line to bets.csv after you place one, "
                      "and it shows up here once it's over.</p>")
     else:
-        rate = f"{a['won'] / a['n']:.0%}" if a["n"] else "–"
+        rate = f"{a['ahead'] / a['n']:.0%}" if a["n"] else "–"
         h.append("<div class='stats'>"
                  f"<div><b>{a['n']}</b><span>finished bets</span></div>"
-                 f"<div><b>{a['won']}</b><span>won ({rate})</span></div>"
+                 f"<div><b>{a['ahead']}</b><span>came out ahead ({rate})</span></div>"
                  f"<div class='{'gain' if a['pnl'] >= 0 else 'loss'}'><b>{_money(a['pnl'])}</b>"
                  "<span>after fees</span></div></div>")
         today = datetime.now(EASTERN).date()
@@ -570,9 +576,9 @@ def render_bets(b, cfg):
                  f"<div><span>Last 7 days ({n7} bet{'' if n7 == 1 else 's'})</span><b class='{'won' if p7 >= 0 else 'lost'}'>{_money(p7)}</b></div>")
         f, o = b["followed"], b["own"]
         if f["n"] and o["n"]:
-            h.append(f"<div><span>App picks you bet ({f['won']} of {f['n']} won)</span>"
+            h.append(f"<div><span>App picks you bet ({f['ahead']} of {f['n']} came out ahead)</span>"
                      f"<b class='{'won' if f['pnl'] >= 0 else 'lost'}'>{_money(f['pnl'])}</b></div>"
-                     f"<div><span>Your own calls ({o['won']} of {o['n']} won)</span>"
+                     f"<div><span>Your own calls ({o['ahead']} of {o['n']} came out ahead)</span>"
                      f"<b class='{'won' if o['pnl'] >= 0 else 'lost'}'>{_money(o['pnl'])}</b></div>")
         h.append("</div>")
         h.append("<h3>Newest first</h3>")
@@ -1179,10 +1185,10 @@ def _record_mine(g, cfg):
     if f.get("n") or o.get("n"):
         out.append("<div class='split'>")
         if f.get("n"):
-            out.append(f"<div><span>Real money on app picks ({f['won']} of {f['n']} won)</span>"
+            out.append(f"<div><span>Real money on app picks ({f['ahead']} of {f['n']} came out ahead)</span>"
                        f"<b class='{'won' if f['pnl'] >= 0 else 'lost'}'>{_money(f['pnl'])}</b></div>")
         if o.get("n"):
-            out.append(f"<div><span>Real money on your own calls ({o['won']} of {o['n']} won)</span>"
+            out.append(f"<div><span>Real money on your own calls ({o['ahead']} of {o['n']} came out ahead)</span>"
                        f"<b class='{'won' if o['pnl'] >= 0 else 'lost'}'>{_money(o['pnl'])}</b></div>")
         out.append("</div><p class='muted'>Your real results, after fees, from your Kalshi account. Each "
                    "bet is in <a href='#your-bets'>Your finished bets</a>.</p>")
@@ -1676,7 +1682,7 @@ def render_text(g, cfg):
         lines.append(f"Practice tracker: {t['w']} of {t['n']} won, ${t['pnl'] or 0:+.2f} after fees.")
     b = g.get("bets")
     if b and b["all"]["n"]:
-        lines.append(f"Your bets: {b['all']['won']} of {b['all']['n']} won, "
+        lines.append(f"Your bets: {b['all']['ahead']} of {b['all']['n']} came out ahead, "
                      f"${b['all']['pnl']:+.2f} after fees. {b['open']} open.")
     return "\n".join(lines)
 
