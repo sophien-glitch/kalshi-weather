@@ -25,7 +25,8 @@ jobs:
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
           SPORTSGAMEODDS_API_KEY: ${{ secrets.SPORTSGAMEODDS_API_KEY }}
         run: |
-          python run.py
+          sed -i 's/max_box_scores_per_run: 40/max_box_scores_per_run: 400/' config.yaml
+          time python run.py
           python - <<'PY'
           import sqlite3
           db = sqlite3.connect("data/weather.db"); db.row_factory = sqlite3.Row
@@ -37,6 +38,7 @@ jobs:
           for r in db.execute("SELECT label, side, prob, price, ev_cents, model_version, reason FROM evaluations WHERE run_id=? AND category='props' AND flagged=1", (rid,)):
               print(f"{r['side']} {r['label']} {r['prob']:.0%} at {r['price']*100:.0f}c +{r['ev_cents']:.1f}c [{r['model_version']}]\n    {r['reason'][-260:]}")
           prev = db.execute("SELECT MAX(id) FROM runs WHERE id<?", (rid,)).fetchone()[0]
-          print("\nPREVIOUS RUN prop picks:", db.execute("SELECT city, COUNT(*) FROM evaluations WHERE run_id=? AND category='props' AND flagged=1 GROUP BY 1", (prev,)).fetchall())
-          print("\nINJURY ROWS:", db.execute("SELECT league, source, status, COUNT(*) FROM injury_reports GROUP BY 1,2,3").fetchall())
+          print("\nPREVIOUS RUN prop picks:", [tuple(r) for r in db.execute("SELECT city, COUNT(*) FROM evaluations WHERE run_id=? AND category='props' AND flagged=1 GROUP BY 1", (prev,))])
+          print("\nINJURY ROWS:", [tuple(r) for r in db.execute("SELECT league, source, status, COUNT(*) FROM injury_reports GROUP BY 1,2,3")])
+          print("PLAYERS WITH GAMES:", [tuple(r) for r in db.execute("SELECT league, SUM(n>=8), SUM(n>=4), COUNT(*) FROM (SELECT league, norm, COUNT(*) n FROM player_games WHERE played=1 GROUP BY 1,2) GROUP BY 1")])
           PY
