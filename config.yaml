@@ -231,8 +231,12 @@ props:
     games_every_minutes: 110     # look for newly finished games at most this often
     injuries_every_minutes: 50   # injury news at most this often (about every run)
     max_box_scores_per_run: 40   # the first few runs fill in past weeks, a bit at a time
-    days_back: 45                # NBA: how far back to fill in
+    days_back: 30                # NBA: how far back to fill in (12 games is about 3 to 4 weeks)
     pause_seconds: 0.3           # polite pause between box score requests
+    by_league:                   # settings that differ by league
+      NFL:
+        last_games: 8            # one game a week, so fewer games to go on
+        min_games: 4
   leagues:
     - name: NBA
       game_series: KXNBAGAME   # the league's game series under sports: (must be on there)

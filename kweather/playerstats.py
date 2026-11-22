@@ -59,7 +59,8 @@ def _save_game(db, league, game_id, game_date, rows, now_iso):
 
 
 def refresh_games(up, league, sc):
-    """Saves box scores of finished games not saved yet. Returns how many were added.
+    """Saves box scores of finished games not saved yet. Returns (added, more_left):
+    more_left means the budget ran out with older games still to fill in.
     At most `max_box_scores_per_run` summaries per run, newest first, with a short
     pause between requests; the first few runs fill in the past weeks."""
     db, http, now_iso = up.db, up.http, up.now_iso
@@ -68,16 +69,17 @@ def refresh_games(up, league, sc):
     pause = float(sc.get("pause_seconds", 0.3))
     known = _known_games(db, league)
     done_keys = {r["key"] for r in db.q("SELECT key FROM stats_fetched WHERE league=? AND done=1", (league,))}
-    added = 0
+    added, ran_out = 0, False
 
     def take(board, key, final):
-        nonlocal budget, added
+        nonlocal budget, added, ran_out
         games = espn.finished_games(board)
         complete = all(c for _, c in espn.all_games(board))
         for gid, start, _, _ in games:
             if gid in known:
                 continue
             if budget <= 0:
+                ran_out = True
                 return
             budget -= 1
             try:
@@ -101,8 +103,11 @@ def refresh_games(up, league, sc):
         for back in range(1, int(sc.get("days_back", 45)) + 1):
             d = today - timedelta(days=back)
             key = d.isoformat()
-            if key in done_keys or budget <= 0:
+            if key in done_keys:
                 continue
+            if budget <= 0:
+                ran_out = True
+                break
             board = espn.scoreboard(http, sport, dates=d.strftime("%Y%m%d"))
             take(board, key, final=True)
     else:
@@ -116,12 +121,15 @@ def refresh_games(up, league, sc):
             weeks += [(2, w) for w in range(18, 0, -1)]
         for st, w in weeks:
             key = f"{year}-{st}-w{w}"
-            if key in done_keys or budget <= 0:
+            if key in done_keys:
                 continue
+            if budget <= 0:
+                ran_out = True
+                break
             take(espn.scoreboard(http, sport, seasontype=st, week=w, dates=year) if year else
                  espn.scoreboard(http, sport, seasontype=st, week=w), key, final=True)
     db.commit()
-    return added
+    return added, ran_out
 
 
 def refresh_upcoming(up, league):
@@ -193,9 +201,11 @@ def refresh(up, league, sc):
     out = {"added": 0, "injuries": None}
     if _due(up.db, league, "games-checked", up.now, float(sc.get("games_every_minutes", 110))):
         try:
-            out["added"] = refresh_games(up, league, sc)
+            out["added"], more_left = refresh_games(up, league, sc)
             out["upcoming"] = refresh_upcoming(up, league)
-            up.db.x("INSERT OR REPLACE INTO stats_fetched VALUES (?,?,?,1)", (league, "games-checked", up.now_iso))
+            # Still filling in past games: look again next run instead of waiting.
+            if not more_left:
+                up.db.x("INSERT OR REPLACE INTO stats_fetched VALUES (?,?,?,1)", (league, "games-checked", up.now_iso))
         except Exception as e:
             up.problems.append(f"{league} stats: recent games unavailable ({str(e)[:160]})")
     if _due(up.db, league, "injuries", up.now, float(sc.get("injuries_every_minutes", 50))):
