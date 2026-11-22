@@ -132,11 +132,12 @@ blend:
 picks:
   min_ev_cents: 5              # smallest expected gain per contract, after fees
   min_contracts_available: 20  # skip prices with too little behind them
-  min_price_cents: 3           # ignore near-certain long shots and sure things
+  min_price_cents: 10          # skip cheap long shots: a study of 300,000+ Kalshi contracts found ones at 10c or less lose most of their stake on average
   max_price_cents: 97
   paper_stake: 10              # contracts counted per practice bet
   fee_rate: 0.07               # Kalshi taker fee rate (0.07 x C x P x (1-P), rounded up)
   near_misses_to_show: 4       # closest non-picks shown on quiet days
+  hide_weak_types: true        # tuck away picks of a type (weather, games, props) whose record isn't beating Kalshi
   long_shot_below: 0.50        # picks under this chance are listed apart, under "Long shots"
   # "Likely, small gain": bets the app gives a high chance that still come out
   # ahead after the fee, just by less than the pick bar. Listed apart from picks.
@@ -285,9 +286,21 @@ bets:
   # Kalshi account"), bets come from your account instead of this file, going
   # back this many days.
   account_days: 120
-  # Open bets get a Sell or Hold call when the app prices the same market. It
-  # says Sell only when selling beats holding by at least this much per contract.
-  sell_margin_cents: 2
+  # Open bets get a call. It says Sell only when selling beats holding by at
+  # least this much per contract, the app is within max_gap of Kalshi (a bigger
+  # gap usually means it's missing the live score or today's temperatures),
+  # and Kalshi's buyers pay less than near_sure (near-sure bets say Hold).
+  sell_margin_cents: 3
+  near_sure: 0.85
+  max_gap: 0.2
+  # "Take profit": you're up at least min_gain (0.4 = 40%) after the fee, the
+  # buyer's price is between min_bid and max_bid (could still swing), and the
+  # app doesn't value holding more than max_hold_edge above selling.
+  take_profit:
+    min_gain: 0.4
+    min_bid: 0.3
+    max_bid: 0.85
+    max_hold_edge: 0.05
   # Optional: a CSV you download from Kalshi's account history, instead of
   # typing bets. Off while file is blank. The app never guesses columns: copy
   # the exact column names from the first line of your file into `columns`.

@@ -242,6 +242,7 @@ def run_review(db, cfg, out=print):
             f"{r['contracts']} x {round((r['price'] or 0) * 100)}c -> {r['pnl']:+.2f}"
             f"{' (app pick)' if r['followed_pick'] else ''}")
     _big_gaps(db, out)
+    _vs_market(db, out)
     out("=== End of scorecard ===")
 
 
@@ -278,3 +279,21 @@ def _big_gaps(db, out, gap=0.3):
         for x in lines:
             out(f"    book line {x['stat']:10} {x['line']:5g}: over {x['p_over']:.0%} "
                 f"({x['books']} books, read {x['fetched_at']})")
+
+
+def _vs_market(db, out):
+    from .market_check import my_bets_vs_price, scorecard
+    out("-- Is the app beating Kalshi? (practice picks) --")
+    for cat, d in sorted(scorecard(db).items()):
+        line = f"  {d['name']}: {d['n']} settled, won {d['won']}, ${d['pnl']:+.2f} after fees"
+        if d["n"]:
+            line += (f"; won {d['win_rate']:.0%} vs Kalshi's price {d['kalshi_said']:.0%} vs app {d['app_said']:.0%}"
+                     f" (z {d['z']:+.1f}); error app {d['app_error']:.3f} vs Kalshi {d['kalshi_error']:.3f}")
+        if d.get("moves_n"):
+            line += (f"; price after pick moved {d['move_cents']:+.1f}c on average, "
+                     f"{d['moved_our_way']:.0%} our way ({d['moves_n']} picks incl. {d['open_n']} open)")
+        out(line)
+        out(f"    -> {d['verdict']}")
+    out("-- Your bets held to the end: win rate vs the price you paid --")
+    for k, d in sorted(my_bets_vs_price(db).items()):
+        out(f"  {k}: {d['n']} held, won {d['win_rate']:.0%}, paid {d['paid']:.0%} on average")
