@@ -36,9 +36,10 @@ jobs:
               print(dict(r))
           print("\nPROP PICKS THIS RUN:")
           for r in db.execute("SELECT label, side, prob, price, ev_cents, model_version, reason FROM evaluations WHERE run_id=? AND category='props' AND flagged=1", (rid,)):
-              print(f"{r['side']} {r['label']} {r['prob']:.0%} at {r['price']*100:.0f}c +{r['ev_cents']:.1f}c [{r['model_version']}]\n    {r['reason'][-260:]}")
+              print(f"{r['side']} {r['label']} {r['prob']:.0%} at {r['price']*100:.0f}c +{r['ev_cents']:.1f}c [{r['model_version']}]")
           prev = db.execute("SELECT MAX(id) FROM runs WHERE id<?", (rid,)).fetchone()[0]
           print("\nPREVIOUS RUN prop picks:", [tuple(r) for r in db.execute("SELECT city, COUNT(*) FROM evaluations WHERE run_id=? AND category='props' AND flagged=1 GROUP BY 1", (prev,))])
           print("\nINJURY ROWS:", [tuple(r) for r in db.execute("SELECT league, source, status, COUNT(*) FROM injury_reports GROUP BY 1,2,3")])
+          print("BASELINE-STYLE (no recent games) picks in previous real run above; picks by kind this run:", [tuple(r) for r in db.execute("SELECT city, model_version, side, COUNT(*) FROM evaluations WHERE run_id=? AND category='props' AND flagged=1 GROUP BY 1,2,3", (rid,))])
           print("PLAYERS WITH GAMES:", [tuple(r) for r in db.execute("SELECT league, SUM(n>=8), SUM(n>=4), COUNT(*) FROM (SELECT league, norm, COUNT(*) n FROM player_games WHERE played=1 GROUP BY 1,2) GROUP BY 1")])
           PY
