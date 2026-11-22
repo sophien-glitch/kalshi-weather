@@ -220,7 +220,11 @@ Add it to your phone's home screen from there and it opens like an app.
   If the route can't reach Kalshi, the page says "Prices from" the last run.
 - **New** marks picks you haven't seen on that phone yet (kept in the phone's
   browser for two weeks). Picks and open bets are grouped by the day they're about,
-  today first.
+  today first. Game and player-prop bets take their day from the ticker
+  (KXNBA3PT-26NOV21... is Nov 21), and a combo goes under its last leg's day.
+- Tap any section, sub-heading or day to fold it away, and tap again to open it.
+  The phone remembers what you folded. "Fold all days" folds every day in that
+  section, and a tab or link always opens what it points to.
 
 - The database lives in GitHub's Actions cache between runs. Once a week (Monday
   morning) a copy is also saved as a download on that run's page, kept 14 days.
