@@ -241,4 +241,29 @@ def run_review(db, cfg, out=print):
         out(f"  worst high bets: {r['day']} {r['city'] or ''} {(r['side'] or '').upper()} {r['label']} "
             f"{r['contracts']} x {round((r['price'] or 0) * 100)}c -> {r['pnl']:+.2f}"
             f"{' (app pick)' if r['followed_pick'] else ''}")
+    _big_gaps(db, out)
     out("=== End of scorecard ===")
+
+
+def _big_gaps(db, out, gap=0.3):
+    """Player-prop picks where the app and Kalshi are far apart, with the
+    sportsbook lines behind each, so a wrong line or name shows up in the log."""
+    from .sources.sgo import norm_name
+    run = db.q("SELECT id FROM runs WHERE kind='update' ORDER BY id DESC LIMIT 1")
+    if not run:
+        return
+    rows = db.q("""SELECT * FROM evaluations WHERE run_id=? AND category='props' AND flagged>0
+                   AND ABS(prob - price) >= ?""", (run[0]["id"], gap))
+    if not rows:
+        return
+    out(f"-- Player-prop picks {gap:.0%}+ apart from Kalshi, with the book lines behind them --")
+    for r in rows:
+        out(f"  {r['side'].upper()} {r['label']}: app {r['prob']:.0%}, Kalshi {r['price']:.0%} ({r['ticker']})")
+        out(f"    why: {r['reason']}")
+        who = norm_name(r["label"].split(" (")[0])
+        lines = db.q("""SELECT * FROM props_lines WHERE player=? AND fetched_at=(
+                          SELECT MAX(fetched_at) FROM props_lines WHERE player=?) ORDER BY stat, line""",
+                     (who, who))
+        for x in lines:
+            out(f"    book line {x['stat']:10} {x['line']:5g}: over {x['p_over']:.0%} "
+                f"({x['books']} books, read {x['fetched_at']})")
