@@ -86,6 +86,23 @@ CREATE TABLE IF NOT EXISTS props_lines (
   fetched_at TEXT, league TEXT, player TEXT, stat TEXT, line REAL, p_over REAL, books INTEGER,
   start TEXT
 );
+CREATE TABLE IF NOT EXISTS player_games (
+  league TEXT, game_id TEXT, game_date TEXT, player_id TEXT, player TEXT, norm TEXT, team TEXT,
+  team_name TEXT, position TEXT, minutes REAL, played INTEGER, stats TEXT,
+  UNIQUE (league, game_id, player_id)
+);
+CREATE INDEX IF NOT EXISTS player_games_norm ON player_games (league, norm, game_date);
+CREATE TABLE IF NOT EXISTS stats_fetched (
+  league TEXT, key TEXT, fetched_at TEXT, done INTEGER, PRIMARY KEY (league, key)
+);
+CREATE TABLE IF NOT EXISTS upcoming_games (
+  league TEXT, game_id TEXT, start TEXT, home TEXT, away TEXT, fetched_at TEXT,
+  PRIMARY KEY (league, game_id)
+);
+CREATE TABLE IF NOT EXISTS injury_reports (
+  fetched_at TEXT, league TEXT, source TEXT, posted TEXT, norm TEXT, player TEXT, team_name TEXT,
+  status TEXT, note TEXT
+);
 CREATE TABLE IF NOT EXISTS combo_checks (
   run_id INTEGER, checked_at TEXT, ticker TEXT, mine INTEGER, legs INTEGER, legs_priced INTEGER,
   same_game INTEGER, legs_prob REAL, yes_ask REAL, yes_bid REAL, label TEXT

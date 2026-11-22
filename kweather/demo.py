@@ -45,7 +45,18 @@ PROPS = [
     ("KXNBAGAME", "BOS", "KXNBAREB", "rebounds", "Tomás Rivera Jr.", 9.5, 0.48, 0.01),
     ("KXNFLGAME", "PHI", "KXNFLPASSYDS", "passing_yards", "Dante Brooks", 249.5, 0.50, 0.02),
 ]
-PROP_WORDS = {"points": "points", "rebounds": "rebounds", "passing_yards": "passing yards"}
+PROP_WORDS = {"points": "points", "rebounds": "rebounds", "passing_yards": "passing yards", "assists": "assists"}
+# A bench player Kalshi lists but no sportsbook does (priced from recent games):
+# (game series, home code, Kalshi prop series, stat, name, Kalshi's chance at 2+).
+BENCH = [("KXNBAGAME", "BOS", "KXNBAAST", "assists", "Neil Bench", 0.30)]
+# Made-up recent games, by team: (ESPN team name, abbreviation, [(player, minutes, {stat: average})]).
+ROSTERS = {
+    "NYK": ("New York Knicks", [("Marcus Hale", 34, {"points": 25.5}), ("Jalen Cross", 31, {"points": 18})]),
+    "BOS": ("Boston Celtics", [("Tomás Rivera Jr.", 30, {"rebounds": 9.5}), ("Neil Bench", 17, {"assists": 1.0})]),
+    "PHI": ("Philadelphia Eagles", [("Dante Brooks", None, {"passing_yards": 245}),
+                                    ("Wade Runner", None, {"receiving_yards": 70, "receptions": 5, "targets": 7})]),
+}
+NFL_WEEK = 11
 SGO_LEAGUE = {"NBA": "KXNBAGAME", "NFL": "KXNFLGAME"}
 
 
@@ -87,11 +98,100 @@ class FakeHttp:
             return self._sgo(params or {}, headers or {})
         if "the-odds-api" in host:
             return self._odds(path)
+        if "espn.com" in host:
+            return self._espn(path, params)
         if "open-meteo" in host:
             return self._openmeteo(params)
         if "weather.gov" in host:
             return self._nws(url, path, params)
         raise HttpError(url, 404, "demo has no data for this address")
+
+    def get_raw(self, url, params=None, headers=None):
+        self.calls.append(url)
+        if "official.nba.com" in url:
+            d = self._game_day()
+            return (f'<a href="https://ak-static.cms.nba.com/referee/injury/Injury-Report_{d.isoformat()}'
+                    '_05_00PM.pdf">5:00 PM</a>').encode()
+        if "ak-static.cms.nba.com" in url:
+            return demo_injury_pdf(self._game_day())
+        raise HttpError(url, 404, "demo has no data for this address")
+
+    # ---------- ESPN (recent games, injuries) ----------
+    def _espn(self, path, params):
+        nba = "/basketball/nba/" in path
+        if path.endswith("/injuries"):
+            if nba:
+                return {"injuries": [
+                    {"displayName": "New York Knicks", "injuries": [
+                        {"status": "Out", "shortComment": "Cross (ankle) is out for Saturday's game.",
+                         "athlete": {"displayName": "Jalen Cross", "position": {"abbreviation": "F"}}}]},
+                    {"displayName": "Boston Celtics", "injuries": [
+                        {"status": "Day-To-Day", "shortComment": "Rivera will be on a minutes restriction.",
+                         "athlete": {"displayName": "Tomás Rivera Jr.", "position": {"abbreviation": "C"}}}]}]}
+            return {"injuries": [{"displayName": "Philadelphia Eagles", "injuries": [
+                {"status": "Out", "shortComment": "Runner (hamstring) won't play Sunday.",
+                 "athlete": {"displayName": "Wade Runner", "position": {"abbreviation": "WR"}}}]}]}
+        if path.endswith("/summary"):
+            return self._espn_summary(params["event"])
+        # scoreboard
+        if nba:
+            d = datetime.strptime(str(params["dates"]), "%Y%m%d").date()
+            back = (self._game_day() - d).days
+            if back <= 0:
+                start = f"{(self._game_day() + timedelta(days=2)).isoformat()}T00:20:00Z"
+                return {"events": [self._espn_event(f"up{g[2]}", start, g[6], g[5], g[2], g[1], False, 2)
+                                   for g in GAMES if g[0] == "KXNBAGAME"] if back == 0 else []}
+            home = "NYK" if back % 2 == 0 else "BOS"
+            gid = f"nba{d.strftime('%Y%m%d')}{home}"
+            return {"events": [self._espn_event(gid, f"{d.isoformat()}T00:30:00Z", ROSTERS[home][0],
+                                                "Demo Opponents", home, "OPP", True, 2)]}
+        week = int(params.get("week") or NFL_WEEK)
+        if week >= NFL_WEEK:
+            start = f"{(self._game_day() + timedelta(days=2)).isoformat()}T00:20:00Z"
+            evs = [self._espn_event(f"up{g[2]}", start, g[6], g[5], g[2], g[1], False, 2)
+                   for g in GAMES if g[0] == "KXNFLGAME"]
+            return {"week": {"number": NFL_WEEK}, "season": {"type": 2, "year": 2026}, "events": evs}
+        d = self._game_day() - timedelta(days=7 * (NFL_WEEK - week))
+        return {"week": {"number": week}, "season": {"type": 2, "year": 2026},
+                "events": [self._espn_event(f"nflw{week}PHI", f"{d.isoformat()}T18:00:00Z",
+                                            "Philadelphia Eagles", "Demo Opponents", "PHI", "OPP", True, 2)]}
+
+    @staticmethod
+    def _espn_event(gid, start, home, away, hab, aab, done, stype):
+        return {"id": gid, "date": start, "season": {"type": stype},
+                "status": {"type": {"completed": done}},
+                "competitions": [{"competitors": [
+                    {"homeAway": "home", "team": {"abbreviation": hab, "displayName": home}},
+                    {"homeAway": "away", "team": {"abbreviation": aab, "displayName": away}}]}]}
+
+    def _espn_summary(self, gid):
+        home = gid[-3:]
+        team_name, players = ROSTERS[home]
+        rnd = random.Random(_seed("box", gid))
+        if gid.startswith("nba"):
+            keys = ["minutes", "points", "fieldGoalsMade-fieldGoalsAttempted",
+                    "threePointFieldGoalsMade-threePointFieldGoalsAttempted", "rebounds", "assists"]
+            ath = []
+            for i, (name, mins, avg) in enumerate(players):
+                pts = max(0, round(rnd.gauss(avg.get("points", 6), 5)))
+                reb = max(0, round(rnd.gauss(avg.get("rebounds", 3), 2.5)))
+                ast = sum(1 for _ in range(6) if rnd.random() < avg.get("assists", 2.5) / 6)
+                m = max(1, round(rnd.gauss(mins, 3)))
+                ath.append({"athlete": {"id": f"{home}{i}", "displayName": name, "position": {"abbreviation": "F"}},
+                            "didNotPlay": False,
+                            "stats": [str(m), str(pts), "5-11", f"{rnd.randint(0, 3)}-6", str(reb), str(ast)]})
+            groups = [{"keys": keys, "athletes": ath}]
+        else:
+            qb, wr = players
+            groups = [
+                {"name": "passing", "keys": ["completions/passingAttempts", "passingYards"],
+                 "athletes": [{"athlete": {"id": "PHI0", "displayName": qb[0]},
+                               "stats": ["20/31", str(round(rnd.gauss(qb[2]["passing_yards"], 45)))]}]},
+                {"name": "receiving", "keys": ["receptions", "receivingYards", "receivingTargets"],
+                 "athletes": [{"athlete": {"id": "PHI1", "displayName": wr[0]},
+                               "stats": [str(rnd.randint(3, 7)), str(round(rnd.gauss(70, 20))), "7"]}]}]
+        return {"boxscore": {"players": [{"team": {"abbreviation": home, "displayName": team_name},
+                                          "statistics": groups}]}}
 
     # ---------- Kalshi ----------
     def _event_markets(self, series, d, settled):
@@ -219,6 +319,21 @@ class FakeHttp:
                             "close_time": f"{(self._game_day() + timedelta(days=14)).isoformat()}T00:00:00Z",
                             "expected_expiration_time":
                                 f"{(self._game_day() + timedelta(days=2)).isoformat()}T04:00:00Z"})
+        for gs, home, ks, stat, name, q in BENCH:
+            if ks != series or not suf.endswith(home):
+                continue
+            bid, ask = round(q - 0.01, 2), round(q + 0.01, 2)
+            pid = home + name.split()[-1].upper()
+            out.append({"ticker": f"{event_ticker}-{pid}-2", "event_ticker": event_ticker,
+                        "market_type": "binary", "title": f"{name}: 2+ {PROP_WORDS[stat]}",
+                        "yes_sub_title": f"{name}: 2+", "strike_type": "greater", "floor_strike": 1.5,
+                        "yes_bid_dollars": f"{bid:.4f}", "yes_ask_dollars": f"{ask:.4f}",
+                        "no_bid_dollars": f"{1 - ask:.4f}", "no_ask_dollars": f"{1 - bid:.4f}",
+                        "yes_bid_size_fp": "150.00", "yes_ask_size_fp": "120.00", "volume_fp": "900.00",
+                        "status": "active", "result": "", "expiration_value": "",
+                        "close_time": f"{(self._game_day() + timedelta(days=14)).isoformat()}T00:00:00Z",
+                        "expected_expiration_time":
+                            f"{(self._game_day() + timedelta(days=2)).isoformat()}T04:00:00Z"})
         return out
 
     def _sgo(self, params, headers):
@@ -328,10 +443,10 @@ class FakeHttp:
             ms = self._game_events(params["series_ticker"], (t - timedelta(days=1), t + timedelta(days=1)),
                                    settled_before=t)
             return {"markets": [m for m in ms if m["status"] == "active"], "cursor": ""}
-        if path.endswith("/markets") and str(params.get("event_ticker", "")).split("-")[0] in {x[2] for x in PROPS}:
+        if path.endswith("/markets") and str(params.get("event_ticker", "")).split("-")[0] in {x[2] for x in PROPS + BENCH}:
             return {"markets": self._prop_markets(params["event_ticker"]), "cursor": ""}
         if path.endswith("/markets") and str(params.get("event_ticker", "")).split("-")[0] in (
-                "KXNBAPTS", "KXNBAREB", "KXNBAAST", "KXNBA3PT", "KXNFLRSHYDS", "KXNFLRECYDS", "KXNFLREC"):
+                "KXNBAPTS", "KXNBAREB", "KXNBA3PT", "KXNFLRSHYDS", "KXNFLRECYDS", "KXNFLREC"):
             return {"markets": [], "cursor": ""}
         if path.endswith("/markets") and str(params.get("event_ticker", "")).startswith(("KXNFL", "KXNBA", "KXMVE")):
             pool = dict(self._all_sports_markets(), **self._combos())
@@ -441,6 +556,29 @@ class FakeHttp:
                     "temperature": {"unitCode": "wmoUnit:degC", "value": round((f - 32) * 5 / 9, 1)}}})
             return {"features": feats}
         raise HttpError(url, 404, "demo: unknown NWS path")
+
+
+def demo_injury_pdf(d):
+    """A one-page PDF shaped like the NBA's official injury report."""
+    text = (f"Injury Report: {d.strftime('%m/%d/%y')} 05:00 PM Page 1 of 1 Game Date Game Time Matchup Team "
+            f"Player Name Current Status Reason {d.strftime('%m/%d/%Y')} 07:30 (ET) ATL@NYK New York Knicks "
+            "Cross, Jalen Out Injury/Illness - Left Ankle Sprain Boston Celtics Rivera Jr., Tomas "
+            "Questionable Injury/Illness - Right Knee Soreness")
+    stream = f"BT /F1 6 Tf 20 700 Td ({text}) Tj ET".encode()
+    objs = [b"<</Type/Catalog/Pages 2 0 R>>", b"<</Type/Pages/Kids[3 0 R]/Count 1>>",
+            b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Resources<</Font<</F1 5 0 R>>>>/Contents 4 0 R>>",
+            b"<</Length " + str(len(stream)).encode() + b">>stream\n" + stream + b"\nendstream",
+            b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>"]
+    out, offs = bytearray(b"%PDF-1.4\n"), []
+    for i, o in enumerate(objs, 1):
+        offs.append(len(out))
+        out += f"{i} 0 obj".encode() + o + b"endobj\n"
+    xref = len(out)
+    out += f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode()
+    for o in offs:
+        out += f"{o:010d} 00000 n \n".encode()
+    out += f"trailer<</Size {len(objs) + 1}/Root 1 0 R>>\nstartxref\n{xref}\n%%EOF".encode()
+    return bytes(out)
 
 
 def demo_bets_csv(db):
