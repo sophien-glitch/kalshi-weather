@@ -22,6 +22,11 @@ def _c(x):
     return "" if x is None else f"{x * 100:.0f}¢"
 
 
+def _n(x):
+    """A contract count: 6, or 2.65 for a partial."""
+    return f"{round(x, 2):g}"
+
+
 from .fees import break_even_sell, fee_per_contract
 from .flag import pct as _pct
 from .icon import APP_NAME, head_tags, write_icons
@@ -104,7 +109,11 @@ def gather(db, cfg):
         tennis = db.q("SELECT * FROM tennis_trials ORDER BY logged_at DESC")
     except Exception:
         tennis = []
-    return {"tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
+    try:
+        orders = db.q("SELECT * FROM waiting_orders")
+    except Exception:
+        orders = []
+    return {"orders": orders, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
             "results": results, "totals": totals, "open": open_n, "calibration": calibration(db),
             "bets": bets, "by_cat": by_cat, "by_band": by_band, "my_combos": my_combos, "odds_meta": odds_meta,
             "closest": closest, "mine": mine, "waiting": waiting,
@@ -630,6 +639,56 @@ def open_bet_dates(db, rows):
         if d:
             out[t] = d
     return out
+
+
+def render_orders(rows):
+    """Orders in your Kalshi account that haven't filled yet. Buys first, since
+    those can still spend money; copies of the same order are flagged."""
+    if not rows:
+        return ""
+    groups = {}
+    for r in rows:
+        k = (r["ticker"], r["side"], r["action"], r["price"])
+        g = groups.setdefault(k, {"r": r, "n": 0, "left": 0.0})
+        g["n"] += 1
+        g["left"] += r["remaining"] or 0
+    buys = [g for k, g in groups.items() if k[2] == "buy"]
+    sells = [g for k, g in groups.items() if k[2] == "sell"]
+    could = sum((g["r"]["price"] or 0) * g["left"] for g in buys)
+    h = ["<h3 id='orders' class='sech'>Orders waiting to fill</h3>"
+         "<p class='sub'>Orders you placed in Kalshi that haven't gone through yet, so they aren't bets "
+         "yet. They fill only if someone takes your price. Change or cancel them in Kalshi.</p><div class='card'>"]
+    if buys:
+        h.append(f"<p class='plain'><b>{len(buys)} buy order{'s' if len(buys) != 1 else ''}</b> could still "
+                 f"spend <b>${could:.2f}</b> if {'they fill' if len(buys) != 1 else 'it fills'}.</p><table>")
+        for g in sorted(buys, key=lambda g: -g["n"]):
+            r, side = g["r"], g["r"]["side"].upper()
+            lines = [f"Buy {side} at {_c(r['price'])} · {_n(g['left'])} contract{'s' if g['left'] != 1 else ''}"]
+            if r["ask_now"] is not None and r["price"] is not None:
+                if r["ask_now"] > r["price"] + 1e-9:
+                    lines.append(f"Sellers want {_c(r['ask_now'])} now, so it waits until the price comes "
+                                 "down to yours.")
+                else:
+                    lines.append(f"Sellers are at {_c(r['ask_now'])} now, so it may fill soon.")
+            dup = ""
+            if g["n"] > 1:
+                dup = (f"<div class='caution'>⚠️ {g['n']} copies of the same order. If you meant one, "
+                       "cancel the extras in Kalshi.</div>")
+            h.append(f"<tr><td>{E(r['title'] or r['ticker'])}<br><span class='muted'>"
+                     f"{E(' '.join(lines))}</span>{dup}</td></tr>")
+        h.append("</table>")
+    if sells:
+        h.append(f"<details><summary>{len(sells)} sell order{'s' if len(sells) != 1 else ''} on bets you "
+                 "hold. These only cash you out, at your price or better.</summary><table>")
+        for g in sorted(sells, key=lambda g: g["r"]["title"] or ""):
+            r = g["r"]
+            now = f" · buyers pay {_c(r['bid_now'])} now" if r["bid_now"] is not None else ""
+            dup = f" · {g['n']} copies" if g["n"] > 1 else ""
+            h.append(f"<tr><td>{E(r['title'] or r['ticker'])}<br><span class='muted'>Sell "
+                     f"{r['side'].upper()} at {_c(r['price'])}{E(now)}{E(dup)}</span></td></tr>")
+        h.append("</table></details>")
+    h.append("</div>")
+    return "".join(h)
 
 
 def render_open_bets(b, dates=None, today=None):
@@ -1532,6 +1591,7 @@ def render_html(g, cfg, demo=False):
 
     h.append("<section id='mine'><h2>My bets</h2>")
     h.append(render_open_bets(g["bets"], g.get("bet_dates"), today))
+    h.append(render_orders(g.get("orders") or []))
     h.append(render_bets(g["bets"], cfg))
     h.append("</section>")
 

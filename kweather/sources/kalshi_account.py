@@ -1,4 +1,4 @@
-"""Optional: reads your own Kalshi fills and settlements with a view-only API key.
+"""Optional: reads your own Kalshi fills, settlements and waiting orders with a view-only API key.
 
 Read-only by design:
 - The only HTTP method in this file is GET. There is no POST, PUT or DELETE.
@@ -24,7 +24,7 @@ from urllib.parse import urlparse
 
 from ..http import HttpError
 
-ALLOWED_PATHS = ("/portfolio/fills", "/portfolio/settlements")
+ALLOWED_PATHS = ("/portfolio/fills", "/portfolio/settlements", "/portfolio/orders")
 KEY_ID_ENV = "KALSHI_API_KEY_ID"
 KEY_ENV = "KALSHI_PRIVATE_KEY"
 KEY_FILE_ENV = "KALSHI_PRIVATE_KEY_FILE"
@@ -123,3 +123,17 @@ class KalshiAccount:
 
     def settlements(self, min_ts):
         return self._paged("/portfolio/settlements", "settlements", min_ts)
+
+    def resting_orders(self):
+        """Your orders still waiting to fill. Read only: this app can't cancel or change them."""
+        out, cursor = [], None
+        for _ in range(10):
+            p = {"status": "resting", "limit": 200}
+            if cursor:
+                p["cursor"] = cursor
+            data = self.get("/portfolio/orders", p)
+            out.extend(data.get("orders") or [])
+            cursor = data.get("cursor")
+            if not cursor or not data.get("orders"):
+                break
+        return out
