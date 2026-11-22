@@ -243,6 +243,7 @@ def run_review(db, cfg, out=print):
             f"{' (app pick)' if r['followed_pick'] else ''}")
     _big_gaps(db, out)
     _vs_market(db, out)
+    _diag_bets(db)
     out("=== End of scorecard ===")
 
 
@@ -297,3 +298,36 @@ def _vs_market(db, out):
     out("-- Your bets held to the end: win rate vs the price you paid --")
     for k, d in sorted(my_bets_vs_price(db).items()):
         out(f"  {k}: {d['n']} held, won {d['win_rate']:.0%}, paid {d['paid']:.0%} on average")
+
+
+def _diag_bets(db):
+    """Temporary: how your account bets line up with the app's picks."""
+    from collections import Counter
+    from .digest import my_positions
+    print("\n=== DIAG: account bets vs picks ===")
+    for r in db.q("SELECT source, updated_at FROM bet_meta"):
+        print("bet_meta", dict(r))
+    print("status counts", Counter(r["status"] for r in db.q("SELECT status FROM bet_results")))
+    print("graded_at values", [dict(r) for r in db.q(
+        "SELECT graded_at, COUNT(*) n FROM bet_results GROUP BY graded_at ORDER BY graded_at DESC LIMIT 3")])
+    print("-- open/waiting/partial bets --")
+    for r in db.q("""SELECT ticker, side, contracts, price, day, status FROM bet_results
+                     WHERE status IN ('open','waiting','partial') ORDER BY day DESC, ticker"""):
+        print("  ", r["status"], r["day"], r["ticker"], r["side"], r["contracts"], r["price"])
+    print("-- newest 25 bets by day --")
+    for r in db.q("SELECT ticker, side, contracts, day, status FROM bet_results ORDER BY day DESC, line DESC LIMIT 25"):
+        print("  ", r["day"], r["status"], r["ticker"], r["side"], r["contracts"])
+    mine = my_positions(db)
+    rid = db.q("SELECT MAX(run_id) m FROM picks")[0]["m"]
+    print("-- latest run picks vs your positions (run", rid, ") --")
+    held_events = {}
+    for (t, s), m in mine.items():
+        held_events.setdefault(t.rsplit("-", 1)[0], []).append((t, s, m["open"], m["done"]))
+    for p in db.q("""SELECT category, ticker, event_ticker, side, label FROM picks
+                     WHERE last_flagged_at >= (SELECT started_at FROM runs WHERE id=?)
+                     ORDER BY category, ticker""", (rid,)):
+        same = mine.get((p["ticker"], p["side"]))
+        other = mine.get((p["ticker"], "no" if p["side"] == "yes" else "yes"))
+        ev = held_events.get(p["ticker"].rsplit("-", 1)[0], [])
+        tag = "SAME" if same else "OTHER" if other else ("EVENT" if ev else "-")
+        print("  ", tag, p["category"], p["ticker"], p["side"], (p["label"] or "")[:50], ev[:3] if tag == "EVENT" else "")
