@@ -742,6 +742,8 @@ def summary(db):
 
     def tot(rs):
         return {"n": len(rs), "won": sum(1 for r in rs if r["status"] == "won"),
+                # Won, or sold early for more than it cost: both count as coming out ahead.
+                "ahead": sum(1 for r in rs if (r["pnl"] or 0) > 0),
                 "pnl": round(sum(r["pnl"] or 0 for r in rs), 2),
                 "staked": round(sum((r["price"] or 0) * (r["contracts"] or 0) for r in rs), 2)}
 
