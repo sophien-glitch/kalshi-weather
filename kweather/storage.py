@@ -128,6 +128,7 @@ class DB:
         # The market's own question, and when it settled or you last traded it.
         self._add_columns("bet_results", {"title": "TEXT", "at": "TEXT"})
         self._add_columns("bet_markets", {"title": "TEXT"})
+        self._add_columns("pick_marks", {"volume": "REAL"})  # contracts traded so far
 
     def _add_columns(self, table, cols):
         have = {r["name"] for r in self.conn.execute(f"PRAGMA table_info({table})")}

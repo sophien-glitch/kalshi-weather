@@ -138,6 +138,11 @@ picks:
   fee_rate: 0.07               # Kalshi taker fee rate (0.07 x C x P x (1-P), rounded up)
   near_misses_to_show: 4       # closest non-picks shown on quiet days
   hide_weak_types: true        # tuck away picks of a type (weather, games, props) whose record isn't beating Kalshi
+  # Thin-market warning on a pick: buy and sell prices this far apart (cents),
+  # or fewer contracts than this traded so far.
+  thin:
+    max_spread_cents: 5
+    min_volume: 100
   long_shot_below: 0.50        # picks under this chance are listed apart, under "Long shots"
   # "Likely, small gain": bets the app gives a high chance that still come out
   # ahead after the fee, just by less than the pick bar. Listed apart from picks.

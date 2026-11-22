@@ -14,9 +14,9 @@ def mark_open_picks(db, kalshi, now_iso):
     for t, m in raw.items():
         m = parse_market(m)
         db.x("""INSERT OR REPLACE INTO pick_marks (ticker, fetched_at, yes_bid, yes_ask, no_bid, no_ask,
-                status, result, settles_at) VALUES (?,?,?,?,?,?,?,?,?)""",
+                status, result, settles_at, volume) VALUES (?,?,?,?,?,?,?,?,?,?)""",
              (t, now_iso, m["yes_bid"], m["yes_ask"], m["no_bid"], m["no_ask"], m["status"],
-              m["result"], m["expected_expiration"]))
+              m["result"], m["expected_expiration"], m["volume"]))
         marked += 1
         if m["result"] in ("yes", "no"):
             db.x("INSERT OR REPLACE INTO settlements VALUES (?,?,?,?,?)",
