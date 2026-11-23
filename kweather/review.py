@@ -243,6 +243,7 @@ def run_review(db, cfg, out=print):
             f"{' (app pick)' if r['followed_pick'] else ''}")
     _big_gaps(db, out)
     _vs_market(db, out)
+    _probe_norecs(db)
     out("=== End of scorecard ===")
 
 
@@ -297,3 +298,27 @@ def _vs_market(db, out):
     out("-- Your bets held to the end: win rate vs the price you paid --")
     for k, d in sorted(my_bets_vs_price(db).items()):
         out(f"  {k}: {d['n']} held, won {d['win_rate']:.0%}, paid {d['paid']:.0%} on average")
+
+
+def _probe_norecs(db):
+    """Temporary, read-only: why the latest run made no picks."""
+    import re
+    print("\n=== PROBE: norecs ===")
+    run = db.q("SELECT id FROM runs WHERE kind='update' ORDER BY id DESC LIMIT 1")[0]["id"]
+    print("run", run)
+    for r in db.q("SELECT category, flagged, COUNT(*) n FROM evaluations WHERE run_id=? GROUP BY 1,2", (run,)):
+        print("  FLAG", r["category"], r["flagged"], r["n"])
+    agg = {}
+    for r in db.q("SELECT category, skip_reason FROM evaluations WHERE run_id=? AND flagged=0", (run,)):
+        k = (r["category"], re.sub(r"[-0-9.]+", "#", r["skip_reason"] or "none"))
+        agg[k] = agg.get(k, 0) + 1
+    for k, n in sorted(agg.items(), key=lambda x: -x[1])[:30]:
+        print("  SKIP", k[0], n, k[1])
+    for r in db.q("""SELECT category, label, side, prob, price, ev_cents, contracts_available, skip_reason, model_version
+                     FROM evaluations WHERE run_id=? AND ev_cents IS NOT NULL ORDER BY ev_cents DESC LIMIT 25""", (run,)):
+        print("  TOP", r["category"], (r["label"] or "")[:50], r["side"], round(r["prob"],3), r["price"],
+              round(r["ev_cents"],1), r["contracts_available"], "|", r["skip_reason"], r["model_version"])
+    for lg in db.q("SELECT league, MAX(fetched_at) at, COUNT(*) n FROM props_lines GROUP BY 1"):
+        print("  LINES", dict(lg))
+    for r in db.q("SELECT * FROM sports_meta"):
+        print("  META", dict(r))
