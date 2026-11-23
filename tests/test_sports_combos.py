@@ -66,6 +66,12 @@ class SportsMatching(unittest.TestCase):
         self.assertFalse(team_matches("Los Angeles L", "Los Angeles Clippers"))
         self.assertTrue(team_matches("Ohio St.", "Ohio State Buckeyes"))
         self.assertTrue(team_matches("Knicks", "New York Knicks"))
+        # Hockey: accents and the two New York teams
+        self.assertTrue(team_matches("Montreal", "Montréal Canadiens"))
+        self.assertTrue(team_matches("New York R", "New York Rangers"))
+        self.assertFalse(team_matches("New York R", "New York Islanders"))
+        self.assertTrue(team_matches("St. Louis", "St Louis Blues"))
+        self.assertTrue(team_matches("Vegas", "Vegas Golden Knights"))
 
     def test_both_teams_must_match(self):
         evs = [{"commence_time": "2026-11-22T00:20:00Z", "home_team": "New York Knicks",
