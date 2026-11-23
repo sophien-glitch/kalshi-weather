@@ -114,6 +114,8 @@ class Settings(unittest.TestCase):
         self.assertIn("College football", names)
         self.assertIn("College basketball", names)
         self.assertEqual(names["College basketball"]["odds_sport"], "basketball_ncaab")
+        self.assertEqual(names["Women's college basketball"]["kalshi_series"], "KXNCAAWBGAME")
+        self.assertEqual(names["NHL"]["odds_sport"], "icehockey_nhl")
 
     def test_odds_credits_fit_the_free_plan(self):
         sc = load_config()["sports"]

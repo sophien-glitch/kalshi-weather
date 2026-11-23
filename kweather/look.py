@@ -8,8 +8,9 @@ from datetime import date
 E = html.escape
 
 LEAGUE_ICONS = {"NFL": "🏈", "College football": "🏈", "NBA": "🏀", "College basketball": "🏀",
-                "NHL": "🏒", "MLB": "⚾", "Combo": "🔗"}
-LEAGUE_SHORT = {"College football": "NCAA football", "College basketball": "NCAA basketball"}
+                "Women's college basketball": "🏀", "NHL": "🏒", "MLB": "⚾", "Combo": "🔗"}
+LEAGUE_SHORT = {"College football": "NCAA football", "College basketball": "NCAA basketball",
+                "Women's college basketball": "NCAA women's basketball"}
 
 # ESPN's logo files use their own team codes; these are the ones where Kalshi's differ.
 ESPN_CODES = {
