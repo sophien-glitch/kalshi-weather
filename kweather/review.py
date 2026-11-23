@@ -318,6 +318,11 @@ def _probe_norecs(db):
                      FROM evaluations WHERE run_id=? AND ev_cents IS NOT NULL ORDER BY ev_cents DESC LIMIT 25""", (run,)):
         print("  TOP", r["category"], (r["label"] or "")[:50], r["side"], round(r["prob"],3), r["price"],
               round(r["ev_cents"],1), r["contracts_available"], "|", r["skip_reason"], r["model_version"])
+    for r in db.q("""SELECT run_id, MIN(evaluated_at) at, SUM(category='props' AND flagged>0) p,
+                     SUM(category='sports' AND flagged>0) g, SUM(category='weather' AND flagged>0) w,
+                     SUM(category='combo' AND flagged>0) c FROM evaluations
+                     WHERE evaluated_at >= '2026-11-20' GROUP BY 1 ORDER BY 1"""):
+        print("  RUN", r["run_id"], r["at"], "props", r["p"], "games", r["g"], "weather", r["w"], "combos", r["c"])
     for lg in db.q("SELECT league, MAX(fetched_at) at, COUNT(*) n FROM props_lines GROUP BY 1"):
         print("  LINES", dict(lg))
     for r in db.q("SELECT * FROM sports_meta"):
