@@ -46,7 +46,9 @@ def game_date(event_ticker):
 def _norm(s):
     # Accents off first, so the books' "Montréal" matches Kalshi's "Montreal".
     s = unicodedata.normalize("NFKD", s or "").encode("ascii", "ignore").decode()
-    s = re.sub(r"[^a-z0-9 ]", " ", s.lower().replace("&", " and "))
+    # Kalshi writes "Miami (FL)"; the books write "Miami Hurricanes".
+    s = re.sub(r"\(fl\)", " ", s.lower())
+    s = re.sub(r"[^a-z0-9 ]", " ", s.replace("&", " and "))
     words = ["state" if w in ("st", "st.") else w for w in s.split()]
     return " ".join(words)
 
