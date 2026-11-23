@@ -178,13 +178,15 @@ sports:
   min_books: 3                 # skip games fewer sportsbooks have priced
   min_ev_cents: 4              # smallest expected gain per contract, after fees
   # kalshi_series: the ticker start on Kalshi. odds_sport: the league's name at the odds site.
-  # Each odds check costs 1 credit, and the free plan has 500 a month. NFL and NBA
-  # every 6 hours, NHL every 8 and college every 12 is at most about 450 a month
-  # (less on days with no games, which is most days for football).
+  # Each odds check costs 1 credit, and the free plan has 500 a month. NBA every 6
+  # hours, NFL and NHL every 8 and the three college leagues every 12 is at most
+  # about 496 a month (far less in practice: a league is only checked when Kalshi
+  # has its games coming up, and football plays only a few days a week).
   leagues:
     - name: NFL
       kalshi_series: KXNFLGAME
       odds_sport: americanfootball_nfl
+      odds_every_hours: 8        # NFL lines move slowly between game days
       enabled: true
     - name: NBA
       kalshi_series: KXNBAGAME
@@ -203,6 +205,11 @@ sports:
     - name: College basketball
       kalshi_series: KXNCAAMBGAME
       odds_sport: basketball_ncaab
+      odds_every_hours: 12
+      enabled: true
+    - name: Women's college basketball
+      kalshi_series: KXNCAAWBGAME
+      odds_sport: basketball_wncaab
       odds_every_hours: 12
       enabled: true
 
