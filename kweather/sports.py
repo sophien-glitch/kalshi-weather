@@ -12,6 +12,7 @@ Without it, the app still saves Kalshi's game prices but makes no sports picks.
 Everything is read-only, and every pick is a practice bet.
 """
 import re
+import unicodedata
 from datetime import date, datetime, timedelta, timezone
 
 from .flag import about, evaluate
@@ -43,7 +44,9 @@ def game_date(event_ticker):
 
 
 def _norm(s):
-    s = re.sub(r"[^a-z0-9 ]", " ", (s or "").lower().replace("&", " and "))
+    # Accents off first, so the books' "Montréal" matches Kalshi's "Montreal".
+    s = unicodedata.normalize("NFKD", s or "").encode("ascii", "ignore").decode()
+    s = re.sub(r"[^a-z0-9 ]", " ", s.lower().replace("&", " and "))
     words = ["state" if w in ("st", "st.") else w for w in s.split()]
     return " ".join(words)
 
