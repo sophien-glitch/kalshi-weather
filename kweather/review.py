@@ -243,7 +243,7 @@ def run_review(db, cfg, out=print):
             f"{' (app pick)' if r['followed_pick'] else ''}")
     _big_gaps(db, out)
     _vs_market(db, out)
-    _probe_norecs(db)
+    _probe_wncaab(db)
     out("=== End of scorecard ===")
 
 
@@ -327,3 +327,37 @@ def _probe_norecs(db):
         print("  LINES", dict(lg))
     for r in db.q("SELECT * FROM sports_meta"):
         print("  META", dict(r))
+
+
+def _probe_wncaab(db):
+    """Temporary, read-only: why few women's college games match."""
+    import json, zlib
+    from .sports import match_game, game_date
+    print("\n=== PROBE: wncaab ===")
+    r = db.q("SELECT body, fetched_at FROM raw_responses WHERE source='odds_api' AND key='basketball_wncaab' ORDER BY id DESC LIMIT 1")
+    if not r:
+        print("no raw odds"); return
+    evs = json.loads(zlib.decompress(r[0]["body"]))
+    nb = [len(e.get("bookmakers") or []) for e in evs]
+    print("odds events", len(evs), "at", r[0]["fetched_at"], "books per game", sorted(nb, reverse=True)[:40])
+    for e in evs[:25]:
+        print("  ODDS", e.get("commence_time"), e.get("away_team"), "@", e.get("home_team"), len(e.get("bookmakers") or []))
+    run = db.q("SELECT MAX(run_id) r FROM market_snapshots WHERE series='KXNCAAWBGAME'")[0]["r"]
+    rows = db.q("SELECT event_ticker, market_date, label FROM market_snapshots WHERE run_id=? AND series='KXNCAAWBGAME' ORDER BY market_date", (run,))
+    games = {}
+    for x in rows:
+        games.setdefault((x["event_ticker"], x["market_date"]), []).append(x["label"])
+    from datetime import date
+    fake = [dict(e, _probs={}) for e in evs]
+    n_today = 0
+    for (et, d), labels in games.items():
+        if len(labels) != 2:
+            continue
+        kd = date.fromisoformat(d)
+        if kd > date(2026, 11, 24):
+            continue
+        n_today += 1
+        ev, why = match_game(labels, kd, fake)
+        if n_today <= 30:
+            print("  KAL", d, labels, "->", (ev or {}).get("home_team") if ev else why)
+    print("kalshi games through Nov 24:", n_today, "of", len(games))
