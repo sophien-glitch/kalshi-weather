@@ -138,6 +138,7 @@ picks:
   fee_rate: 0.07               # Kalshi taker fee rate (0.07 x C x P x (1-P), rounded up)
   near_misses_to_show: 4       # closest non-picks shown on quiet days
   hide_weak_types: true        # tuck away picks of a type (weather, games, props) whose record isn't beating Kalshi
+  hidden_kinds: [weather, props-yes]   # kept off the picks list, still logged and graded as practice
   # Thin-market warning on a pick: buy and sell prices this far apart (cents),
   # or fewer contracts than this traded so far.
   thin:
