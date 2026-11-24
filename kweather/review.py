@@ -243,6 +243,7 @@ def run_review(db, cfg, out=print):
             f"{' (app pick)' if r['followed_pick'] else ''}")
     _big_gaps(db, out)
     _vs_market(db, out)
+    _probe_tue(db)
     out("=== End of scorecard ===")
 
 
@@ -297,3 +298,24 @@ def _vs_market(db, out):
     out("-- Your bets held to the end: win rate vs the price you paid --")
     for k, d in sorted(my_bets_vs_price(db).items()):
         out(f"  {k}: {d['n']} held, won {d['win_rate']:.0%}, paid {d['paid']:.0%} on average")
+
+
+def _probe_tue(db):
+    """Temporary, read-only: why no prop picks today."""
+    print("\n=== PROBE: Tue ===")
+    rid = db.q("SELECT MAX(run_id) r FROM evaluations WHERE category='props'")[0]["r"]
+    print("run", rid)
+    for r in db.q("""SELECT side, COUNT(*) n, SUM(flagged>0) f, MAX(ev_cents) best,
+                     SUM(ev_cents>=5) over5, SUM(ev_cents>=3) over3 FROM evaluations
+                     WHERE run_id=? AND category='props' GROUP BY side""", (rid,)):
+        print("  SIDE", dict(r))
+    for r in db.q("""SELECT skip_reason, COUNT(*) n FROM evaluations WHERE run_id=? AND category='props'
+                     GROUP BY 1 ORDER BY 2 DESC LIMIT 15""", (rid,)):
+        print("  SKIP", r["n"], (r["skip_reason"] or "")[:90])
+    for r in db.q("""SELECT label, side, prob, price, ev_cents, flagged, skip_reason, model_version FROM evaluations
+                     WHERE run_id=? AND category='props' ORDER BY ev_cents DESC LIMIT 15""", (rid,)):
+        print("  TOP", round(r["ev_cents"], 1), r["side"], r["price"], round(r["prob"], 2), r["flagged"],
+              (r["label"] or "")[:60], "|", (r["skip_reason"] or "")[:60], r["model_version"])
+    for r in db.q("""SELECT created_at, label, side, price, prob, category FROM picks
+                     WHERE created_at >= '2026-11-24T05' ORDER BY created_at"""):
+        print("  PICKTODAY", dict(r))
