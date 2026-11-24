@@ -233,6 +233,7 @@ props:
   lookahead_hours: 30          # games starting within this many hours
   min_books: 2                 # sportsbooks that must list the same line
   min_ev_cents: 5              # smallest expected gain per contract, after fees
+  max_picks_per_player: 1      # per game: picks on one player mostly win or lose together
   # Kalshi's ladders (5+, 10+, 15+...) rarely match a book's line exactly. When
   # they don't, the app stretches the nearest book line to Kalshi's rung with a
   # rough bell curve, only for rungs close to that line, and asks for a bigger gap.

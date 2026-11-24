@@ -17,8 +17,10 @@ NOW = datetime(2026, 11, 20, 14, 0, tzinfo=timezone.utc)
 KEYS = {"ODDS_API_KEY": "test-key-123", "SPORTSGAMEODDS_API_KEY": "props-secret-456"}
 
 
-def run(d, environ, days=1, stats=False):
+def run(d, environ, days=1, stats=False, per_player=None):
     cfg = load_config()
+    if per_player:
+        cfg = dict(cfg, props=dict(cfg["props"], max_picks_per_player=per_player))
     if not stats:  # these checks are about the sportsbook lines alone
         cfg = dict(cfg, props=dict(cfg["props"], stats={"enabled": False}))
     cities = [dict(c, enabled=c["name"] in ("New York", "Chicago")) for c in cfg["cities"]]
@@ -145,6 +147,8 @@ class Pipeline(unittest.TestCase):
             picks = db.q("SELECT * FROM picks WHERE category='props'")
             self.assertEqual({p["side"] for p in picks}, {"yes"})
             self.assertTrue(all("Marcus Hale" in p["label"] for p in picks))
+            self.assertEqual(len(picks), 1)   # one pick per player per game, at the books' own line
+            self.assertTrue(db.q("SELECT 1 FROM evaluations WHERE skip_reason LIKE 'already a pick on Marcus Hale%'"))
             exact = [p for p in picks if p["model_version"] == "sportsbook-props-v1"]
             self.assertTrue(exact and all(abs(p["prob"] - 0.55) < 0.02 for p in exact))
             # The team and the game are in the label, so the bet can be found on Kalshi.
@@ -154,11 +158,17 @@ class Pipeline(unittest.TestCase):
             sgo_calls = [u for u in up.http.calls if "sportsgameodds" in u]
             Updater(cfg, up.http, db, now_utc=NOW + timedelta(hours=1), environ=KEYS).run()
             self.assertEqual(len([u for u in up.http.calls if "sportsgameodds" in u]), len(sgo_calls))
+            self.assertEqual(len(db.q("SELECT * FROM picks WHERE category='props'")), 1)   # still one
             path, _ = write_digest(db, cfg, os.path.join(d, "p.html"))
             page = open(path).read()
             self.assertIn("Closest player bets", page)
             self.assertIn("Marcus Hale (New York): 25+ points", page)
             self.assertNotIn("props-secret-456", page)
+
+    def test_more_than_one_per_player_when_set(self):
+        with tempfile.TemporaryDirectory() as d:
+            cfg, db, up = run(d, KEYS, per_player=3)
+            self.assertGreater(len(db.q("SELECT * FROM picks WHERE category='props'")), 1)
 
     def test_no_key_no_props(self):
         with tempfile.TemporaryDirectory() as d:
