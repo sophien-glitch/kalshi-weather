@@ -93,6 +93,9 @@ def gather(db, cfg):
     by_cat = db.q("""SELECT CASE WHEN tier='likely' THEN 'likely' ELSE category END AS category,
                      COUNT(*) n, SUM(result='won') w, SUM(pnl_dollars) pnl
                      FROM picks WHERE result IS NOT NULL GROUP BY 1 ORDER BY 1""")
+    by_kind = db.q("""SELECT CASE WHEN category='props' THEN 'props-' || side ELSE category END AS kind,
+                      COUNT(*) n, SUM(result='won') w, SUM(pnl_dollars) pnl
+                      FROM picks WHERE result IS NOT NULL GROUP BY 1""")
     my_combos = db.q("""SELECT c.*, b.price AS paid, b.side AS my_side, b.contracts AS my_contracts
                         FROM combo_checks c JOIN bet_results b ON b.ticker=c.ticker
                         WHERE c.run_id=? AND c.mine=1 ORDER BY c.legs_prob DESC""", (rid,))
@@ -115,7 +118,7 @@ def gather(db, cfg):
         orders = []
     return {"orders": orders, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
             "results": results, "totals": totals, "open": open_n, "calibration": calibration(db),
-            "bets": bets, "by_cat": by_cat, "by_band": by_band, "my_combos": my_combos, "odds_meta": odds_meta,
+            "bets": bets, "by_cat": by_cat, "by_kind": by_kind, "by_band": by_band, "my_combos": my_combos, "odds_meta": odds_meta,
             "closest": closest, "mine": mine, "waiting": waiting,
             "finished_picks": db.q("SELECT ticker, side, pnl_dollars FROM picks WHERE result IS NOT NULL")}
 
@@ -1026,6 +1029,27 @@ def _is_new(p):
     return "logged_run" in keys and p["logged_run"] == p["run_id"]
 
 
+KIND_NAMES = {"props-no": "Player props, betting No", "props-yes": "Player props, betting Yes",
+              "sports": "Games", "weather": "Weather", "combo": "Combos"}
+
+
+def pick_kind(p):
+    """weather, sports, combo, or props-yes / props-no: props split by side, because the two
+    sides have done very differently."""
+    return f"props-{p['side']}" if p["category"] == "props" else p["category"]
+
+
+def hidden_kinds(cfg):
+    """Kinds of pick kept off the list of picks. They're still logged as practice picks and
+    graded, so their record keeps building."""
+    return set((cfg.get("picks") or {}).get("hidden_kinds") or [])
+
+
+def is_hidden(p, cfg):
+    kinds = hidden_kinds(cfg)
+    return pick_kind(p) in kinds or p["category"] in kinds
+
+
 def weak_categories(g):
     """Pick types whose record says they aren't beating Kalshi."""
     return {c for c, d in (g.get("vs_market") or {}).items() if d.get("verdict", "").startswith("Not beating")}
@@ -1273,14 +1297,44 @@ def render_vs_kalshi(g):
     return "".join(h)
 
 
+def kind_verdict(kind, n, pnl, cfg, enough=100):
+    """One plain line per kind of pick: is it working?"""
+    if kind in hidden_kinds(cfg) or kind.split("-")[0] in hidden_kinds(cfg):
+        return "Hidden, still tracked", "muted"
+    if n < enough // 2:
+        return "Too early to tell", "muted"
+    if (pnl or 0) > 0:
+        return ("Ahead so far" if n >= enough else "Ahead so far, not proven"), "won"
+    return "Behind so far", "lost"
+
+
+def render_report_card(g, cfg):
+    """How each kind of pick is doing, in one line each."""
+    rows = {r["kind"]: r for r in (g.get("by_kind") or [])}
+    if not rows:
+        return ""
+    order = ["props-no", "props-yes", "sports", "combo", "weather"]
+    h = ["<div class='split'>"]
+    for k in sorted(rows, key=lambda k: order.index(k) if k in order else 9):
+        r = rows[k]
+        verdict, cls = kind_verdict(k, r["n"], r["pnl"], cfg)
+        h.append(f"<div><span><b>{E(KIND_NAMES.get(k, k))}</b><br><span class='muted'>won {r['w']} of {r['n']}, "
+                 f"practice {_money(r['pnl'] or 0)}</span></span><b class='{cls}'>{E(verdict)}</b></div>")
+    h.append("</div><p class='muted'>A kind needs about 100 finished picks before its record means much. "
+             "Hidden kinds stay off the picks list but keep their practice record here.</p>")
+    return "".join(h)
+
+
 def render_practice(g, cfg):
     """The app's own record on its practice picks, in plain words."""
-    out = ["<section id='record'><h2>App's record</h2>"
-           "<p class='sub'>Pretend bets the app logs on every pick, so you can see whether to trust it. "
-           "No real money.</p><div class='card'>"]
-    t = g["totals"]
     stake = int(cfg["picks"]["paper_stake"])
+    out = ["<section id='record'><h2>Is the app working?</h2>"
+           f"<p class='sub'>The app makes a pretend {stake}-contract bet on every pick, no real money, "
+           "and grades it when the game or day ends. That record is how you know which picks to trust.</p>"
+           "<div class='card'>", render_report_card(g, cfg)]
+    t = g["totals"]
     if t["n"]:
+        out.append("<details class='more'><summary>The math behind this</summary>")
         pnl = t["pnl"] or 0
         word = "up" if pnl >= 0 else "down"
         out.append(f"<p class='plain'>Of <b>{t['n']}</b> finished picks, <b>{t['w']}</b> won. Betting "
@@ -1305,6 +1359,7 @@ def render_practice(g, cfg):
             out.append("</div><p class='muted'>If the app is honest, picks it gives 80% or more should win "
                        "about 8 or 9 times in 10.</p>")
         out.append(render_vs_kalshi(g))
+        out.append("</details>")
         out.append(_record_mine(g, cfg))
         out.append(render_waiting(g, cfg, _today(g)))
         out.append("<h3>Latest results</h3><table>")
@@ -1453,11 +1508,19 @@ def render_picks(g, cfg, today):
              "you haven't seen yet. Kalshi's prices refresh every minute while the page is open.</p>")
     weak = weak_categories(g)
     hide_weak = bool(cfg["picks"].get("hide_weak_types", True))
-    if weak:
-        names = " and ".join(CATEGORY_NAMES.get(c, c).lower() for c in sorted(weak))
+    gone = hidden_kinds(cfg)
+    if gone:
+        short = {"props-yes": "Yes prop", "props-no": "No prop", "sports": "game"}
+        names = " and ".join(short.get(k, k) for k in sorted(gone, key=lambda k: k != "weather"))
+        h.append(f"<p class='sub'>{E(names[0].upper() + names[1:])} picks are hidden because they're behind "
+                 "so far. The app still tracks them as practice. <a href='#record'>See how each kind "
+                 "is doing</a>.</p>")
+    weak_shown = {c for c in weak if c not in gone}
+    if weak_shown:
+        names = " and ".join(CATEGORY_NAMES.get(c, c).lower() for c in sorted(weak_shown))
         h.append(f"<p class='warnline'>The app's {E(names)} picks haven't beaten Kalshi's own prices so far, "
                  f"so {'they are tucked away under each day' if hide_weak else 'skip them or go tiny'}. "
-                 "<a href='#vs-kalshi'>See the check</a>.</p>")
+                 "<a href='#record'>See how each kind is doing</a>.</p>")
     all_items = [("pick", p) for p in picks] + [("likely", n) for n in likely]
     days = _by_day(all_items, lambda it: it[1]["market_date"], today)
     if len(days) > 1:
@@ -1465,8 +1528,9 @@ def render_picks(g, cfg, today):
     for d, items in days:
         ps = [p for k, p in items if k == "pick"]
         lk = [n for k, n in items if k == "likely"]
-        hide = [p for p in ps if p["category"] in weak] if hide_weak else []
+        hide = [p for p in ps if is_hidden(p, cfg) or (hide_weak and p["category"] in weak)]
         ps = [p for p in ps if p not in hide]
+        lk = [n for n in lk if not is_hidden(n, cfg)]
         better = sorted((p for p in ps if p["prob"] >= cut), key=lambda p: (-p["prob"], -p["ev_cents"]))
         longs = sorted((p for p in ps if p["prob"] < cut), key=lambda p: -p["ev_cents"])
         new = sum(1 for p in ps if _is_new(p))
@@ -1479,7 +1543,7 @@ def render_picks(g, cfg, today):
         if hide:
             kinds = sorted({CATEGORY_NAMES.get(p["category"], p["category"]).lower() for p in hide})
             h.append(f"<details class='more'><summary>{len(hide)} {' and '.join(E(k) for k in kinds)} "
-                     f"pick{'s' if len(hide) != 1 else ''} hidden: not beating Kalshi so far</summary>")
+                     f"pick{'s' if len(hide) != 1 else ''} hidden: practice only, still tracked</summary>")
             h.extend(_pick_card(p, cfg, today, g.get('mine'), long_shot=p["prob"] < cut, weak=True)
                      for p in sorted(hide, key=lambda p: -p["ev_cents"]))
             h.append("</details>")

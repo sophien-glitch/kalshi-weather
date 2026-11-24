@@ -152,13 +152,16 @@ class PageOrder(unittest.TestCase):
         self.assertLess(page.index("id='mine'"), page.index("id='combos'"))
         self.assertLess(page.index("id='combos'"), c)
         self.assertIn("Did the likely ones win?", page)
+        self.assertIn("Is the app working?", page)
+        self.assertIn("Hidden, still tracked", page)   # weather and Yes props stay on the report card
         self.assertIn("class='tabs'", page)
         self.assertIn("/api/prices", page)
         days = page[a:page.index("id='mine'")].split("<div class='day'>")[1:]
         self.assertTrue(days)
         self.assertIn("Today", days[0][:300])
         for day in days:
-            cards = day.split("<div class='card pick'")[1:]
+            shown = day.split("<details class='more'>")[0]   # hidden picks fold away below
+            cards = shown.split("<div class='card pick'")[1:]
             long_seen = False
             odds = []
             for card in cards:
