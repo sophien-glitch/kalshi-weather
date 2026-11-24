@@ -15,17 +15,24 @@ from kweather.kinds import Kinds
 from kweather.pipeline import Updater
 from kweather.sources.kalshi import KalshiClient, parse_market
 from kweather.sources.odds import consensus, fetch_h2h
-from kweather.sports import game_date, match_game, team_matches
+from kweather.sports import game_date, match_game, odds_interval, schedule_day, team_matches
 from kweather.storage import DB
 
 NOW = datetime(2026, 11, 20, 14, 0, tzinfo=timezone.utc)
 KEY = {"ODDS_API_KEY": "test-key-123"}
 
 
-def setup(d, environ=KEY, days=3):
+def setup(d, environ=KEY, days=3, game_days=False):
     cfg = load_config()
     cities = [dict(c, enabled=c["name"] in ("New York", "Chicago")) for c in cfg["cities"]]
     cfg = dict(cfg, cities=cities)
+    if not game_days:
+        # The demo's NFL game is on a Saturday and the tests run on a Friday, a day the
+        # NFL game-day schedule skips. Most tests check odds the plain way.
+        sc = cfg["sports"]
+        leagues = [{k: v for k, v in lg.items() if k not in ("odds_by_day", "game_day_every_hours")}
+                   for lg in sc["leagues"]]
+        cfg = dict(cfg, sports=dict(sc, leagues=leagues))
     db = DB(os.path.join(d, "t.db"))
     http = None
     for when in [NOW - timedelta(days=i) for i in range(days - 1, -1, -1)]:
@@ -116,6 +123,36 @@ class SportsMatching(unittest.TestCase):
         self.assertEqual(left, "497")
 
 
+class NflGameDays(unittest.TestCase):
+    LG = {"name": "NFL", "odds_every_hours": 8, "game_day_every_hours": 4,
+          "odds_by_day": {"sun": 3, "mon": 4, "thu": 4, "sat": 24, "wed": 24}}
+
+    def at(self, y, m, d, h, mi=5):   # Eastern time (EST)
+        return datetime(y, m, d, h, mi, tzinfo=timezone(timedelta(hours=-5)))
+
+    def test_days(self):
+        f = lambda when, games=(): odds_interval(self.LG, 8, set(games), when)
+        self.assertEqual(f(self.at(2026, 11, 29, 9)), 3)        # Sunday
+        self.assertEqual(f(self.at(2026, 11, 30, 20)), 4)       # Monday night
+        self.assertEqual(f(self.at(2026, 11, 26, 9)), 4)        # Thanksgiving Thursday
+        self.assertEqual(f(self.at(2026, 11, 28, 9)), 24)       # Saturday: once
+        self.assertEqual(f(self.at(2026, 11, 25, 9)), 24)       # Wednesday: once
+        self.assertIsNone(f(self.at(2026, 11, 24, 9)))          # Tuesday: no check
+        self.assertIsNone(f(self.at(2026, 11, 20, 9)))          # a Friday with no game
+        bf = date(2026, 11, 27)
+        self.assertEqual(f(self.at(2026, 11, 27, 9), [bf]), 4)  # Black Friday game
+        sat = date(2026, 12, 19)
+        self.assertEqual(f(self.at(2026, 12, 19, 9), [sat]), 4) # a December Saturday game
+
+    def test_after_midnight_counts_as_the_night_before(self):
+        mon_night = self.at(2026, 12, 1, 0, 35)                 # 12:35 AM Tuesday
+        self.assertEqual(schedule_day(mon_night), date(2026, 11, 30))
+        self.assertEqual(odds_interval(self.LG, 8, set(), mon_night), 4)
+
+    def test_other_leagues_unchanged(self):
+        self.assertEqual(odds_interval({"name": "NBA"}, 6, set(), self.at(2026, 11, 24, 9)), 6)
+
+
 class Combos(unittest.TestCase):
     def test_leg_chance(self):
         m = {"yes_bid": 0.40, "yes_ask": 0.44, "result": None}
@@ -164,6 +201,14 @@ class EndToEnd(unittest.TestCase):
             self.assertIn("Closest games", page)
             self.assertIn("Closest combos", page)
             self.assertNotIn("test-key-123", page)
+
+    def test_nfl_odds_skip_a_quiet_friday(self):
+        with tempfile.TemporaryDirectory() as d:
+            cfg, cities, db, http = setup(d, days=1, game_days=True)   # Friday, no NFL game today
+            odds_calls = [u for u in http.calls if "the-odds-api" in u]
+            self.assertFalse([u for u in odds_calls if "americanfootball_nfl" in u])
+            self.assertTrue([u for u in odds_calls if "basketball_nba" in u])
+            self.assertTrue(db.q("SELECT 1 FROM market_snapshots WHERE series='KXNFLGAME'"))  # prices saved
 
     def test_no_key_no_sports_picks(self):
         with tempfile.TemporaryDirectory() as d:

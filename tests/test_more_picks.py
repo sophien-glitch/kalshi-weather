@@ -118,10 +118,22 @@ class Settings(unittest.TestCase):
         self.assertEqual(names["NHL"]["odds_sport"], "icehockey_nhl")
 
     def test_odds_credits_fit_the_free_plan(self):
+        import math
         sc = load_config()["sports"]
-        per_day = sum(24 / float(l.get("odds_every_hours", sc["odds_every_hours"]))
-                      for l in sc["leagues"] if l.get("enabled"))
-        self.assertLessEqual(per_day * 31, 500)
+        days = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+        run_hours = 20   # runs happen 6 AM to 1 AM Eastern
+        month = 0.0
+        for lg in [l for l in sc["leagues"] if l.get("enabled")]:
+            by_day = lg.get("odds_by_day")
+            if not by_day:   # every day, all day: the worst case
+                month += 31 * 24 / float(lg.get("odds_every_hours", sc["odds_every_hours"]))
+                continue
+            per = [math.ceil(run_hours / by_day[d]) if d in by_day else 0 for d in days]
+            # The busiest 31 days (5 of three weekdays), plus one extra game day a month
+            # (Black Friday in November, Christmas in December).
+            worst = max(sum(per[(start + i) % 7] for i in range(31)) for start in range(7))
+            month += worst + math.ceil(run_hours / lg["game_day_every_hours"])
+        self.assertLessEqual(month, 500)
 
 
 if __name__ == "__main__":

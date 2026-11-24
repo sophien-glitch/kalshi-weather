@@ -94,6 +94,34 @@ def _leagues(cfg):
     return [lg for lg in ((cfg.get("sports") or {}).get("leagues") or []) if lg.get("enabled")]
 
 
+DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+
+
+def schedule_day(now):
+    """The Eastern day a run counts toward: runs before 3 AM belong to the night before,
+    so a Sunday-night check at 12:30 AM still counts as Sunday."""
+    return (now.astimezone(EASTERN) - timedelta(hours=3)).date()
+
+
+def odds_interval(lg, base_every, game_dates, now):
+    """Hours between sportsbook odds checks for a league right now, or None for no check.
+
+    A league without odds_by_day is checked every odds_every_hours, as before. With it,
+    the day's entry sets the gap (24 means once that day), and a day Kalshi lists one of
+    the league's games on (a holiday game, say) is checked at least every
+    game_day_every_hours. Any other day gets no check at all."""
+    by_day = lg.get("odds_by_day")
+    if not by_day:
+        return base_every
+    day = schedule_day(now)
+    every = by_day.get(DAYS[day.weekday()])
+    every = float(every) if every else None
+    if day in game_dates and lg.get("game_day_every_hours"):
+        g = float(lg["game_day_every_hours"])
+        every = min(every, g) if every else g
+    return every
+
+
 def latest_odds(db, league, since_iso):
     rows = db.q("""SELECT * FROM sports_odds WHERE league=? AND fetched_at=(
                      SELECT MAX(fetched_at) FROM sports_odds WHERE league=?) AND fetched_at>=?""",
@@ -148,7 +176,19 @@ def run_sports(up, run_id, environ=None):
             continue
 
         # Sportsbook odds: reuse the last fetch if it's recent enough (saves credits).
-        since = (up.now - timedelta(hours=every)).isoformat(timespec="seconds")
+        # Leagues on a game-day schedule (NFL) skip quiet days and check more often on game days.
+        fresh_h = every + 1
+        slack = 0.0
+        if lg.get("odds_by_day"):
+            dates = {m["market_date"] for ms in games.values() for m in ms}
+            every = odds_interval(lg, every, dates, up.now)
+            if every is None:
+                c["odds"] = "no check today"
+                continue
+            # Odds older than the league's usual gap are never trusted, even on a once-a-day check.
+            fresh_h = min(every, float(lg.get("odds_every_hours", every_default))) + 1
+            slack = 1 / 3  # runs start a few minutes late; don't let that skip a check
+        since = (up.now - timedelta(hours=every - slack)).isoformat(timespec="seconds")
         rows = latest_odds(up.db, name, since)
         if not rows:
             try:
@@ -189,7 +229,7 @@ def run_sports(up, run_id, environ=None):
             other = {ms[0]["label"]: ms[1]["label"], ms[1]["label"]: ms[0]["label"]}
             for m in ms:
                 p = ev["_probs"][mapping[m["label"]]]
-                ctx = {"fresh": not started and age_h <= every + 1,
+                ctx = {"fresh": not started and age_h <= fresh_h,
                        "stale_reason": "the game has started" if started else "sportsbook odds are out of date"}
                 team, opp = m["label"], other[m["label"]]
                 label = f"{team} to beat {opp}, {game_time(start)}"
