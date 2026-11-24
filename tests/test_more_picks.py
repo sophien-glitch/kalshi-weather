@@ -162,6 +162,10 @@ class PageOrder(unittest.TestCase):
         for day in days:
             shown = day.split("<details class='more'>")[0]   # hidden picks fold away below
             cards = shown.split("<div class='card pick'")[1:]
+            small = [i for i, card in enumerate(cards) if "Smaller bet" in card[:600]]
+            # Smaller bets come after the day's full picks.
+            self.assertEqual(small, list(range(len(cards) - len(small), len(cards))))
+            cards = cards[:len(cards) - len(small)]
             long_seen = False
             odds = []
             for card in cards:
