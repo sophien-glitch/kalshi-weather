@@ -243,6 +243,7 @@ def run_review(db, cfg, out=print):
             f"{' (app pick)' if r['followed_pick'] else ''}")
     _big_gaps(db, out)
     _vs_market(db, out)
+    _probe_mon(db)
     out("=== End of scorecard ===")
 
 
@@ -297,3 +298,24 @@ def _vs_market(db, out):
     out("-- Your bets held to the end: win rate vs the price you paid --")
     for k, d in sorted(my_bets_vs_price(db).items()):
         out(f"  {k}: {d['n']} held, won {d['win_rate']:.0%}, paid {d['paid']:.0%} on average")
+
+
+def _probe_mon(db):
+    """Temporary, read-only: Monday Nov 23's finished bets and how the app's picks did."""
+    print("\n=== PROBE: Mon Nov 23 ===")
+    print("bet_meta", [dict(r) for r in db.q("SELECT * FROM bet_meta")])
+    cols = [r[1] for r in db.q("PRAGMA table_info(picks)")]
+    print("pick columns", cols)
+    for r in db.q("""SELECT * FROM bet_results WHERE (at >= '2026-11-23T05' OR day = '2026-11-23')
+                     ORDER BY at"""):
+        print("  BET", r["at"], r["ticker"], "|", (r["title"] or r["label"] or "")[:60], "|", r["side"],
+              r["contracts"], "@", r["price"], r["status"], "sold", r["sold_price"], "pnl", r["pnl"],
+              "pick" if r["followed_pick"] else "own")
+    print("-- app picks on Nov 23 markets")
+    for p in db.q("""SELECT p.*, b.status AS my_status, b.pnl AS my_pnl, b.contracts AS my_n, b.price AS my_px
+                     FROM picks p LEFT JOIN bet_results b ON b.ticker=p.ticker AND b.side=p.side
+                     WHERE p.market_date IN ('2026-11-23','2026-11-24') ORDER BY p.category, p.result"""):
+        d = dict(p)
+        print("  PICK", {k: d.get(k) for k in ("id", "created_at", "at", "category", "league", "ticker", "label",
+              "side", "price", "prob", "tier", "model_version", "result", "pnl_dollars", "my_status", "my_pnl",
+              "my_n", "my_px") if k in d})
