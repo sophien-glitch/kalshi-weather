@@ -122,6 +122,43 @@ def latest_lines(db, league, since_iso):
     return rows
 
 
+def player_key(ticker):
+    """KXNBAPTS-26NOV23SASSAC-SASSCASTLE5-25 -> ('26NOV23SASSAC', 'SASSCASTLE5'): one player in one
+    game, the same across points, rebounds, assists and threes."""
+    parts = ticker.split("-")
+    return (parts[1], parts[2]) if len(parts) >= 4 else (ticker, "")
+
+
+def record_per_player(up, run_id, league, pending, c, most=1):
+    """Saves at most `most` prop picks per player per game. Picks on the same player (20+, 25+
+    and 30+ points No, say) mostly win or lose together, so several of them are one bet made
+    several times. Prefers a line the sportsbooks list exactly over a stretched guess, then the
+    bigger expected gain. Picks from earlier runs count toward the limit and are kept. The rest
+    are saved as skipped evaluations."""
+    taken = {}
+    for g in {player_key(m["ticker"])[0] for m, *_ in pending}:
+        for r in up.db.q("SELECT ticker, side FROM picks WHERE category='props' AND event_ticker LIKE ?",
+                         (f"%-{g}",)):
+            taken.setdefault(player_key(r["ticker"]), set()).add((r["ticker"], r["side"]))
+    keep, by_player = set(), {}
+    for i, (m, _, e, _, _, est) in enumerate(pending):
+        k = player_key(m["ticker"])
+        if (m["ticker"], e["side"]) in taken.get(k, set()):
+            keep.add(i)   # the same pick again: keeps it current
+        else:
+            by_player.setdefault(k, []).append(i)
+    for k, idx in by_player.items():
+        room = most - len(taken.get(k, set()))
+        idx.sort(key=lambda i: (not pending[i][5], pending[i][2]["ev_cents"]), reverse=True)
+        keep.update(idx[:max(0, room)])
+    n = 0
+    for i, (m, date, e, version, player, _) in enumerate(pending):
+        if i not in keep:
+            e = dict(e, flagged=0, reason=None, skip_reason=f"already a pick on {player} in this game")
+            c["same_player_skipped"] = c.get("same_player_skipped", 0) + 1
+        n += up.record(run_id, "props", league, m, date, e, version)
+    return n
+
 def run_props(up, run_id, environ=None):
     pc = up.cfg.get("props") or {}
     out = {"leagues": {}, "key": False}
@@ -213,6 +250,7 @@ def run_props(up, run_id, environ=None):
         tm_extra = float(sc.get("teammate_out_extra_cents", 3))
         starts = {r["player"]: r["start"] for r in rows}
 
+        pending = []   # picks wait here so each player gets only one (see record_one_per_player)
         for kseries, stat_key in (lg.get("kalshi_series") or {}).items():
             stat = STATS.get(stat_key)
             for suf in sorted(suffixes):
@@ -366,7 +404,11 @@ def run_props(up, run_id, environ=None):
                             # An under with a key teammate out needs a bigger cushion.
                             e.update(flagged=0, reason=None,
                                      skip_reason=f"a key teammate is out; under needs {bar + tm_extra:g}¢")
-                        c["picks"] += up.record(run_id, "props", name, m2, date, e, version)
+                        if e["flagged"]:
+                            pending.append((m2, date, e, version, player, estimated))
+                        else:
+                            c["picks"] += up.record(run_id, "props", name, m2, date, e, version)
+        c["picks"] += record_per_player(up, run_id, name, pending, c, int(pc.get("max_picks_per_player", 1)))
         up.db.commit()
     return out
 
