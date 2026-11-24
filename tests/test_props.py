@@ -24,7 +24,7 @@ def run(d, environ, days=1, stats=False, per_player=None):
     if not stats:  # these checks are about the sportsbook lines alone
         cfg = dict(cfg, props=dict(cfg["props"], stats={"enabled": False}))
     cities = [dict(c, enabled=c["name"] in ("New York", "Chicago")) for c in cfg["cities"]]
-    cfg = dict(cfg, cities=cities)
+    cfg = dict(cfg, cities=cities, picks=dict(cfg["picks"], smaller={"enabled": False}))
     db = DB(os.path.join(d, "t.db"))
     up = None
     for when in [NOW - timedelta(days=i) for i in range(days - 1, -1, -1)]:

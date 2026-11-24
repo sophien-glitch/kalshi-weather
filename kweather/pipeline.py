@@ -290,6 +290,10 @@ class Updater:
                  ev["reason"], "likely" if ev["flagged"] == 2 else "edge"))
             self.db.x("UPDATE picks SET last_flagged_at=? WHERE ticker=? AND side=?",
                       (self.now_iso, m["ticker"], ev["side"]))
+            if ev["flagged"] == 1:
+                # A smaller bet that now clears the full bar is a full pick from here on.
+                self.db.x("UPDATE picks SET tier='edge' WHERE ticker=? AND side=? AND tier='smaller'",
+                          (m["ticker"], ev["side"]))
             return 1 if ev["flagged"] == 1 else 0
         return 0
 
@@ -329,6 +333,13 @@ class Updater:
             self.counts["_props"] = run_props(self, run_id, self.environ)
         except Exception as e:
             self.problems.append(f"Player props: couldn't finish ({e})")
+        self.db.commit()
+        try:
+            from .digest import hidden_kinds
+            from .topup import top_up
+            self.counts["_smaller"] = top_up(self, run_id, hidden_kinds(self.cfg))
+        except Exception as e:
+            self.problems.append(f"Smaller bets: couldn't finish ({e})")
         self.db.commit()
         # Your open combos come from the last time your bets were graded (an hour ago at most).
         try:

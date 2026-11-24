@@ -154,6 +154,15 @@ picks:
     max_price_cents: 97        # skip ones costing more (almost nothing left to win)
     max_trusted_prob: 0.97     # count the chance as no higher than this (models are least sure near 100%)
     show: 8                    # how many to list
+  # Smaller bets: on a thin day, fill each day up to `aim` bets on show with the best
+  # ones still ahead after the fee (No player props and games only). Marked "Smaller
+  # bet" on the page and tracked on their own in "Is the app working?".
+  smaller:
+    enabled: true
+    aim: 3                     # bets on show per day, counting regular picks
+    min_ev_cents: 1            # expected gain per contract after the fee, at least
+    min_prob: 0.5              # the app's chance of winning, at least
+    max_price_cents: 95        # skip ones costing more (too little left to win)
 
 # Tennis comeback test (practice only, never shown as a pick). When the
 # favorite (60%+ before the match) loses the first set, log a pretend bet on

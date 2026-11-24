@@ -36,7 +36,7 @@ from .kinds import KIND_NAMES, series_of
 from .look import LEAGUE_ICONS, day_word, describe, league_chip, nice_day
 
 CATEGORY_NAMES = {"weather": "Weather", "sports": "Sports", "props": "Player props", "combo": "Combos",
-                  "likely": "Likely, small gain"}
+                  "likely": "Likely, small gain", "smaller": "Smaller bets"}
 
 
 def _nice(dstr):
@@ -52,7 +52,7 @@ def gather(db, cfg):
     rid = run["id"]
     notes = json.loads(run["notes"] or "{}")
     picks = db.q("""SELECT e.*, p.price AS logged_price, p.created_at AS logged_at,
-                    p.run_id AS logged_run, w.app_yes, w.market_yes,
+                    p.run_id AS logged_run, p.tier AS tier, w.app_yes, w.market_yes,
                     k.yes_bid AS k_yes_bid, k.yes_ask AS k_yes_ask, k.no_bid AS k_no_bid,
                     k.no_ask AS k_no_ask, k.volume AS k_volume
                     FROM evaluations e JOIN picks p ON p.ticker=e.ticker AND p.side=e.side
@@ -90,10 +90,11 @@ def gather(db, cfg):
                                   WHEN prob < 0.8 THEN 2 ELSE 3 END AS band,
                       COUNT(*) n, SUM(result='won') w, SUM(pnl_dollars) pnl
                       FROM picks WHERE result IS NOT NULL GROUP BY 1 ORDER BY 1""")
-    by_cat = db.q("""SELECT CASE WHEN tier='likely' THEN 'likely' ELSE category END AS category,
+    by_cat = db.q("""SELECT CASE WHEN tier IN ('likely','smaller') THEN tier ELSE category END AS category,
                      COUNT(*) n, SUM(result='won') w, SUM(pnl_dollars) pnl
                      FROM picks WHERE result IS NOT NULL GROUP BY 1 ORDER BY 1""")
-    by_kind = db.q("""SELECT CASE WHEN category='props' THEN 'props-' || side ELSE category END AS kind,
+    by_kind = db.q("""SELECT CASE WHEN tier='smaller' THEN 'smaller'
+                             WHEN category='props' THEN 'props-' || side ELSE category END AS kind,
                       COUNT(*) n, SUM(result='won') w, SUM(pnl_dollars) pnl
                       FROM picks WHERE result IS NOT NULL GROUP BY 1""")
     my_combos = db.q("""SELECT c.*, b.price AS paid, b.side AS my_side, b.contracts AS my_contracts
@@ -344,6 +345,7 @@ background:var(--bg);margin:18px -16px 0;padding:8px 16px 6px;font-size:18px}
 .newb{display:inline-block;background:var(--accent);color:var(--card);border-radius:999px;padding:2px 8px;
 font-size:11px;font-weight:800;letter-spacing:.03em;text-transform:uppercase;margin-left:6px;vertical-align:1px}
 .chip-ls{background:var(--warnbg);color:var(--warn)}
+.chip-small{background:var(--accentbg);color:var(--accent)}.risk{font-size:14px;color:var(--mute);margin:2px 0 6px}
 .livenote{font-size:13px;color:var(--mute);margin-top:8px}.livenote.bad{color:var(--warn);font-weight:600}
 .pick.stale{border-color:var(--warn)}.pick.stale .stats,.pick.stale .vs{opacity:.55}
 details>summary{min-height:44px;display:block;padding-top:2px}
@@ -1030,7 +1032,8 @@ def _is_new(p):
 
 
 KIND_NAMES = {"props-no": "Player props, betting No", "props-yes": "Player props, betting Yes",
-              "sports": "Games", "weather": "Weather", "combo": "Combos"}
+              "sports": "Games", "weather": "Weather", "combo": "Combos",
+              "smaller": "Smaller bets (thin days)"}
 
 
 def pick_kind(p):
@@ -1045,7 +1048,21 @@ def hidden_kinds(cfg):
     return set((cfg.get("picks") or {}).get("hidden_kinds") or [])
 
 
+def is_smaller(p):
+    """A smaller bet: shown on a thin day though it's ahead by less than a pick needs."""
+    keys = p.keys() if hasattr(p, "keys") else []
+    return "tier" in keys and p["tier"] == "smaller"
+
+
+def risk_line(p):
+    """What one contract costs and what it pays, in plain cents."""
+    cost = round((p["price"] + (p["fee"] or 0)) * 100)
+    return f"Risk {cost}¢ to win {100 - cost}¢ a contract (fee included)"
+
+
 def is_hidden(p, cfg):
+    if is_smaller(p):
+        return False
     kinds = hidden_kinds(cfg)
     return pick_kind(p) in kinds or p["category"] in kinds
 
@@ -1096,6 +1113,8 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False):
         chips += " <span class='chip chip-ls'>Long shot</span>"
     if weak:
         chips += " <span class='chip chip-weak'>Not beating Kalshi</span>"
+    if is_smaller(p):
+        chips += " <span class='chip chip-small'>Smaller bet</span>"
     h.append(f"<div class='head'><span>{chips}<span class='newb'{'' if new else ' hidden'}>New</span></span>"
              f"<span class='date'>{when}</span></div>")
     note = _mine_note(p["ticker"], side, mine)
@@ -1105,6 +1124,7 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False):
     h.append(f"<div class='title'>{E(d['title'])}</div>")
     h.append(f"<div class='betline'><span class='side {side}'>BET {side.upper()}</span>"
              f"<span class='win'>{E(d['win'])}</span></div>")
+    h.append(f"<div class='risk'>{risk_line(p)}</div>")
     ten = (p["ev_cents"] / 100) * (10 / p["price"]) if p["price"] else 0
     h.append("<div class='stats'>"
              f"<div><b>{_pct(p['prob'])}</b><span>App's chance</span></div>"
@@ -1313,7 +1333,7 @@ def render_report_card(g, cfg):
     rows = {r["kind"]: r for r in (g.get("by_kind") or [])}
     if not rows:
         return ""
-    order = ["props-no", "props-yes", "sports", "combo", "weather"]
+    order = ["props-no", "smaller", "props-yes", "sports", "combo", "weather"]
     h = ["<div class='split'>"]
     for k in sorted(rows, key=lambda k: order.index(k) if k in order else 9):
         r = rows[k]
@@ -1528,18 +1548,26 @@ def render_picks(g, cfg, today):
     for d, items in days:
         ps = [p for k, p in items if k == "pick"]
         lk = [n for k, n in items if k == "likely"]
-        hide = [p for p in ps if is_hidden(p, cfg) or (hide_weak and p["category"] in weak)]
-        ps = [p for p in ps if p not in hide]
+        hide = [p for p in ps if not is_smaller(p) and (is_hidden(p, cfg) or (hide_weak and p["category"] in weak))]
+        small = sorted((p for p in ps if is_smaller(p)), key=lambda p: -p["ev_cents"])
+        ps = [p for p in ps if p not in hide and p not in small]
         lk = [n for n in lk if not is_hidden(n, cfg)]
         better = sorted((p for p in ps if p["prob"] >= cut), key=lambda p: (-p["prob"], -p["ev_cents"]))
         longs = sorted((p for p in ps if p["prob"] < cut), key=lambda p: -p["ev_cents"])
-        new = sum(1 for p in ps if _is_new(p))
-        words = f"{len(ps)} pick{'s' if len(ps) != 1 else ''}" if ps else "small-gain bets"
-        words += f" · <span class='newc'>{new}</span> new" if ps else ""
+        new = sum(1 for p in ps + small if _is_new(p))
+        parts = [f"{len(ps)} pick{'s' if len(ps) != 1 else ''}"] if ps else []
+        if small:
+            parts.append(f"{len(small)} smaller bet{'s' if len(small) != 1 else ''}")
+        words = " + ".join(parts) or "small-gain bets"
+        words += f" · <span class='newc'>{new}</span> new" if ps or small else ""
         h.append(f"<div class='day'>{_day_head(d, today, words)}")
         h.extend(_pick_card(p, cfg, today, g.get('mine'), weak=p["category"] in weak) for p in better)
         h.extend(_pick_card(p, cfg, today, g.get('mine'), long_shot=True, weak=p["category"] in weak)
                  for p in longs)
+        if small:
+            h.append("<p class='sub'><b>Smaller bets</b> fill in a thin day: still ahead of Kalshi's price "
+                     "after the fee, but by less than a full pick. Bet a little on each.</p>")
+            h.extend(_pick_card(p, cfg, today, g.get('mine'), long_shot=p["prob"] < cut) for p in small)
         if hide:
             kinds = sorted({CATEGORY_NAMES.get(p["category"], p["category"]).lower() for p in hide})
             h.append(f"<details class='more'><summary>{len(hide)} {' and '.join(E(k) for k in kinds)} "
@@ -1556,7 +1584,8 @@ def render_picks(g, cfg, today):
                          "<div class='livenote' hidden></div></div>"
                          f"<div class='br'><b>{_pct(n['prob'])}</b> <span class='mini'>app</span><br>"
                          f"<span class='mini'>Kalshi <span class='lc'>{_c(n['price'])}</span></span><br>"
-                         f"<span class='won lg'>+${ten:.2f}</span> <span class='mini'>on $10</span></div></div>")
+                         f"<span class='won lg'>+${ten:.2f}</span> <span class='mini'>on $10</span><br>"
+                         f"<span class='mini'>{risk_line(n)}</span></div></div>")
             lkc = cfg["picks"].get("likely") or {}
             h.append(f"<p class='muted'>At least {float(lkc.get('min_prob', 0.8)):.0%} to win and ahead after "
                      "the fee, but by less than a pick. One loss can wipe out several wins, so keep them "

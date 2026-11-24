@@ -1,0 +1,92 @@
+"""Smaller bets: thin days get filled with the best bets still ahead after the fee."""
+import os
+import tempfile
+import unittest
+from datetime import datetime, timezone
+
+from kweather.config import load_config
+from kweather.digest import is_hidden, risk_line
+from kweather.storage import DB
+from kweather.topup import top_up
+
+NOW = datetime(2026, 11, 24, 20, 0, tzinfo=timezone.utc)   # 3 PM Eastern
+DAY = "2026-11-24"
+
+
+class Up:
+    def __init__(self, db, cfg):
+        self.db, self.cfg, self.now = db, cfg, NOW
+        self.now_iso = NOW.isoformat(timespec="seconds")
+
+
+def ev(db, ticker, side="no", prob=0.9, price=0.86, ev_c=3.0, cat="props", flagged=0, size=100,
+       skip="expected gain 3.0¢ is under 5¢", date=DAY):
+    db.x("INSERT INTO evaluations VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+         (1, NOW.isoformat(), cat, "NBA", ticker, ticker.rsplit("-", 2)[0] + "-" + ticker.split("-")[1],
+          date, "x", side, prob, price, 0.01, ev_c, size, flagged, None if flagged else skip, "v", None))
+
+
+class Smaller(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.TemporaryDirectory()
+        self.db = DB(os.path.join(self.d.name, "t.db"))
+        self.cfg = load_config()
+        self.up = Up(self.db, self.cfg)
+
+    def tearDown(self):
+        self.d.cleanup()
+
+    def picks(self):
+        return self.db.q("SELECT * FROM picks ORDER BY ev_cents DESC")
+
+    def test_thin_day_gets_three_best_one_per_player(self):
+        ev(self.db, "KXNBAPTS-26NOV24SASSAC-SASCASTLE5-25", ev_c=4.0)
+        ev(self.db, "KXNBAPTS-26NOV24SASSAC-SASCASTLE5-30", ev_c=3.5)   # same player: left out
+        ev(self.db, "KXNBAREB-26NOV24SASSAC-SACSABONIS10-12", ev_c=3.0)
+        ev(self.db, "KXNBAPTS-26NOV24SASSAC-SACFOX5-30", ev_c=2.0)
+        ev(self.db, "KXNBAPTS-26NOV24SASSAC-SACLAVINE8-25", ev_c=1.5)   # fourth: room for three
+        ev(self.db, "KXNBAPTS-26NOV24SASSAC-SACMONK1-15", side="yes", prob=0.5, price=0.4, ev_c=8)  # Yes props hidden
+        out = top_up(self.up, 1, {"props-yes", "weather"})
+        self.assertEqual(out["added"], 3)
+        got = self.picks()
+        self.assertEqual([p["tier"] for p in got], ["smaller"] * 3)
+        self.assertEqual([p["ev_cents"] for p in got], [4.0, 3.0, 2.0])
+        self.assertTrue(got[0]["reason"].startswith("Smaller bet."))
+        flagged = self.db.q("SELECT ticker FROM evaluations WHERE flagged=1")
+        self.assertEqual(len(flagged), 3)
+
+    def test_full_picks_count_toward_the_day(self):
+        ev(self.db, "KXNBAPTS-26NOV24SASSAC-SASCASTLE5-25", ev_c=7.0, flagged=1)
+        ev(self.db, "KXNBAPTS-26NOV24SASSAC-SACFOX5-30", ev_c=6.0, flagged=1)
+        ev(self.db, "KXNBAREB-26NOV24SASSAC-SACSABONIS10-12", ev_c=3.0)
+        ev(self.db, "KXNBAPTS-26NOV24SASSAC-SACLAVINE8-25", ev_c=2.0)
+        self.assertEqual(top_up(self.up, 1, set())["added"], 1)
+
+    def test_skips_losers_tiny_markets_and_overpriced(self):
+        ev(self.db, "KXNBAPTS-26NOV24SASSAC-SASCASTLE5-25", ev_c=0.5)            # under 1c
+        ev(self.db, "KXNBAPTS-26NOV24SASSAC-SACFOX5-30", price=0.97, prob=0.995)  # over 95c
+        ev(self.db, "KXNBAPTS-26NOV24SASSAC-SACLAVINE8-25", size=5)              # too few to buy
+        ev(self.db, "KXNBAPTS-26NOV24SASSAC-SACMONK1-25", skip="forecast is out of date")
+        ev(self.db, "KXNBAPTS-26NOV24SASSAC-SACMURRAY5-25", prob=0.4, price=0.3, ev_c=8)  # long shot
+        self.assertEqual(top_up(self.up, 1, set())["added"], 0)
+
+    def test_player_with_an_earlier_pick_stays_one_bet(self):
+        self.db.x("""INSERT INTO picks (created_at, run_id, category, ticker, event_ticker, side, tier)
+                     VALUES (?,?,?,?,?,?,?)""", (NOW.isoformat(), 0, "props",
+                     "KXNBAPTS-26NOV24SASSAC-SASCASTLE5-20", "KXNBAPTS-26NOV24SASSAC", "no", "edge"))
+        ev(self.db, "KXNBAPTS-26NOV24SASSAC-SASCASTLE5-25", ev_c=4.0)
+        self.assertEqual(top_up(self.up, 1, set())["added"], 0)
+
+    def test_can_be_turned_off(self):
+        ev(self.db, "KXNBAPTS-26NOV24SASSAC-SASCASTLE5-25", ev_c=4.0)
+        self.up.cfg = dict(self.cfg, picks=dict(self.cfg["picks"], smaller={"enabled": False}))
+        self.assertEqual(top_up(self.up, 1, set())["added"], 0)
+
+    def test_page_words(self):
+        p = {"price": 0.92, "fee": 0.01, "tier": "smaller", "category": "props", "side": "yes"}
+        self.assertEqual(risk_line(p), "Risk 93¢ to win 7¢ a contract (fee included)")
+        self.assertFalse(is_hidden(p, {"picks": {"hidden_kinds": ["props-yes"]}}))
+
+
+if __name__ == "__main__":
+    unittest.main()
