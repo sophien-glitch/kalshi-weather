@@ -72,6 +72,10 @@ class SportsMatching(unittest.TestCase):
         self.assertFalse(team_matches("New York R", "New York Islanders"))
         self.assertTrue(team_matches("St. Louis", "St Louis Blues"))
         self.assertTrue(team_matches("Vegas", "Vegas Golden Knights"))
+        # College: Kalshi's "Miami (FL)" is the books' Miami Hurricanes, and "(OH)" stays apart
+        self.assertTrue(team_matches("Miami (FL)", "Miami Hurricanes"))
+        self.assertTrue(team_matches("Miami (OH)", "Miami (OH) RedHawks"))
+        self.assertFalse(team_matches("Miami (OH)", "Miami Hurricanes"))
 
     def test_both_teams_must_match(self):
         evs = [{"commence_time": "2026-11-22T00:20:00Z", "home_team": "New York Knicks",
