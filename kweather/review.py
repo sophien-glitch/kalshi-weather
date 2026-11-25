@@ -243,6 +243,10 @@ def run_review(db, cfg, out=print):
             f"{' (app pick)' if r['followed_pick'] else ''}")
     _big_gaps(db, out)
     _vs_market(db, out)
+    try:
+        _probe_full(db, out)
+    except Exception as e:
+        out(f"PROBE failed {e}")
     out("=== End of scorecard ===")
 
 
@@ -297,3 +301,27 @@ def _vs_market(db, out):
     out("-- Your bets held to the end: win rate vs the price you paid --")
     for k, d in sorted(my_bets_vs_price(db).items()):
         out(f"  {k}: {d['n']} held, won {d['win_rate']:.0%}, paid {d['paid']:.0%} on average")
+
+
+def _probe_full(db, out):
+    run = db.q("SELECT id, started_at FROM runs WHERE kind='update' ORDER BY id DESC LIMIT 1")[0]
+    rid = run["id"]
+    out(f"PROBE run {rid} {run['started_at']}")
+    for r in db.q("""SELECT e.category, e.ticker, e.side, e.prob, e.price, e.ev_cents, e.model_version, p.tier
+                     FROM evaluations e LEFT JOIN picks p ON p.ticker=e.ticker AND p.side=e.side
+                     WHERE e.run_id=? AND e.flagged>0 ORDER BY e.ev_cents DESC""", (rid,)):
+        out(f"PICK {r['tier']} {r['category']} {r['ticker']} {r['side']} p={r['prob']:.2f} c={r['price']:.2f} ev={r['ev_cents']:.1f} {r['model_version']}")
+    for r in db.q("""SELECT category, side, model_version, COUNT(*) n, MAX(ev_cents) best,
+                     SUM(skip_reason LIKE 'expected gain%') under_bar
+                     FROM evaluations WHERE run_id=? AND category IN ('props','sports')
+                     GROUP BY 1,2,3 ORDER BY 1,2,3""", (rid,)):
+        out(f"KIND {r['category']} {r['side']} {r['model_version']} n={r['n']} best={r['best']} under_bar={r['under_bar']}")
+    for r in db.q("""SELECT category, ticker, side, prob, price, ev_cents, skip_reason, model_version FROM evaluations
+                     WHERE run_id=? AND category IN ('props','sports') AND NOT (category='props' AND side='yes')
+                     AND flagged=0 AND ev_cents IS NOT NULL ORDER BY ev_cents DESC LIMIT 25""", (rid,)):
+        out(f"NEAR {r['ticker']} {r['side']} p={r['prob']:.2f} c={r['price']:.2f} ev={r['ev_cents']:.1f} {r['model_version']} | {r['skip_reason']}")
+    for r in db.q("""SELECT tier, category, COUNT(*) n, SUM(result='won') w, SUM(pnl_dollars) pnl FROM picks
+                     WHERE created_at >= date('now','-3 days') GROUP BY 1,2"""):
+        out(f"RECENT {r['tier']} {r['category']} n={r['n']} w={r['w']} pnl={r['pnl']}")
+    for r in db.q("SELECT league, MAX(fetched_at) last FROM props_lines GROUP BY 1"):
+        out(f"LINES {r['league']} last={r['last']}")
