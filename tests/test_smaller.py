@@ -77,6 +77,39 @@ class Smaller(unittest.TestCase):
         ev(self.db, "KXNBAPTS-26NOV24SASSAC-SASCASTLE5-25", ev_c=4.0)
         self.assertEqual(top_up(self.up, 1, set())["added"], 0)
 
+    def test_eight_cents_or_more_are_regular_picks_however_many(self):
+        for i, name in enumerate(["CASTLE5", "FOX5", "SABONIS10", "LAVINE8"]):
+            ev(self.db, f"KXNBAPTS-26NOV24SASSAC-SAC{name}-25", ev_c=9.0 - i * 0.2)
+        ev(self.db, "KXNBAPTS-26NOV24SASSAC-SACMONK1-25", ev_c=3.0)   # no room left for a smaller bet
+        out = top_up(self.up, 1, set())
+        self.assertEqual((out["regular"], out["added"]), (4, 0))
+        self.assertEqual({p["tier"] for p in self.picks()}, {"eight"})
+        self.assertIn("clears the 8¢ bar", self.picks()[0]["reason"])
+
+    def test_regular_first_then_smaller_fills_the_day(self):
+        ev(self.db, "KXNBAPTS-26NOV24SASSAC-SASCASTLE5-25", ev_c=8.5)
+        ev(self.db, "KXNBAPTS-26NOV24SASSAC-SACFOX5-30", ev_c=4.0)
+        ev(self.db, "KXNBAPTS-26NOV24SASSAC-SACLAVINE8-25", ev_c=2.0)
+        ev(self.db, "KXNBAPTS-26NOV24SASSAC-SACMONK1-25", ev_c=1.5)
+        out = top_up(self.up, 1, set())
+        self.assertEqual((out["regular"], out["added"]), (1, 2))
+        self.assertEqual([p["tier"] for p in self.picks()], ["eight", "smaller", "smaller"])
+
+    def test_smaller_bet_from_earlier_moves_up_at_eight_cents(self):
+        ev(self.db, "KXNBAPTS-26NOV24SASSAC-SASCASTLE5-25", ev_c=4.0)
+        top_up(self.up, 1, set())
+        ev(self.db, "KXNBAPTS-26NOV24SASSAC-SASCASTLE5-25", ev_c=8.2)   # next run, the gap widened
+        self.db.x("UPDATE evaluations SET run_id=2 WHERE rowid=(SELECT MAX(rowid) FROM evaluations)")
+        top_up(self.up, 2, set())
+        self.assertEqual([p["tier"] for p in self.picks()], ["eight"])
+
+    def test_another_line_on_a_player_with_a_smaller_bet_stays_out(self):
+        ev(self.db, "KXNBAPTS-26NOV24SASSAC-SASCASTLE5-25", ev_c=4.0)
+        top_up(self.up, 1, set())
+        ev(self.db, "KXNBAPTS-26NOV24SASSAC-SASCASTLE5-30", ev_c=9.0)
+        self.db.x("UPDATE evaluations SET run_id=2 WHERE rowid=(SELECT MAX(rowid) FROM evaluations)")
+        self.assertEqual(top_up(self.up, 2, set())["regular"], 0)
+
     def test_can_be_turned_off(self):
         ev(self.db, "KXNBAPTS-26NOV24SASSAC-SASCASTLE5-25", ev_c=4.0)
         self.up.cfg = dict(self.cfg, picks=dict(self.cfg["picks"], smaller={"enabled": False}))

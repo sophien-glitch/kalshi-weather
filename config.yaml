@@ -163,6 +163,7 @@ picks:
     min_ev_cents: 1            # expected gain per contract after the fee, at least
     min_prob: 0.5              # the app's chance of winning, at least
     max_price_cents: 95        # skip ones costing more (too little left to win)
+    regular_from_cents: 8      # ones expected to make this much show as regular picks (tracked as "Picks from 8¢")
 
 # Tennis comeback test (practice only, never shown as a pick). When the
 # favorite (60%+ before the match) loses the first set, log a pretend bet on

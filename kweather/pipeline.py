@@ -292,7 +292,7 @@ class Updater:
                       (self.now_iso, m["ticker"], ev["side"]))
             if ev["flagged"] == 1:
                 # A smaller bet that now clears the full bar is a full pick from here on.
-                self.db.x("UPDATE picks SET tier='edge' WHERE ticker=? AND side=? AND tier='smaller'",
+                self.db.x("UPDATE picks SET tier='edge' WHERE ticker=? AND side=? AND tier IN ('smaller','eight')",
                           (m["ticker"], ev["side"]))
             return 1 if ev["flagged"] == 1 else 0
         return 0

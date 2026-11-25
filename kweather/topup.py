@@ -6,6 +6,9 @@ from what the app already checked this run: still ahead of Kalshi's price after 
 fee, but by less. They're marked "Smaller bet" on the page and tracked on their own
 in "Is the app working?", so their record shows whether they're worth it.
 
+Bets expected to make 8c or more (regular_from_cents) show as regular picks on any
+day, however many there are, and are tracked on their own line, "Picks from 8¢".
+
 Only kinds that are on show count (No player props and single games; Yes props,
 weather and combos stay out). One per player per game, one per game for games.
 The app only reads: nothing here places or changes a bet.
@@ -26,6 +29,12 @@ def _who(row):
     return ("sports", row["event_ticker"])
 
 
+def reason_eight(prob, price, fee, ev_c, bar):
+    return (f"The app gives this {pct(prob)} to win; Kalshi sells it at {price * 100:.0f}¢. After the "
+            f"{fee * 100:.1f}¢ fee that's about {ev_c:.1f}¢ expected per contract, which clears the "
+            f"{bar:g}¢ bar for a regular pick.")
+
+
 def reason(prob, price, fee, ev_c):
     return (f"Smaller bet. The app gives this {pct(prob)} to win; Kalshi sells it at {price * 100:.0f}¢. "
             f"After the {fee * 100:.1f}¢ fee that's about {ev_c:.1f}¢ expected per contract. That's less "
@@ -33,8 +42,10 @@ def reason(prob, price, fee, ev_c):
 
 
 def top_up(up, run_id, hidden=()):
-    """Marks this run's best near-miss bets as smaller-bet picks until each day (today
-    and tomorrow, Eastern) has `aim` picks on show. Returns counts for the run notes."""
+    """Two passes over this run's near misses for today and tomorrow (Eastern):
+    every bet expected to make `regular_from_cents` or more becomes a regular pick
+    (tier 'eight', tracked on its own line), then smaller bets fill the day up to
+    `aim` picks on show. Returns counts for the run notes."""
     pc = up.cfg["picks"]
     sc = pc.get("smaller") or {}
     out = {"added": 0}
@@ -47,29 +58,33 @@ def top_up(up, run_id, hidden=()):
     hi = float(sc.get("max_price_cents", 95)) / 100
     top_prob = float((pc.get("likely") or {}).get("max_trusted_prob", 0.97))
     need_size = int(pc.get("min_contracts_available", 20))
+    regular_from = float(sc.get("regular_from_cents", 8))
+    out["regular"] = 0
     hidden = set(hidden)
 
     def on_show(r):
         kind = f"props-{r['side']}" if r["category"] == "props" else r["category"]
         return kind not in hidden and r["category"] not in hidden
 
-    # Who already has a pick (any run, any tier): those stay one bet each.
-    taken, smaller_before = set(), set()
+    # Who already has a pick (any run, any tier): one bet each. The same pick again
+    # is fine (it keeps it current); another line on the same player isn't.
+    owned, smaller_before = {}, set()
     for r in up.db.q("SELECT ticker, side, event_ticker, category, tier FROM picks WHERE category IN (?,?)", SHOWN):
-        if r["tier"] == "smaller":
+        owned.setdefault(_who(r), set()).add((r["ticker"], r["side"]))
+        if r["tier"] in ("smaller", "eight"):
             smaller_before.add((r["ticker"], r["side"]))
-        else:
-            taken.add(_who(r))
+
+    def free(r, used):
+        who = _who(r)
+        return who not in used and (r["ticker"], r["side"]) in owned.get(who, {(r["ticker"], r["side"])})
 
     today = schedule_day(up.now)
     for d in (today, today + timedelta(days=1)):
         ds = d.isoformat()
         shown = [r for r in up.db.q("""SELECT * FROM evaluations WHERE run_id=? AND market_date=?
                                         AND flagged IN (1,2)""", (run_id, ds)) if on_show(r)]
-        used = {_who(r) for r in shown} | taken
+        used = {_who(r) for r in shown}
         room = aim - len(shown)
-        if room <= 0:
-            continue
         cands = up.db.q(f"""SELECT * FROM evaluations WHERE run_id=? AND market_date=? AND flagged=0
                             AND category IN ({','.join('?' * len(SHOWN))})
                             AND skip_reason LIKE 'expected gain%'
@@ -77,17 +92,7 @@ def top_up(up, run_id, hidden=()):
                             AND contracts_available>=?
                             ORDER BY ev_cents DESC, prob DESC""",
                         (run_id, ds, *SHOWN, min_ev, min_prob, lo, hi, need_size))
-        for r in cands:
-            if room <= 0:
-                break
-            if not on_show(r) or min(r["prob"], top_prob) - r["price"] - r["fee"] <= 0:
-                continue
-            who = _who(r)
-            if who in used:
-                continue
-            used.add(who)
-            room -= 1
-            why = reason(r["prob"], r["price"], r["fee"], r["ev_cents"])
+        def mark(r, tier, why):
             up.db.x("""UPDATE evaluations SET flagged=1, skip_reason=NULL, reason=?
                        WHERE run_id=? AND ticker=? AND side=?""", (why, run_id, r["ticker"], r["side"]))
             up.db.x("""INSERT OR IGNORE INTO picks
@@ -97,10 +102,33 @@ def top_up(up, run_id, hidden=()):
                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (up.now_iso, up.now_iso, run_id, r["category"], r["city"], r["ticker"], r["event_ticker"],
                  ds, r["label"], r["side"], r["prob"], r["price"], r["fee"], r["ev_cents"],
-                 r["contracts_available"], int(pc["paper_stake"]), r["model_version"], why, "smaller"))
+                 r["contracts_available"], int(pc["paper_stake"]), r["model_version"], why, tier))
             up.db.x("UPDATE picks SET last_flagged_at=? WHERE ticker=? AND side=?",
                     (up.now_iso, r["ticker"], r["side"]))
-            out["added"] += 1
+            if tier == "eight":   # a smaller bet that now clears 8c shows as a regular pick
+                up.db.x("UPDATE picks SET tier='eight' WHERE ticker=? AND side=? AND tier='smaller'",
+                        (r["ticker"], r["side"]))
             k = "again" if (r["ticker"], r["side"]) in smaller_before else "new"
             out[k] = out.get(k, 0) + 1
+
+        ok = [r for r in cands
+              if on_show(r) and min(r["prob"], top_prob) - r["price"] - r["fee"] > 0]
+        # Pass 1: everything expected to make 8c or more is a regular pick, however many.
+        for r in ok:
+            if r["ev_cents"] < regular_from or not free(r, used):
+                continue
+            used.add(_who(r))
+            room -= 1
+            mark(r, "eight", reason_eight(r["prob"], r["price"], r["fee"], r["ev_cents"], regular_from))
+            out["regular"] += 1
+        # Pass 2: smaller bets fill what's left of the day.
+        for r in ok:
+            if room <= 0:
+                break
+            if not free(r, used):
+                continue
+            used.add(_who(r))
+            room -= 1
+            mark(r, "smaller", reason(r["prob"], r["price"], r["fee"], r["ev_cents"]))
+            out["added"] += 1
     return out
