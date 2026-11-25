@@ -36,7 +36,7 @@ from .kinds import KIND_NAMES, series_of
 from .look import LEAGUE_ICONS, day_word, describe, league_chip, nice_day
 
 CATEGORY_NAMES = {"weather": "Weather", "sports": "Sports", "props": "Player props", "combo": "Combos",
-                  "likely": "Likely, small gain", "smaller": "Smaller bets"}
+                  "likely": "Likely, small gain", "smaller": "Smaller bets", "eight": "Picks from 8¢"}
 
 
 def _nice(dstr):
@@ -90,10 +90,10 @@ def gather(db, cfg):
                                   WHEN prob < 0.8 THEN 2 ELSE 3 END AS band,
                       COUNT(*) n, SUM(result='won') w, SUM(pnl_dollars) pnl
                       FROM picks WHERE result IS NOT NULL GROUP BY 1 ORDER BY 1""")
-    by_cat = db.q("""SELECT CASE WHEN tier IN ('likely','smaller') THEN tier ELSE category END AS category,
+    by_cat = db.q("""SELECT CASE WHEN tier IN ('likely','smaller','eight') THEN tier ELSE category END AS category,
                      COUNT(*) n, SUM(result='won') w, SUM(pnl_dollars) pnl
                      FROM picks WHERE result IS NOT NULL GROUP BY 1 ORDER BY 1""")
-    by_kind = db.q("""SELECT CASE WHEN tier='smaller' THEN 'smaller'
+    by_kind = db.q("""SELECT CASE WHEN tier IN ('smaller','eight') THEN tier
                              WHEN category='props' THEN 'props-' || side ELSE category END AS kind,
                       COUNT(*) n, SUM(result='won') w, SUM(pnl_dollars) pnl
                       FROM picks WHERE result IS NOT NULL GROUP BY 1""")
@@ -1033,7 +1033,7 @@ def _is_new(p):
 
 KIND_NAMES = {"props-no": "Player props, betting No", "props-yes": "Player props, betting Yes",
               "sports": "Games", "weather": "Weather", "combo": "Combos",
-              "smaller": "Smaller bets (thin days)"}
+              "smaller": "Smaller bets (thin days)", "eight": "Picks from 8¢ (new bar)"}
 
 
 def pick_kind(p):
@@ -1333,7 +1333,7 @@ def render_report_card(g, cfg):
     rows = {r["kind"]: r for r in (g.get("by_kind") or [])}
     if not rows:
         return ""
-    order = ["props-no", "smaller", "props-yes", "sports", "combo", "weather"]
+    order = ["props-no", "eight", "smaller", "props-yes", "sports", "combo", "weather"]
     h = ["<div class='split'>"]
     for k in sorted(rows, key=lambda k: order.index(k) if k in order else 9):
         r = rows[k]
