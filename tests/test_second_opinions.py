@@ -67,7 +67,8 @@ def run(cfg_change=None, **http_attrs):
         if cfg_change:
             lg = cfg_change(lg)
         leagues.append(lg)
-    cfg = dict(cfg, cities=cities, sports=dict(sc, leagues=leagues))
+    # These checks were written for a 4¢ game bar (the edge numbers below assume it).
+    cfg = dict(cfg, cities=cities, sports=dict(sc, leagues=leagues, min_ev_cents=4))
     d = tempfile.mkdtemp()
     db = DB(os.path.join(d, "t.db"))
     with mock.patch.object(demo, "GAMES", GAMES), mock.patch.object(demo, "ODDS_SPORT", ODDS):
