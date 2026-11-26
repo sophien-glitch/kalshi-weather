@@ -31,7 +31,7 @@ from .fees import break_even_sell, fee_per_contract
 from .flag import pct as _pct
 from .icon import APP_NAME, head_tags, write_icons
 from .bets import summary as bets_summary
-from .builds import build_combos, likely_winners
+from .builds import build_combos, build_safer, likely_winners, sure_things
 from . import closing
 from .market_check import scorecard as market_scorecard
 from .kinds import KIND_NAMES, series_of
@@ -150,7 +150,11 @@ def gather(db, cfg):
         lwin = likely_winners(db, rid, cfg, hidden_kinds(cfg))
     except Exception:
         lwin = []
-    return {"closing": closing_grade, "likely_winners": lwin, "orders": orders, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
+    try:
+        sure = sure_things(db, rid, cfg, hidden_kinds(cfg))
+    except Exception:
+        sure = []
+    return {"closing": closing_grade, "likely_winners": lwin, "sure_things": sure, "orders": orders, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
             "results": results, "totals": totals, "open": open_n, "calibration": calibration(db),
             "bets": bets, "by_cat": by_cat, "by_kind": by_kind, "by_band": by_band, "my_combos": my_combos, "odds_meta": odds_meta,
             "closest": closest, "mine": mine, "waiting": waiting,
@@ -1835,50 +1839,86 @@ def render_likely_winners(rows, cfg, mine=None):
 
 
 def _combo_legs(g, cfg):
-    """Legs the app likes this hour: shown picks, likely small-gain bets, likely winners."""
+    """Legs the app likes this hour, each marked by kind: shown picks ("pick"),
+    likely small-gain bets ("small") and likely winners ("sure")."""
     cut = float(cfg["picks"].get("long_shot_below", 0.5))
-    legs = [p for p in g["picks"] if p["category"] in ("props", "sports") and p["prob"] >= cut
-            and (is_smaller(p) or not is_hidden(p, cfg))]
-    legs += [n for n in (g.get("likely") or []) if n["category"] in ("props", "sports") and not is_hidden(n, cfg)]
-    legs += list(g.get("likely_winners") or [])
+    legs = [dict(p, kind="pick") for p in g["picks"] if p["category"] in ("props", "sports")
+            and p["prob"] >= cut and (is_smaller(p) or not is_hidden(p, cfg))]
+    legs += [dict(n, kind="small") for n in (g.get("likely") or [])
+             if n["category"] in ("props", "sports") and not is_hidden(n, cfg)]
+    legs += [dict(n, kind="sure") for n in (g.get("likely_winners") or [])]
+    legs += [dict(n, kind="sure") for n in (g.get("sure_things") or [])]
     return legs
 
 
+LEG_TAG = {"pick": "pick", "small": "likely, small gain", "sure": "sure thing"}
+
+
+def _edge_txt(cents):
+    return f"{'+' if cents >= 0 else '−'}{abs(cents):.0f}¢"
+
+
+def _build_row(c, cfg, mine, safer=False):
+    tks = ",".join(E(l["ticker"]) for l in c["legs"])
+    rows = "".join(f"<li>{_row_title(l, cfg, mine)}<span class='mini'> · {_pct(l['prob'])}"
+                   f" · {LEG_TAG.get(l.get('kind'), 'pick')}</span></li>" for l in c["legs"])
+    note = ("Same game: these legs tend to win or lose together, so this chance is rough."
+            if c["same_game"] else "Different games, so the legs' chances multiply.")
+    pay = (f"Break-even <b>{_c(c['break_even'])}</b>" if safer else f"Pay up to <b>{_c(c['max_price'])}</b>")
+    return (f"<div class='betrow cbuild' data-legs='{tks}'><div class='bl'>"
+            f"<div class='bh'>{len(c['legs'])}-leg combo</div><ul class='legs'>{rows}</ul>"
+            f"<div class='mini'>{note}</div></div>"
+            f"<div class='br'><b>{_pct(c['chance'])}</b> <span class='mini'>all win</span><br>"
+            f"<span class='mini'>Legs on Kalshi {_c(c['kalshi'])}</span><br>"
+            f"<span class='mini'>Edge there {_edge_txt(c['edge'])}</span><br>"
+            f"<span class='mini'>{pay}</span></div></div>")
+
+
 def render_builds(g, cfg, today):
-    """Combos the app builds itself from legs it likes, for you to build on Kalshi."""
+    """Combos the app builds itself from legs it likes, for you to build on Kalshi:
+    ones with an edge, then safer ones that mix in sure things."""
     bc = (cfg.get("combos") or {}).get("build") or {}
     if not bc.get("enabled"):
         return ""
-    built = build_combos(_combo_legs(g, cfg), cfg, lambda d: _day_of(d, today))
+    legs = _combo_legs(g, cfg)
+    day_of = lambda d: _day_of(d, today)  # noqa: E731
+    built = build_combos(legs, cfg, day_of)
+    safer = build_safer(legs, cfg, day_of, built)
+    sc = bc.get("safer") or {}
+    st = sc.get("sure") or {}
     bar = float(bc.get("bar_cents", 8))
+    bar3 = float((bc.get("bar_cents_by_legs") or {}).get(3, bar))
+    mine = g.get("mine")
     h = ["<div class='card'><div class='kind'>Build your own</div>"
-         "<p class='muted'>Combos made from the legs the app likes most this hour. Build one on Kalshi "
-         "with these legs and buy only at or under <b>Pay up to</b>. Kalshi usually quotes a combo higher "
-         "than its legs bought one by one; if the quote is over, skip it.</p>"]
-    if not built:
-        h.append("<p class='muted'>No combo of the app's legs clears the bar right now.</p></div>")
-        return "".join(h)
-    for day in sorted(d for d in built if d is not None):
+         "<p class='muted'>Combos made from the legs the app likes this hour. Build one on Kalshi "
+         "with these legs. Kalshi usually quotes a combo higher than its legs bought one by one; "
+         "if the quote is over the price shown, skip it.</p>"]
+    if not built and not safer:
+        h.append("<p class='muted'>No combo of the app's legs clears the bar right now.</p>")
+    for day in sorted(d for d in set(built) | set(safer) if d is not None):
         big, _ = _day_label(day, today)
         h.append(f"<h3 class='sech'>{E(big if big in ('Today', 'Tomorrow') else nice_day(day.isoformat()))}</h3>")
-        for c in built[day]:
-            tks = ",".join(E(l["ticker"]) for l in c["legs"])
-            rows = "".join(f"<li>{_row_title(l, cfg, g.get('mine'))}<span class='mini'> · {_pct(l['prob'])}</span></li>"
-                           for l in c["legs"])
-            note = ("Same game: these legs tend to win or lose together, so this chance is rough."
-                    if c["same_game"] else "Different games, so the legs' chances multiply.")
-            h.append(f"<div class='betrow cbuild' data-legs='{tks}'><div class='bl'>"
-                     f"<div class='bh'>{len(c['legs'])}-leg combo</div><ul class='legs'>{rows}</ul>"
-                     f"<div class='mini'>{note}</div></div>"
-                     f"<div class='br'><b>{_pct(c['chance'])}</b> <span class='mini'>all win</span><br>"
-                     f"<span class='mini'>Pay up to <b>{_c(c['max_price'])}</b></span><br>"
-                     f"<span class='mini'>Legs on Kalshi {_c(c['kalshi'])}</span></div></div>")
-    bar3 = float((bc.get("bar_cents_by_legs") or {}).get(3, bar))
-    more = (f" ({bar3:.0f}¢ for 3-leg combos, since Kalshi marks up combos more the more legs they have)"
-            if bar3 != bar else "")
-    h.append(f"<p class='muted'>Pay up to: the most that still leaves about {bar:.0f}¢ a contract{more} after "
-             "the fee, by the app's chances. Legs on Kalshi: each leg's price multiplied, roughly what "
-             "Kalshi's own prices say the combo is worth. A combo leaves when one of its markets closes.</p></div>")
+        if built.get(day):
+            h.append("<div class='mini'><b>With an edge</b></div>")
+            h += [_build_row(c, cfg, mine) for c in built[day]]
+        if safer.get(day):
+            h.append("<div class='mini'><b>Safer, mixing in sure things</b> · steadier, not an edge</div>")
+            h += [_build_row(c, cfg, mine, safer=True) for c in safer[day]]
+    h.append(f"<p class='muted'>Legs on Kalshi: each leg's price multiplied, roughly what Kalshi's own prices "
+             f"say the combo is worth. Edge there: what you'd expect to gain a contract at that price after the "
+             f"fee, by the app's chances. Pay up to: the most that still leaves {bar:.0f}¢ a contract "
+             f"({bar3:.0f}¢ for 3 legs). Break-even: the most to pay and still come out even. "
+             "A combo leaves when one of its markets closes.</p>")
+    h.append(f"<p class='muted'><b>Limits.</b> With an edge: up to {int(bc.get('show', 3))} a day, 2 or 3 legs, "
+             f"each leg at least {float(bc.get('min_leg_prob', 0.75)):.0%}, only the "
+             f"{int(bc.get('pool', 8))} likeliest picks of the day tried, and the edge at Kalshi's leg prices has to "
+             f"be at least {bar:.0f}¢ ({bar3:.0f}¢ for 3 legs). "
+             f"Safer: up to {int(sc.get('show', 3))} a day, 2 or 3 legs from different games, each leg at least "
+             f"{float(sc.get('min_leg_prob', 0.8)):.0%} (a sure thing: {float(st.get('min_prob', 0.85)):.0%} by the app "
+             f"and {float(st.get('min_price_cents', 80)):.0f}-{float(st.get('max_price_cents', 97)):.0f}¢ on Kalshi), all legs together at least "
+             f"{float(sc.get('min_chance', 0.6)):.0%}, at least one sure thing (picks can join), no edge needed. "
+             f"Both: one bet per player line, and a leg is used in at most "
+             f"{int(bc.get('max_leg_uses', 1))} combo of each list so they don't repeat.</p></div>")
     return "".join(h)
 
 
