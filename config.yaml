@@ -177,8 +177,8 @@ picks:
   paper_stake: 10              # contracts counted per practice bet
   fee_rate: 0.07               # Kalshi taker fee rate (0.07 x C x P x (1-P), rounded up)
   near_misses_to_show: 4       # closest non-picks shown on quiet days
-  hide_weak_types: true        # tuck away picks of a type (weather, games, props) whose record isn't beating Kalshi
-  hidden_kinds: [weather, props-yes]   # kept off the picks list, still logged and graded as practice
+  hide_weak_types: false       # true tucks away picks of a type (weather, games, props) whose record isn't beating Kalshi; false shows them with a warning
+  hidden_kinds: [props-yes]   # kept off the picks list, still logged and graded as practice (weather shown again Nov 26)
   # Thin-market warning on a pick: buy and sell prices this far apart (cents),
   # or fewer contracts than this traded so far.
   thin:
@@ -207,7 +207,7 @@ picks:
   # bet" on the page and tracked on their own in "Is the app working?".
   smaller:
     enabled: true
-    aim: 6                     # bets on show per day, counting regular picks
+    aim: 12                    # bets on show per day, counting regular picks
     min_ev_cents: 1            # expected gain per contract after the fee, at least
     min_prob: 0.5              # the app's chance of winning, at least
     max_price_cents: 95        # skip ones costing more (too little left to win)
@@ -240,7 +240,7 @@ sports:
   odds_every_hours: 6          # ask for odds at most this often per league (1 credit each time)
   lookahead_hours: 48          # games starting within this many hours
   min_books: 3                 # skip games fewer sportsbooks have priced
-  min_ev_cents: 4              # smallest expected gain per contract, after fees
+  min_ev_cents: 2              # smallest expected gain per contract, after fees (was 4 before Nov 26)
   # kalshi_series: the ticker start on Kalshi. odds_sport: the league's name at the odds site.
   # Each odds check costs 1 credit, and the free plan has 500 a month. NBA every 6
   # hours, NHL every 8, the three college leagues every 12 and the NFL game-day

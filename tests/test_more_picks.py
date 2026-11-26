@@ -153,7 +153,7 @@ class PageOrder(unittest.TestCase):
         self.assertLess(page.index("id='combos'"), c)
         self.assertIn("Did the likely ones win?", page)
         self.assertIn("Is the app working?", page)
-        self.assertIn("Hidden, still tracked", page)   # weather and Yes props stay on the report card
+        self.assertIn("Yes prop picks are hidden", page)   # Yes props stay hidden; weather shows again
         self.assertIn("class='tabs'", page)
         self.assertIn("/api/prices", page)
         days = page[a:page.index("id='mine'")].split("<div class='day'>")[1:]

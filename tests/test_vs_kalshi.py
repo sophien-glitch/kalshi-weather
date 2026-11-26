@@ -55,6 +55,7 @@ class Page(unittest.TestCase):
         from datetime import date
         cfg = load_config()
         cfg["picks"]["hidden_kinds"] = []   # this checks the not-beating-Kalshi tuck-away
+        cfg["picks"]["hide_weak_types"] = True
         html = render_picks(g, cfg, date(2026, 11, 22))
         self.assertIn("haven't beaten Kalshi", html)
         self.assertIn("hidden: practice only, still tracked", html)
