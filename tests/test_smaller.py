@@ -30,7 +30,10 @@ class Smaller(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.TemporaryDirectory()
         self.db = DB(os.path.join(self.d.name, "t.db"))
-        self.cfg = load_config()
+        cfg = load_config()
+        # These checks are about how the daily cap works, so they pin it at 3.
+        pk = cfg["picks"]
+        self.cfg = dict(cfg, picks=dict(pk, smaller=dict(pk["smaller"], aim=3)))
         self.up = Up(self.db, self.cfg)
 
     def tearDown(self):

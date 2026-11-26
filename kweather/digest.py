@@ -31,6 +31,7 @@ from .fees import break_even_sell, fee_per_contract
 from .flag import pct as _pct
 from .icon import APP_NAME, head_tags, write_icons
 from .bets import summary as bets_summary
+from .builds import build_combos, likely_winners
 from .market_check import scorecard as market_scorecard
 from .kinds import KIND_NAMES, series_of
 from .look import LEAGUE_ICONS, day_word, describe, league_chip, nice_day
@@ -117,7 +118,11 @@ def gather(db, cfg):
         orders = db.q("SELECT * FROM waiting_orders")
     except Exception:
         orders = []
-    return {"orders": orders, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
+    try:
+        lwin = likely_winners(db, rid, cfg, hidden_kinds(cfg))
+    except Exception:
+        lwin = []
+    return {"likely_winners": lwin, "orders": orders, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
             "results": results, "totals": totals, "open": open_n, "calibration": calibration(db),
             "bets": bets, "by_cat": by_cat, "by_kind": by_kind, "by_band": by_band, "my_combos": my_combos, "odds_meta": odds_meta,
             "closest": closest, "mine": mine, "waiting": waiting,
@@ -439,6 +444,7 @@ font-size:13px;font-weight:700}
 .kind{font-size:12px;color:var(--mute);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
 .pickline{display:flex;gap:6px;align-items:baseline}
 .betrow{display:flex;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid var(--line)}
+.legs{margin:4px 0;padding-left:18px}.legs li{margin:3px 0}
 .betrow:last-child{border-bottom:0}.betrow .bl{min-width:0;flex:1}
 .betrow .bh{font-weight:650;font-size:15px;line-height:1.3;margin:2px 0;overflow-wrap:anywhere}
 .betrow .bd{font-size:14px;overflow-wrap:anywhere}.betrow .br{flex:none;text-align:right;max-width:42%;font-size:14px}
@@ -971,7 +977,7 @@ function gone(el){
   if(el.hidden)return;
   el.hidden=true;el.classList.add('gone');
   var d=el.closest('.day');
-  if(d&&!d.querySelector('[data-live="pick"]:not([hidden])'))d.hidden=true;
+  if(d&&!d.querySelector('[data-live="pick"]:not([hidden]),[data-live="lw"]:not([hidden])'))d.hidden=true;
   var g=document.getElementById('gonenote');
   if(g){var n=document.querySelectorAll('[data-live="pick"].gone').length;
     g.hidden=false;g.textContent=n+(n===1?' pick':' picks')+' left the list because Kalshi closed '+(n===1?'its market':'their markets')+' (usually when the game starts).';}
@@ -980,6 +986,11 @@ function apply(prices){
   document.querySelectorAll('[data-live]').forEach(function(el){
     var m=prices[el.dataset.tk];if(!m)return;
     var yes=el.dataset.side==='yes',open=!m.status||m.status==='active'||m.status==='open';
+    if(el.dataset.live==='lw'){
+      if(!open){el.hidden=true;return;}
+      var a=yes?m.ya:m.na;if(a!=null&&a>0&&a<1)set(el,'.lc',c(a));
+      return;
+    }
     if(el.dataset.live==='pick'){
       var ask=yes?m.ya:m.na,was=Number(el.dataset.price),prob=Number(el.dataset.prob);
       if(!open){gone(el);return;}
@@ -998,6 +1009,10 @@ function apply(prices){
       if(paid!=null&&n){var v=(bid-fee(bid,n)-paid)*n,e=q(el,'.lgain');
         if(e)e.innerHTML='<span class="'+(v>=0?'won':'lost')+'">'+money(v)+' if sold</span>';}
     }
+  });
+  document.querySelectorAll('.cbuild').forEach(function(el){
+    (el.dataset.legs||'').split(',').forEach(function(t){
+      var m=prices[t];if(m&&m.status&&m.status!=='active'&&m.status!=='open')el.hidden=true;});
   });
 }
 function refresh(){
@@ -1574,13 +1589,15 @@ def render_picks(g, cfg, today):
         h.append(f"<p class='warnline'>The app's {E(names)} picks haven't beaten Kalshi's own prices so far, "
                  f"so {'they are tucked away under each day' if hide_weak else 'skip them or go tiny'}. "
                  "<a href='#record'>See how each kind is doing</a>.</p>")
-    all_items = [("pick", p) for p in picks] + [("likely", n) for n in likely]
+    all_items = ([("pick", p) for p in picks] + [("likely", n) for n in likely]
+                 + [("lw", n) for n in (g.get("likely_winners") or [])])
     days = _by_day(all_items, lambda it: it[1]["market_date"], today)
     if len(days) > 1:
         h.append(FOLD_BAR)
     for d, items in days:
         ps = [p for k, p in items if k == "pick"]
         lk = [n for k, n in items if k == "likely"]
+        lw = [n for k, n in items if k == "lw"]
         hide = [p for p in ps if not is_smaller(p) and (is_hidden(p, cfg) or (hide_weak and p["category"] in weak))]
         small = sorted((p for p in ps if is_smaller(p)), key=lambda p: -p["ev_cents"])
         ps = [p for p in ps if p not in hide and p not in small]
@@ -1591,7 +1608,7 @@ def render_picks(g, cfg, today):
         parts = [f"{len(ps)} pick{'s' if len(ps) != 1 else ''}"] if ps else []
         if small:
             parts.append(f"{len(small)} smaller bet{'s' if len(small) != 1 else ''}")
-        words = " + ".join(parts) or "small-gain bets"
+        words = " + ".join(parts) or ("small-gain bets" if lk else "likely winners")
         words += f" · <span class='newc'>{new}</span> new" if ps or small else ""
         h.append(f"<div class='day'>{_day_head(d, today, words)}")
         h.extend(_pick_card(p, cfg, today, g.get('mine'), weak=p["category"] in weak) for p in better)
@@ -1623,8 +1640,76 @@ def render_picks(g, cfg, today):
             h.append(f"<p class='muted'>At least {float(lkc.get('min_prob', 0.8)):.0%} to win and ahead after "
                      "the fee, but by less than a pick. One loss can wipe out several wins, so keep them "
                      "small.</p></div>")
+        if lw:
+            h.append(render_likely_winners(lw, cfg, g.get("mine")))
         h.append("</div>")
     h.append("</section>")
+    return "".join(h)
+
+
+def render_likely_winners(rows, cfg, mine=None):
+    """Near-sure bets with no edge: shown so you can see them, with what one loss costs."""
+    lw = cfg["picks"].get("likely_winners") or {}
+    h = ["<div class='card'><div class='kind'>Likely winners, no edge</div>"
+         "<p class='muted'>Very likely to win, and Kalshi's price is no higher than the app's chance, "
+         "but they don't beat that price after the fee. You win a little each time; one loss wipes out "
+         "many wins. Keep them small.</p>"]
+    for n in rows:
+        cost = round((n["price"] + (n["fee"] or 0)) * 100)
+        wins = max(1, 100 - cost)
+        h.append(f"<div class='betrow'{_live_attrs(n, 'lw')}>"
+                 f"<div class='bl'>{_row_title(n, cfg, mine)}"
+                 f"<div class='mini'>One loss costs about {round(cost / wins)} wins</div></div>"
+                 f"<div class='br'><b>{_pct(n['prob'])}</b> <span class='mini'>app</span><br>"
+                 f"<span class='mini'>Kalshi <span class='lc'>{_c(n['price'])}</span></span><br>"
+                 f"<span class='mini'>Risk {cost}¢ to win {wins}¢</span></div></div>")
+    h.append(f"<p class='muted'>At least {float(lw.get('min_prob', 0.85)):.0%} to win by the app's numbers. "
+             "Not picks and not tracked as practice.</p></div>")
+    return "".join(h)
+
+
+def _combo_legs(g, cfg):
+    """Legs the app likes this hour: shown picks, likely small-gain bets, likely winners."""
+    cut = float(cfg["picks"].get("long_shot_below", 0.5))
+    legs = [p for p in g["picks"] if p["category"] in ("props", "sports") and p["prob"] >= cut
+            and (is_smaller(p) or not is_hidden(p, cfg))]
+    legs += [n for n in (g.get("likely") or []) if n["category"] in ("props", "sports") and not is_hidden(n, cfg)]
+    legs += list(g.get("likely_winners") or [])
+    return legs
+
+
+def render_builds(g, cfg, today):
+    """Combos the app builds itself from legs it likes, for you to build on Kalshi."""
+    bc = (cfg.get("combos") or {}).get("build") or {}
+    if not bc.get("enabled"):
+        return ""
+    built = build_combos(_combo_legs(g, cfg), cfg, lambda d: _day_of(d, today))
+    bar = float(bc.get("bar_cents", 8))
+    h = ["<div class='card'><div class='kind'>Build your own</div>"
+         "<p class='muted'>Combos made from the legs the app likes most this hour. Build one on Kalshi "
+         "with these legs and buy only at or under <b>Pay up to</b>. Kalshi usually quotes a combo higher "
+         "than its legs bought one by one; if the quote is over, skip it.</p>"]
+    if not built:
+        h.append("<p class='muted'>No combo of the app's legs clears the bar right now.</p></div>")
+        return "".join(h)
+    for day in sorted(d for d in built if d is not None):
+        big, _ = _day_label(day, today)
+        h.append(f"<h3 class='sech'>{E(big if big in ('Today', 'Tomorrow') else nice_day(day.isoformat()))}</h3>")
+        for c in built[day]:
+            tks = ",".join(E(l["ticker"]) for l in c["legs"])
+            rows = "".join(f"<li>{_row_title(l, cfg, g.get('mine'))}<span class='mini'> · {_pct(l['prob'])}</span></li>"
+                           for l in c["legs"])
+            note = ("Same game: these legs tend to win or lose together, so this chance is rough."
+                    if c["same_game"] else "Different games, so the legs' chances multiply.")
+            h.append(f"<div class='betrow cbuild' data-legs='{tks}'><div class='bl'>"
+                     f"<div class='bh'>{len(c['legs'])}-leg combo</div><ul class='legs'>{rows}</ul>"
+                     f"<div class='mini'>{note}</div></div>"
+                     f"<div class='br'><b>{_pct(c['chance'])}</b> <span class='mini'>all win</span><br>"
+                     f"<span class='mini'>Pay up to <b>{_c(c['max_price'])}</b></span><br>"
+                     f"<span class='mini'>Legs on Kalshi {_c(c['kalshi'])}</span></div></div>")
+    h.append(f"<p class='muted'>Pay up to: the most that still leaves about {bar:.0f}¢ a contract after "
+             "the fee, by the app's chances. Legs on Kalshi: each leg's price multiplied, roughly what "
+             "Kalshi's own prices say the combo is worth. A combo leaves when one of its markets closes.</p></div>")
     return "".join(h)
 
 
@@ -1645,6 +1730,8 @@ def render_combos(g, cfg):
         lead += (f" Kalshi usually charges about <b>{mk:.1f}×</b> what a combo's legs are worth on their own, "
                  "so Yes on a combo starts well behind. That's why they almost never qualify.")
     h.append(f"<p class='sub'>{lead}</p>")
+    run_time = datetime.fromisoformat(g["run"]["started_at"]).astimezone(EASTERN)
+    h.append(render_builds(g, cfg, run_time.date()))
     mine = g["my_combos"]
     h.append("<div class='card'><div class='kind'>Your open combos</div>")
     if mine:
