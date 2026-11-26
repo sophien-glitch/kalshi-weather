@@ -115,6 +115,11 @@ def gather(db, cfg):
     except Exception:
         tennis = []
     try:
+        from .longshot import summary as longshot_summary
+        longshot = longshot_summary(db)
+    except Exception:
+        longshot = None
+    try:
         orders = db.q("SELECT * FROM waiting_orders")
     except Exception:
         orders = []
@@ -122,7 +127,7 @@ def gather(db, cfg):
         lwin = likely_winners(db, rid, cfg, hidden_kinds(cfg))
     except Exception:
         lwin = []
-    return {"likely_winners": lwin, "orders": orders, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
+    return {"longshot": longshot, "likely_winners": lwin, "orders": orders, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
             "results": results, "totals": totals, "open": open_n, "calibration": calibration(db),
             "bets": bets, "by_cat": by_cat, "by_kind": by_kind, "by_band": by_band, "my_combos": my_combos, "odds_meta": odds_meta,
             "closest": closest, "mine": mine, "waiting": waiting,
@@ -1444,8 +1449,66 @@ def render_practice(g, cfg):
         out.append(f"<p class='plain'>No results yet. {g['open']} practice bet(s) are waiting to finish "
                    "(weather the morning after, games once they end).</p>")
         out.append(render_waiting(g, cfg, _today(g)))
+    out.append(render_longshot(g))
     out.append(render_tennis(g))
     out.append("</div></section>")
+    return "".join(out)
+
+
+def render_weather_checks(g):
+    """What Kalshi's rules say each city settles on, and each city's learned warm or cold lean."""
+    w = ((g["notes"].get("counts") or {}).get("_weather")) or {}
+    rules, bias, warns = w.get("rules") or [], w.get("bias") or {}, w.get("warnings") or []
+    if not (rules or bias or warns):
+        return ""
+    h = ["<h3 class='sech'>Weather checks</h3><div class='card'>"]
+    if warns:
+        h.append("<ul>" + "".join(f"<li>⚠️ {E(x)}</li>" for x in warns[:8]) + "</ul>")
+    if rules:
+        srcs = sorted({r["source"] for r in rules})
+        if srcs == ["NWS climate report"] and all(r["station_named"] for r in rules):
+            h.append("<p class='plain'>Kalshi's rules for every city still say they settle on the NWS climate "
+                     "report at the station the app reads.</p>")
+        elif not warns:
+            h.append("<p class='plain'>Settles on: " + E(", ".join(f"{r['city']} {r['source']}" for r in rules))
+                     + ".</p>")
+    if bias:
+        rows = []
+        for city, b in sorted(bias.items()):
+            if b["used"]:
+                lean = "warmer" if b["used"] > 0 else "cooler"
+                rows.append(f"{E(city)}: forecasts nudged {abs(b['used']):.1f}° {lean} "
+                            f"(from {b['days']} days)")
+            else:
+                need = max(0, 7 - b["days"])
+                rows.append(f"{E(city)}: no nudge yet" + (f" ({need} more settled days needed)" if need else
+                                                         " (misses even out)"))
+        h.append("<p class='muted'>Each city's own lean, learned from the last 30 days of misses: "
+                 + "; ".join(rows) + ".</p>")
+    h.append("<p class='muted'>On the day itself, the app also counts that the official high usually lands "
+             "about 1° above the best hourly reading, and never below the station's 6-hour maximum.</p></div>")
+    return "".join(h)
+
+
+def render_longshot(g):
+    """The long-shot No test: pretend bets only, kept out of the picks and the record above."""
+    s = g.get("longshot")
+    out = ["<h3>Long-shot No test</h3><p class='muted'>Practice only, never a pick, and never bet for you. "
+           "From 4 to 8 PM the day before, when a temperature range for the next day costs 1 to 4¢ Yes, the "
+           "app logs a pretend 10-contract No bet. Traders report these win about 99 times in 100 for "
+           "about 1¢ each, but one loss can wipe out weeks of gains. This shows which is true here.</p>"]
+    if not s or not s["logged"]:
+        out.append("<p class='plain'>None logged yet.</p>")
+        return "".join(out)
+    if s["done"]:
+        pnl = s["pnl"]
+        word = "up" if pnl >= 0 else "down"
+        out.append(f"<p class='plain'>Won <b>{s['won']} of {s['done']}</b>, {word} "
+                   f"<b class='{'won' if pnl >= 0 else 'lost'}'>${abs(pnl):.2f}</b> after fees"
+                   + (f". Worst single loss {_money(s['worst'])}" if s["worst"] < 0 else "")
+                   + f". {s['logged'] - s['done']} still waiting.</p>")
+    else:
+        out.append(f"<p class='plain'>{s['logged']} logged, none finished yet.</p>")
     return "".join(out)
 
 
@@ -1861,6 +1924,7 @@ def render_html(g, cfg, demo=False):
             h.append("</table><p class='muted'>The app's chance already leans on Kalshi's price, so the two "
                      "are usually close. Where they're far apart, trust Kalshi more.</p></details>")
 
+    h.append(render_weather_checks(g))
     h.append(render_sports_combos(g, cfg))
     h.append(render_calibration(g["calibration"]))
 

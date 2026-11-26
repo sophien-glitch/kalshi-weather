@@ -116,6 +116,46 @@ forecast:
   # chance is spread this many times wider.
   tail_weight: 0.15
   tail_scale: 2.5
+  # Nov 2026: the official high comes from the station's continuous readings, not
+  # the hourly reports, so it usually ends up a little above the best hourly reading.
+  # One backtest of 204 city-days found it the same 39% of the time, 1°F higher 52%,
+  # 2°F higher 7%. Each hourly report also carries a 6-hour maximum, and the official
+  # high is never below it. On the day itself, the app's chance is the warmer of
+  # "what's been measured plus that usual gap" and "the forecast for the rest of the day".
+  official_high:
+    enabled: true
+    vs_hourly: {-1: 0.01, 0: 0.39, 1: 0.51, 2: 0.07, 3: 0.02}
+  # Learn each city's warm or cold lean from the last `days` of the app's own misses
+  # (the official high minus the forecast the evening before), added on top of the
+  # city's bias_f. Off until `min_days` settled days; pulled toward 0 with few days;
+  # never more than `max_f` either way.
+  learn_bias:
+    enabled: true
+    days: 30
+    min_days: 7
+    shrink_days: 5
+    max_f: 4
+  # Same-day ceiling: from past days, how far above the best reading so far each
+  # city's official high ended up at this hour. Mixed into the day-of chance once
+  # `min_days` past days back it, with at most `max_weight` of the say.
+  ceiling:
+    enabled: true
+    days: 60
+    min_days: 15
+    shrink_days: 20
+    max_weight: 0.5
+
+# Long-shot No test (practice only, never shown as a pick). People who trade these
+# markets report buying No on ranges priced at 1-4c Yes, late the afternoon before,
+# wins about 99 times in 100 for about +1c a contract, but others found single
+# losses wiping out weeks of gains. The app logs a pretend bet whenever one shows up
+# and grades it, to see which is true here. Never a pick, and never bet for you.
+long_shot_no:
+  enabled: true
+  max_yes_bid_cents: 4          # Yes priced this low or lower
+  min_yes_bid_cents: 1
+  hours_local: [16, 20]         # from 4 PM to before 8 PM local, the day before
+  stake: 10                     # contracts per pretend bet
 
 # Kalshi's own prices were far more accurate than the app's forecast in the first
 # week (see `python run.py review`). So the chance used for weather picks is
