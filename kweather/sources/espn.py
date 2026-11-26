@@ -121,7 +121,7 @@ def box_rows(data, league):
 
 
 def injuries(http, sport):
-    """ESPN's injury list: [{player, norm, team_name, status, comment, position}].
+    """ESPN's injury list: [{player, norm, team_name, status, comment, position, date}].
     NBA statuses are only 'Out' or 'Day-To-Day'; NFL has Out, Doubtful,
     Questionable, Injured Reserve and Active."""
     data = http.get_json(f"{BASE}/{sport}/injuries") or {}
@@ -134,6 +134,7 @@ def injuries(http, sport):
                 continue
             out.append({"player": name, "norm": norm_name(name), "team_name": t.get("displayName"),
                         "status": i.get("status") or "", "comment": i.get("shortComment") or "",
+                        "date": i.get("date"),
                         "position": (ath.get("position") or {}).get("abbreviation")})
     return out
 
