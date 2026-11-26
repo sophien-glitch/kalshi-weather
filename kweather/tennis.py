@@ -12,6 +12,7 @@ catches some of the first-set drops: a set often takes 30 to 60 minutes.
 import re
 import unicodedata
 
+from . import tennis_elo
 from .settle import pick_pnl
 from .sources.kalshi import parse_market
 
@@ -124,7 +125,16 @@ def run_tennis(up, now_iso):
         events.setdefault(m["event_ticker"], []).append(m)
     events = {e: ms for e, ms in events.items() if len(ms) == 2}
     matches = espn_matches(up.http, t["tours"]) if events else []
-    seen = logged = 0
+    seen = logged = gaps = 0
+    ec = t.get("elo") or {}
+    use_elo = bool(ec.get("enabled")) and bool(events)
+    if use_elo:
+        try:
+            tennis_elo.refresh(up, [tennis_elo.TOURS[s] for s in t["series"] if s in tennis_elo.TOURS],
+                               float(ec.get("every_hours", 24)))
+        except Exception as e:
+            up.problems.append(f"Tennis ratings unavailable ({str(e)[:140]})")
+            use_elo = False
     for ev, ms in events.items():
         if len(ms) != 2:
             continue
@@ -132,6 +142,8 @@ def run_tennis(up, now_iso):
         if not found:
             continue
         seen += 1
+        if found["state"] == "pre" and use_elo:
+            gaps += tennis_elo.check_gaps(up, ev, ms, ec, now_iso)
         if found["state"] == "pre":
             # Keep the latest price from before the match starts.
             for m in ms:
@@ -161,8 +173,11 @@ def run_tennis(up, now_iso):
                  (m["ticker"], ev, m["label"], other, w[0]["pre_price"], ask, score, now_iso,
                   int(t["stake"])))
             logged += 1
-    graded = grade_trials(db, kalshi, now_iso, float(up.cfg["picks"].get("fee_rate", 0.07)))
-    return {"markets": len(markets), "matched": seen, "logged": logged, "graded": graded}
+    rate = float(up.cfg["picks"].get("fee_rate", 0.07))
+    graded = grade_trials(db, kalshi, now_iso, rate)
+    if ec.get("enabled"):
+        graded += tennis_elo.grade_gaps(db, kalshi, now_iso, rate)
+    return {"markets": len(markets), "matched": seen, "logged": logged, "rating_gaps": gaps, "graded": graded}
 
 
 def grade_trials(db, kalshi, now_iso, rate=0.07):

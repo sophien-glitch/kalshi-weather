@@ -17,7 +17,7 @@ from datetime import timedelta
 
 from .flag import pct
 from .props import player_key
-from .sports import schedule_day
+from .sports import SECOND_SCHEMA, schedule_day
 
 SHOWN = ("props", "sports")
 
@@ -78,6 +78,19 @@ def top_up(up, run_id, hidden=()):
         who = _who(r)
         return who not in used and (r["ticker"], r["side"]) in owned.get(who, {(r["ticker"], r["side"])})
 
+    # NHL back-to-backs and ESPN's college prediction: a game that needed more edge
+    # needs it here too, and keeps its note.
+    up.db.x(SECOND_SCHEMA)
+    second = {r["ticker"]: (r["extra_cents"] or 0, r["note"] or "")
+              for r in up.db.q("SELECT * FROM second_opinions WHERE run_id=?", (run_id,))}
+
+    def adj(r):
+        return r["ev_cents"] - second.get(r["ticker"], (0, ""))[0]
+
+    def with_note(r, why):
+        note = second.get(r["ticker"], (0, ""))[1]
+        return f"{why} {note}" if note else why
+
     today = schedule_day(up.now)
     for d in (today, today + timedelta(days=1)):
         ds = d.isoformat()
@@ -112,14 +125,15 @@ def top_up(up, run_id, hidden=()):
             out[k] = out.get(k, 0) + 1
 
         ok = [r for r in cands
-              if on_show(r) and min(r["prob"], top_prob) - r["price"] - r["fee"] > 0]
+              if on_show(r) and min(r["prob"], top_prob) - r["price"] - r["fee"] > 0 and adj(r) >= min_ev]
         # Pass 1: everything expected to make 8c or more is a regular pick, however many.
         for r in ok:
-            if r["ev_cents"] < regular_from or not free(r, used):
+            if adj(r) < regular_from or not free(r, used):
                 continue
             used.add(_who(r))
             room -= 1
-            mark(r, "eight", reason_eight(r["prob"], r["price"], r["fee"], r["ev_cents"], regular_from))
+            mark(r, "eight", with_note(r, reason_eight(r["prob"], r["price"], r["fee"], r["ev_cents"],
+                                                        regular_from)))
             out["regular"] += 1
         # Pass 2: smaller bets fill what's left of the day.
         for r in ok:
@@ -129,6 +143,6 @@ def top_up(up, run_id, hidden=()):
                 continue
             used.add(_who(r))
             room -= 1
-            mark(r, "smaller", reason(r["prob"], r["price"], r["fee"], r["ev_cents"]))
+            mark(r, "smaller", with_note(r, reason(r["prob"], r["price"], r["fee"], r["ev_cents"])))
             out["added"] += 1
     return out

@@ -40,6 +40,29 @@ CATEGORY_NAMES = {"weather": "Weather", "sports": "Sports", "props": "Player pro
                   "likely": "Likely, small gain", "smaller": "Smaller bets", "eight": "Picks from 8¢"}
 
 
+def gather_tests(db):
+    """The practice-only tests added in Nov 2026: long-shot No and the tennis ratings check."""
+    out = {}
+    try:
+        from .longshot import summary as longshot_summary
+        out["longshot"] = longshot_summary(db)
+    except Exception:
+        out["longshot"] = None
+    try:
+        out["tennis_gaps"] = db.q("SELECT * FROM tennis_gaps ORDER BY logged_at DESC")
+    except Exception:
+        out["tennis_gaps"] = []
+    # Single games' closing price check. It uses the closing price check built for
+    # player props, and stays empty until that's part of the app too.
+    try:
+        from . import closing
+        now = db.q("SELECT started_at FROM runs ORDER BY id DESC LIMIT 1")[0]["started_at"]
+        out["closing_games"] = closing.grade(db, now, category="sports", kind_fn=lambda v: "game")
+    except Exception:
+        out["closing_games"] = {}
+    return out
+
+
 def _nice(dstr):
     d = date.fromisoformat(dstr)
     return f"{d.strftime('%a %b')} {d.day}"
@@ -1444,8 +1467,87 @@ def render_practice(g, cfg):
         out.append(f"<p class='plain'>No results yet. {g['open']} practice bet(s) are waiting to finish "
                    "(weather the morning after, games once they end).</p>")
         out.append(render_waiting(g, cfg, _today(g)))
+    out.append(render_longshot(g))
     out.append(render_tennis(g))
+    out.append(render_tennis_gaps(g))
+    out.append(render_closing_games(g))
     out.append("</div></section>")
+    return "".join(out)
+
+
+def render_closing_games(g):
+    """Single games: did Kalshi's price move toward the app's pick before the game started?"""
+    d = (g.get("closing_games") or {}).get("game")
+    if not d:
+        return ""
+    if d["n"] < 25:
+        verdict = "Too few yet"
+    elif d["cents"] >= 1 and d["beat"] / d["n"] >= 0.5:
+        verdict = "Price moves its way"
+    elif d["cents"] <= -1:
+        verdict = "Price moves against it"
+    else:
+        verdict = "No clear edge"
+    return (f"<h3>Game picks: closing price check</h3><p class='plain'>Kalshi's price moved toward the "
+            f"app's game picks before the start in <b>{d['beat']} of {d['n']}</b>, {d['cents']:+.1f}¢ on "
+            f"average: <b>{E(verdict)}</b>.</p><p class='muted'>About 25 game picks before this means much. "
+            "It shows up long before wins and losses settle down.</p>")
+
+
+def render_weather_checks(g):
+    """What Kalshi's rules say each city settles on, and each city's learned warm or cold lean."""
+    w = ((g["notes"].get("counts") or {}).get("_weather")) or {}
+    rules, bias, warns = w.get("rules") or [], w.get("bias") or {}, w.get("warnings") or []
+    if not (rules or bias or warns):
+        return ""
+    h = ["<h3 class='sech'>Weather checks</h3><div class='card'>"]
+    if warns:
+        h.append("<ul>" + "".join(f"<li>⚠️ {E(x)}</li>" for x in warns[:8]) + "</ul>")
+    if rules:
+        srcs = sorted({r["source"] for r in rules})
+        if srcs == ["NWS climate report"] and all(r["station_named"] for r in rules):
+            h.append("<p class='plain'>Kalshi's rules for every city still say they settle on the NWS climate "
+                     "report at the station the app reads.</p>")
+        elif not warns:
+            h.append("<p class='plain'>Settles on: " + E(", ".join(f"{r['city']} {r['source']}" for r in rules))
+                     + ".</p>")
+    if bias:
+        rows = []
+        for city, b in sorted(bias.items()):
+            if b["used"]:
+                lean = "warmer" if b["used"] > 0 else "cooler"
+                rows.append(f"{E(city)}: forecasts nudged {abs(b['used']):.1f}° {lean} "
+                            f"(from {b['days']} days)")
+            else:
+                need = max(0, 7 - b["days"])
+                rows.append(f"{E(city)}: no nudge yet" + (f" ({need} more settled days needed)" if need else
+                                                         " (misses even out)"))
+        h.append("<p class='muted'>Each city's own lean, learned from the last 30 days of misses: "
+                 + "; ".join(rows) + ".</p>")
+    h.append("<p class='muted'>On the day itself, the app also counts that the official high usually lands "
+             "about 1° above the best hourly reading, and never below the station's 6-hour maximum.</p></div>")
+    return "".join(h)
+
+
+def render_longshot(g):
+    """The long-shot No test: pretend bets only, kept out of the picks and the record above."""
+    s = g.get("longshot")
+    out = ["<h3>Long-shot No test</h3><p class='muted'>Practice only, never a pick, and never bet for you. "
+           "From 4 to 8 PM the day before, when a temperature range for the next day costs 1 to 4¢ Yes, the "
+           "app logs a pretend 10-contract No bet. Traders report these win about 99 times in 100 for "
+           "about 1¢ each, but one loss can wipe out weeks of gains. This shows which is true here.</p>"]
+    if not s or not s["logged"]:
+        out.append("<p class='plain'>None logged yet.</p>")
+        return "".join(out)
+    if s["done"]:
+        pnl = s["pnl"]
+        word = "up" if pnl >= 0 else "down"
+        out.append(f"<p class='plain'>Won <b>{s['won']} of {s['done']}</b>, {word} "
+                   f"<b class='{'won' if pnl >= 0 else 'lost'}'>${abs(pnl):.2f}</b> after fees"
+                   + (f". Worst single loss {_money(s['worst'])}" if s["worst"] < 0 else "")
+                   + f". {s['logged'] - s['done']} still waiting.</p>")
+    else:
+        out.append(f"<p class='plain'>{s['logged']} logged, none finished yet.</p>")
     return "".join(out)
 
 
@@ -1474,6 +1576,34 @@ def render_tennis(g):
                    f"Was {_c(r['pre_price'])} before, lost set 1 {E(r['first_set'] or '')}, "
                    f"logged at {_c(r['price'])}</span></td>"
                    f"<td class='r'><span class='{res}'>{res}</span>{money}</td></tr>")
+    out.append("</table>")
+    return "".join(out)
+
+
+def render_tennis_gaps(g):
+    """The tennis ratings check: pretend bets only, never picks."""
+    rows = g.get("tennis_gaps") or []
+    out = ["<h3>Tennis ratings check</h3><p class='muted'>Practice only, never a pick. Before a match, when "
+           "Tennis Abstract's player ratings give someone at least 15 points more than Kalshi's price, the "
+           "app logs a pretend bet on them. The ratings don't know about injuries or news, so a gap often "
+           "means the market knows something. This shows whether the gaps pay.</p>"]
+    if not rows:
+        out.append("<p class='plain'>None logged yet. Most of the tennis tour is off until late December.</p>")
+        return "".join(out)
+    done = [r for r in rows if r["result"]]
+    if done:
+        w = sum(1 for r in done if r["result"] == "won")
+        pnl = sum(r["pnl_dollars"] or 0 for r in done)
+        word = "up" if pnl >= 0 else "down"
+        out.append(f"<p class='plain'>Won <b>{w} of {len(done)}</b>, {word} "
+                   f"<b class='{'won' if pnl >= 0 else 'lost'}'>${abs(pnl):.2f}</b> after fees.</p>")
+    out.append("<table>")
+    for r in rows[:6]:
+        res = r["result"] or "waiting"
+        money = f"<br><span class='muted'>{_money(r['pnl_dollars'])}</span>" if r["result"] else ""
+        out.append(f"<tr><td>{E(r['player'])} vs {E(r['opponent'] or '')}<br><span class='muted'>"
+                   f"Ratings {_pct(r['elo_prob'])} on {E(r['surface'] or 'hard')}, Kalshi {_c(r['price'])}"
+                   f"</span></td><td class='r'><span class='{res}'>{res}</span>{money}</td></tr>")
     out.append("</table>")
     return "".join(out)
 
@@ -1707,7 +1837,10 @@ def render_builds(g, cfg, today):
                      f"<div class='br'><b>{_pct(c['chance'])}</b> <span class='mini'>all win</span><br>"
                      f"<span class='mini'>Pay up to <b>{_c(c['max_price'])}</b></span><br>"
                      f"<span class='mini'>Legs on Kalshi {_c(c['kalshi'])}</span></div></div>")
-    h.append(f"<p class='muted'>Pay up to: the most that still leaves about {bar:.0f}¢ a contract after "
+    bar3 = float((bc.get("bar_cents_by_legs") or {}).get(3, bar))
+    more = (f" ({bar3:.0f}¢ for 3-leg combos, since Kalshi marks up combos more the more legs they have)"
+            if bar3 != bar else "")
+    h.append(f"<p class='muted'>Pay up to: the most that still leaves about {bar:.0f}¢ a contract{more} after "
              "the fee, by the app's chances. Legs on Kalshi: each leg's price multiplied, roughly what "
              "Kalshi's own prices say the combo is worth. A combo leaves when one of its markets closes.</p></div>")
     return "".join(h)
@@ -1861,6 +1994,7 @@ def render_html(g, cfg, demo=False):
             h.append("</table><p class='muted'>The app's chance already leans on Kalshi's price, so the two "
                      "are usually close. Where they're far apart, trust Kalshi more.</p></details>")
 
+    h.append(render_weather_checks(g))
     h.append(render_sports_combos(g, cfg))
     h.append(render_calibration(g["calibration"]))
 
@@ -1902,6 +2036,8 @@ def render_text(g, cfg):
 
 def write_digest(db, cfg, out_path, demo=False):
     g = gather(db, cfg)
+    if g is not None:
+        g.update(gather_tests(db))
     if not g:
         return None, None
     folder = os.path.dirname(os.path.abspath(out_path))

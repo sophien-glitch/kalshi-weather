@@ -551,8 +551,17 @@ class FakeHttp:
                 if t > local_now:
                     break
                 f = center - 6 + 6 * math.cos((hr - 15) / 24 * 2 * math.pi) - 0.8
+                raw = f"{station} {t.astimezone(timezone.utc):%d%H%M}Z 27008KT 10SM CLR RMK AO2"
+                if hr % 6 == 0 and hr:
+                    # Every 6 hours the report's remarks carry the 6-hour maximum, which the
+                    # continuous readings put a little above the hourly ones.
+                    top = max(center - 6 + 6 * math.cos((h - 15) / 24 * 2 * math.pi) - 0.8
+                              for h in range(hr - 6, hr + 1)) + 0.4
+                    c10 = round((top - 32) * 5 / 9 * 10)
+                    raw += f" 1{'1' if c10 < 0 else '0'}{abs(c10):03d}"
                 feats.append({"properties": {
                     "timestamp": t.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S+00:00"),
+                    "rawMessage": raw,
                     "temperature": {"unitCode": "wmoUnit:degC", "value": round((f - 32) * 5 / 9, 1)}}})
             return {"features": feats}
         raise HttpError(url, 404, "demo: unknown NWS path")

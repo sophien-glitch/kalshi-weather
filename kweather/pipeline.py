@@ -14,6 +14,8 @@ from .bets import grade_bets
 from .sports import run_sports
 from .props import run_props
 from .combos import run_combos
+from . import weather_edges as we
+from .longshot import log_longshots
 
 
 def city_today(city, now_utc):
@@ -40,6 +42,8 @@ class Updater:
         self.kalshi = KalshiClient(http, cfg["kalshi"]["base_urls"])
         self.problems = []
         self.counts = {}
+        self.weather_notes = {"rules": [], "bias": {}, "warnings": [], "ceiling": {}}
+        self._actual = None
 
     # ---------- collect ----------
     def collect_markets(self, run_id, city, days):
@@ -133,6 +137,13 @@ class Updater:
             self.db.save_raw(run_id, self.now_iso, "nws_observations", city["station"], raw)
             self.db.many("INSERT OR IGNORE INTO observations VALUES (?,?,?,?,?,?)",
                          [(run_id, self.now_iso, city["name"], city["station"], t, v) for t, v in obs])
+            max6 = []
+            for f in (raw or {}).get("features") or []:
+                p = f.get("properties") or {}
+                v = we.six_hour_max_f(p.get("rawMessage"))
+                if v is not None and p.get("timestamp"):
+                    max6.append((city["station"], p["timestamp"], v))
+            self.db.many("INSERT OR IGNORE INTO obs_max6 VALUES (?,?,?)", max6)
             return len(obs)
         except Exception as e:
             self.problems.append(f"{city['name']}: live readings unavailable ({e})")
@@ -180,6 +191,42 @@ class Updater:
                 vals.append(r["temp_f"])
         return sorted(vals)[-2] if len(vals) >= 2 else None
 
+    def obs_max6(self, city, today):
+        """Today's highest 6-hour maximum from the hourly reports' remarks, or None.
+        A report at 1 AM local covers 7 PM to 1 AM, so only reports at least 6 hours
+        into the climate day count."""
+        start = lst_midnight_utc(city, today)
+        end = start + timedelta(days=1)
+        vals = []
+        for r in self.db.q("SELECT obs_time, max6_f FROM obs_max6 WHERE station=?", (city["station"],)):
+            try:
+                t = datetime.fromisoformat(r["obs_time"].replace("Z", "+00:00"))
+            except (AttributeError, ValueError):
+                continue
+            if start + timedelta(hours=6) <= t < end:
+                vals.append(r["max6_f"])
+        return max(vals) if vals else None
+
+    def actual_highs(self):
+        if self._actual is None:
+            self._actual = we._actual_highs(self.db)
+        return self._actual
+
+    def city_bias(self, city):
+        """°F added to the city's forecasts: config.yaml's bias_f plus what the
+        app has learned from its own misses (when that's turned on)."""
+        fixed = float(city.get("bias_f") or 0)
+        lb = self.cfg["forecast"].get("learn_bias") or {}
+        if not lb.get("enabled"):
+            return fixed
+        misses = we.forecast_misses(self.db, city["name"], city["utc_offset_standard"], self.now,
+                                    int(lb.get("days", 30)), self.actual_highs())
+        learned = we.learned_bias(misses, int(lb.get("min_days", 7)), float(lb.get("shrink_days", 5)),
+                                  float(lb.get("max_f", 4)))
+        avg = sum(m for _, m in misses) / len(misses) if misses else None
+        self.weather_notes["bias"][city["name"]] = {"days": len(misses), "avg_miss": avg, "used": learned}
+        return fixed + learned
+
     def nws_high(self, city, d):
         r = self.db.q("""SELECT high_f FROM official_forecasts WHERE city=? AND market_date=?
                          ORDER BY fetched_at DESC LIMIT 1""", (city["name"], d.isoformat()))
@@ -209,6 +256,12 @@ class Updater:
         use_blend = bl.get("enabled", True)
         app_w = float(bl.get("app_weight", 0.3))
         bump = float(fc.get("obs_peak_bump_f", 0.5))
+        oh = fc.get("official_high") or {}
+        use_official = bool(oh.get("enabled"))
+        offsets = {int(k): float(v) for k, v in (oh.get("vs_hourly") or we.DEFAULT_OFFSETS).items()}
+        cl = fc.get("ceiling") or {}
+        bias = self.city_bias(city)
+        table = None
         flagged = 0
         for d in sorted({m["market_date"] for m in markets}):
             highs = self.latest_members(city, d)
@@ -222,31 +275,59 @@ class Updater:
                     "nws": nws_day if nws_day is not None else (pts.get("nws_hourly") or (None, None))[0],
                     "ensembles": ens_mean}
             anchor = anchor_high(full, weights) if an.get("enabled", True) else None
-            obs_max = confirmed = None
+            forecast_anchor = anchor  # saved for learning the city's bias: before readings or bias
+            obs_max = confirmed = max6 = rest_anchor = None
             local = self.now + timedelta(hours=city["utc_offset_standard"])
             if d == today:
                 obs_max = self.obs_max(city, today)
                 confirmed = self.obs_confirmed(city, today)
+                max6 = self.obs_max6(city, today)
                 rest = {"nbm": (pts.get("nbm") or (None, None))[1], "hrrr": (pts.get("hrrr") or (None, None))[1],
                         "nws": (pts.get("nws_hourly") or (None, None))[1]}
                 rest_anchor = anchor_high(rest, weights)
-                if obs_max is not None and rest_anchor is not None:
-                    # The final high is whichever is warmer: what's been seen, or what's still to come.
-                    anchor = max(obs_max + bump, rest_anchor)
-                elif obs_max is not None and anchor is not None:
-                    anchor = max(anchor, obs_max + bump)
+                if not use_official:
+                    if obs_max is not None and rest_anchor is not None:
+                        # The final high is whichever is warmer: what's been seen, or what's still to come.
+                        anchor = max(obs_max + bump, rest_anchor)
+                    elif obs_max is not None and anchor is not None:
+                        anchor = max(anchor, obs_max + bump)
             sd = min_spread(fc.get("min_spread_f") or {}, (d - today).days, local.hour)
-            pmf = anchored_pmf(highs, anchor, fc["member_spread_f"], sd if an.get("enabled", True) else 0.0,
-                               float(fc.get("tail_weight", 0.0)), float(fc.get("tail_scale", 2.5)),
-                               float(city.get("bias_f") or 0))
-            if obs_max is not None:
-                pmf = apply_floor(pmf, round(obs_max) - fc["obs_floor_margin_f"])
+            spread_args = (fc["member_spread_f"], sd if an.get("enabled", True) else 0.0,
+                           float(fc.get("tail_weight", 0.0)), float(fc.get("tail_scale", 2.5)))
+            seen = None
+            if use_official and (obs_max is not None or max6 is not None):
+                # What's still to come (the forecast for the rest of the day, or the whole day's
+                # if there's none), and what's already happened (the best reading plus the usual
+                # gap to the official high). The final high is the warmer of the two.
+                future = anchored_pmf(highs, rest_anchor if rest_anchor is not None else anchor,
+                                      *spread_args, bias)
+                seen = we.official_pmf(obs_max, max6, offsets)
+                pmf = we.combine_max(seen, future)
+                if cl.get("enabled"):
+                    if table is None:
+                        table = we.ceiling_table(self.db, city, city["utc_offset_standard"], self.now,
+                                                 int(cl.get("days", 60)), actual=self.actual_highs())
+                    best = max(v for v in (obs_max, max6) if v is not None)
+                    past, n = we.ceiling_pmf(table, local.hour, best, int(cl.get("min_days", 15)))
+                    if past:
+                        w = min(float(cl.get("max_weight", 0.5)), n / (n + float(cl.get("shrink_days", 20))))
+                        pmf = we.mix(past, pmf, w)
+                        self.weather_notes["ceiling"][city["name"]] = {"hour": local.hour, "days": n,
+                                                                       "weight": round(w, 2)}
+                    pmf = apply_floor(pmf, round(best) - fc["obs_floor_margin_f"])
+            else:
+                pmf = anchored_pmf(highs, anchor, *spread_args, bias)
+                if obs_max is not None:
+                    pmf = apply_floor(pmf, round(obs_max) - fc["obs_floor_margin_f"])
+            if seen is not None:
+                # The page's "middle": the most likely official high.
+                anchor = max(pmf, key=pmf.get)
             day_markets = [m for m in markets if m["market_date"] == d]
             mkt = market_probs(day_markets) if use_blend else {}
             base_ctx = {"city": city["name"], "date_str": nice_date(d), "members": len(highs),
                         "summary": pmf_summary(pmf), "nws_high": nws_day,
                         "nbm_high": full["nbm"], "hrrr_high": full["hrrr"], "anchor": anchor,
-                        "obs_max": obs_max, "fresh": True}
+                        "obs_max": obs_max, "max6": max6, "bias": bias, "fresh": True}
             for m in day_markets:
                 rng, note = yes_range(m)
                 if note and note not in self.problems:
@@ -266,7 +347,7 @@ class Updater:
                               (run_id, m["ticker"], d.isoformat(), done, confirmed))
                 self.db.x("INSERT INTO weather_blend VALUES (?,?,?,?,?,?,?,?,?,?)",
                           (run_id, self.now_iso, city["name"], m["ticker"], d.isoformat(), app_yes,
-                           mkt_yes, p_yes, anchor, MODEL_VERSION))
+                           mkt_yes, p_yes, forecast_anchor, MODEL_VERSION))
                 for ev in evaluate(m, p_yes, ctx, self.cfg["picks"]):
                     flagged += self.record(run_id, "weather", city["name"], m, d.isoformat(), ev, MODEL_VERSION)
         return flagged
@@ -308,6 +389,7 @@ class Updater:
 
     def run(self):
         run_id = self.db.start_run(self.now_iso, "update")
+        we.setup(self.db)
         for city in enabled_cities(self.cfg):
             today = city_today(city, self.now)
             days = {today, today + timedelta(days=1)}
@@ -318,6 +400,18 @@ class Updater:
                 self.problems.append(f"{city['name']}: Kalshi prices unavailable ({e})")
                 markets = []
             c["markets"] = len(markets)
+            if markets:
+                try:
+                    warn, status = we.check_rules(self.db, city, markets, self.now_iso)
+                    self.weather_notes["warnings"].extend(warn)
+                    if status:
+                        self.weather_notes["rules"].append(status)
+                except Exception as e:
+                    self.problems.append(f"{city['name']}: couldn't check Kalshi's rules ({e})")
+                try:
+                    c["long_shots"] = log_longshots(self, city, markets, today)
+                except Exception as e:
+                    self.problems.append(f"{city['name']}: long-shot test couldn't run ({e})")
             c["forecast_values"] = self.collect_forecasts(run_id, city, days)
             c["noaa_values"] = self.collect_noaa(run_id, city, days)
             c["readings"] = self.collect_nws(run_id, city, today)
@@ -378,5 +472,11 @@ class Updater:
                 self.counts["_bet_types"] = breakdown(self.db, self.kalshi)
             except Exception as e:
                 self.problems.append(f"Couldn't split your bets by kind ({e})")
+        try:
+            from .longshot import grade_longshots
+            self.counts["_long_shots"] = grade_longshots(self.db, self.cfg, self.now_iso)
+        except Exception as e:
+            self.problems.append(f"Couldn't grade the long-shot test ({e})")
+        self.counts["_weather"] = self.weather_notes
         self.db.finish_run(run_id, {"problems": self.problems, "counts": self.counts})
         return run_id
