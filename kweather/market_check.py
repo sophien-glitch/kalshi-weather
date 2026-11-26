@@ -11,11 +11,17 @@ samples prove little either way, so each category also says how sure that is."""
 import math
 from collections import defaultdict
 
+from . import closing
+
 NAMES = {"weather": "Weather", "sports": "Games", "props": "Player props", "combo": "Combos"}
 
 
 def _close_price(db, ticker, side, created_at):
-    """Kalshi's price on the pick's side the last time the app priced it after picking it."""
+    """Kalshi's price on the pick's side the last time the app priced it after picking it.
+    When the game's start is known, that's the last read before the start (closing.py),
+    so prices during the game, which already know part of the result, never count."""
+    if closing.start_of(db, ticker):
+        return closing.closing_price(db, ticker, side)
     r = db.q("""SELECT price FROM evaluations WHERE ticker=? AND side=? AND evaluated_at>=? AND price IS NOT NULL
                 ORDER BY evaluated_at DESC LIMIT 1""", (ticker, side, created_at or ""))
     if r:

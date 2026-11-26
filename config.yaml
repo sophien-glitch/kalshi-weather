@@ -283,6 +283,23 @@ props:
     questionable_extra_cents: 4  # bigger bar for a questionable or minutes-limited player
     teammate_out_extra_cents: 3  # bigger bar for an under when a key teammate is out
     key_minutes: 24              # NBA: a teammate averaging this many minutes counts as key
+    # Tonight's game (kweather/context.py): blowout risk and game total from ESPN's spread and
+    # over/under, back-to-back rest, NFL kickoff weather, and how a player does without a
+    # teammate who's out. The app's own estimates use them directly; picks that lean on
+    # sportsbook lines (which already price these in) get a note, and a bet the factor works
+    # against needs tonight_extra_cents more. A teammate ruled out after the sportsbook odds
+    # were read moves the books' chance too, by at most late_news_max_shift.
+    tonight: true
+    tonight_extra_cents: 2       # bigger bar when tonight's game works against a sportsbook-based pick...
+    tonight_min_effect: 0.03     # ...and only when the factors add up to 3% or more
+    late_news_max_shift: 0.08    # teammate out after the odds were read: move the books' chance up to 8 points
+    blowout_spread: 10           # NBA: favored by this much or more counts as blowout risk...
+    blowout_min_minutes: 28      # ...for players averaging this many minutes (starters)...
+    blowout_max_cut: 0.08        # ...who lose at most 8%
+    nfl_script_spread: 7         # NFL: a spread this big means more passing for the underdog, more running for the favorite
+    without_min_games: 3         # games without a teammate needed to measure the difference (NFL: 2)
+    pickup_share: 0.6            # NBA, too few games to measure: share of an out teammate's numbers others pick up
+    min_team_points: 80          # NBA: skip the game-total factor when saved box scores look incomplete
     official_nba_report: true
     games_every_minutes: 110     # look for newly finished games at most this often
     injuries_every_minutes: 50   # injury news at most this often (about every run)
@@ -293,6 +310,7 @@ props:
       NFL:
         last_games: 8            # one game a week, so fewer games to go on
         min_games: 4
+        without_min_games: 2
   leagues:
     - name: NBA
       game_series: KXNBAGAME   # the league's game series under sports: (must be on there)
