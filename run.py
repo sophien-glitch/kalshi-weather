@@ -50,6 +50,11 @@ def summarize(up, g):
     for name, c in (sp.get("leagues") or {}).items():
         print(f"{name}: {c['games']} game(s) on Kalshi, {c['matched']} matched to sportsbooks, "
               f"{c['picks']} pick(s)" + ("" if sp.get("key") else " (no odds key, so no picks)"))
+        nw = c.get("news")
+        if nw is not None:
+            print(f"  {name} news: {nw.get('games', 0)} recent games saved (+{nw.get('box_added', 0)} this run), "
+                  f"{nw.get('injuries', 'no new')} injury list entries, {nw.get('goalies', 'no new')} goalie entries; "
+                  f"{c.get('late_news', 0)} game(s) skipped for news after the odds were read")
     pr = up.counts.get("_props") or {}
     for name, c in (pr.get("leagues") or {}).items():
         print(f"{name} props: {c['markets']} Kalshi market(s), {c['compared']} compared, {c['picks']} pick(s)")
