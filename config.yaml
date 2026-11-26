@@ -434,6 +434,23 @@ combos:
     bar_cents_by_legs: {2: 8, 3: 12}
     pool: 8                      # legs per day considered
     show: 3                      # combos shown per day
+    max_leg_uses: 1              # a leg is in at most this many of the day's shown combos, so they don't repeat
+    # Combos with an edge use only picks and "likely, small gain" bets, and must clear
+    # the bar at Kalshi's own leg prices (Nov 26).
+    # Safer combos (Nov 26): steadier wins, not edge. Every leg very likely, legs from
+    # different games, and at least one sure thing (picks can join). No edge bar: each shows its edge at Kalshi's leg
+    # prices (often below zero, since sure things pay little) and the break-even price.
+    safer:
+      enabled: true
+      min_leg_prob: 0.80         # each leg's chance, at least
+      min_chance: 0.60           # chance all legs win, at least
+      pool: 10                   # legs per day considered
+      show: 3                    # safer combos shown per day
+      max_leg_uses: 1
+      # Sure things for these combos: the app gives at least min_prob and Kalshi
+      # prices them in this range. Kalshi's price may be a bit above the app's chance;
+      # the combo's edge then shows below zero.
+      sure: {enabled: true, min_prob: 0.85, min_price_cents: 80, max_price_cents: 97, max: 20}
 
 # Your real bets. You place bets yourself on Kalshi; the app only grades them.
 bets:
