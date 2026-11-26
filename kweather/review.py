@@ -243,6 +243,7 @@ def run_review(db, cfg, out=print):
             f"{' (app pick)' if r['followed_pick'] else ''}")
     _big_gaps(db, out)
     _vs_market(db, out)
+    _probe_year(db, cfg)
     out("=== End of scorecard ===")
 
 
@@ -297,3 +298,91 @@ def _vs_market(db, out):
     out("-- Your bets held to the end: win rate vs the price you paid --")
     for k, d in sorted(my_bets_vs_price(db).items()):
         out(f"  {k}: {d['n']} held, won {d['win_rate']:.0%}, paid {d['paid']:.0%} on average")
+
+
+def _probe_year(db, cfg):
+    """Temporary, read-only: a year of her settled Kalshi bets, wins only."""
+    import os
+    from datetime import datetime, timedelta, timezone
+    from .http import Http
+    from .config import user_agent
+    from .sources.kalshi_account import KalshiAccount
+    from .bets import _outcome, _f, _fill_time
+    print("\n=== PROBE: year ===")
+    try:
+        acct = KalshiAccount(Http(user_agent(cfg)), cfg["kalshi"]["base_urls"], os.environ)
+    except Exception as e:
+        print("  account error", type(e).__name__, str(e)[:200]); return
+    now = datetime.now(timezone.utc)
+    start = datetime(2025, 11, 26, tzinfo=timezone.utc)
+    since = (now - timedelta(days=420)).timestamp()
+    sets = acct.settlements(since)
+    fills = acct.fills(since - 30 * 86400)
+    print("  settlements", len(sets), "fills", len(fills))
+    if sets:
+        print("  settlement keys", sorted(sets[0].keys()))
+    ft = sorted(t for t in (_fill_time(f) for f in fills) if t)
+    st = sorted(s.get("settled_time") or "" for s in sets)
+    print("  fills from", ft[0] if ft else None, "to", ft[-1] if ft else None)
+    print("  settled from", st[0] if st else None, "to", st[-1] if st else None)
+    per = {}
+    for f in fills:
+        t = (f.get("ticker") or f.get("market_ticker") or "").upper()
+        o = _outcome(f)
+        if not t or o is None:
+            continue
+        n = _f(f.get("count_fp") or f.get("count"))
+        y = f.get("yes_price_dollars")
+        y = _f(y) if y not in (None, "") else 1 - _f(f.get("no_price_dollars"))
+        g = per.setdefault(t, {"net": 0.0, "cash": 0.0, "fee": 0.0, "last": None, "buy": 0.0})
+        g["net"] += n if o == "yes" else -n
+        g["cash"] += -y * n if o == "yes" else y * n
+        g["fee"] += _f(f.get("fee_cost"))
+        tt = _fill_time(f)
+        if tt and (g["last"] is None or tt > g["last"]):
+            g["last"] = tt
+    rows, seen, partial = [], set(), 0
+    for s in sets:
+        t = (s.get("ticker") or "").upper()
+        if not t or t in seen:
+            continue
+        seen.add(t)
+        held = _f(s.get("yes_count_fp")) - _f(s.get("no_count_fp"))
+        res = s.get("market_result")
+        r = 1.0 if res == "yes" else 0.0 if res == "no" else (
+            _f(s.get("value")) / 100 if s.get("value") is not None else None)
+        g = per.get(t)
+        try:
+            when = datetime.fromisoformat(str(s.get("settled_time")).replace("Z", "+00:00"))
+        except ValueError:
+            when = g and g["last"]
+        if not g or abs(g["net"] - held) > 0.005 or r is None:
+            partial += 1
+            continue
+        pay = (held * r) if held > 0 else (-held * (1 - r))
+        rows.append((t, when, g["cash"] - g["fee"] + held * r, pay))
+    for t, g in per.items():
+        if t in seen or abs(g["net"]) > 0.005:
+            continue
+        rows.append((t, g["last"], g["cash"] - g["fee"], 0.0))
+    def summ(label, rs):
+        w = [x for x in rs if x[2] > 0.005]
+        l = [x for x in rs if x[2] < -0.005]
+        print(f"  {label}: markets {len(rs)}, winners {len(w)}, profit on winners {sum(x[2] for x in w):.2f},"
+              f" settlement payout on winners {sum(x[3] for x in w):.2f}, losers {len(l)},"
+              f" lost {sum(x[2] for x in l):.2f}, net {sum(x[2] for x in rs):.2f}")
+    summ("all data", rows)
+    summ("since 2025-11-26", [x for x in rows if x[1] and x[1] >= start])
+    print("  partial (left out)", partial)
+    months = {}
+    for x in rows:
+        if x[1]:
+            months.setdefault(x[1].strftime("%Y-%m"), []).append(x)
+    for m in sorted(months):
+        summ(m, months[m])
+    try:
+        for r in db.q("""SELECT COUNT(*) n, SUM(pnl>0) w, SUM(CASE WHEN pnl>0 THEN pnl END) wp, SUM(pnl) net,
+                         MIN(day) a, MAX(day) b FROM bet_results WHERE status IN ('won','lost','sold')"""):
+            print("  DB check", dict(r))
+    except Exception as e:
+        print("  DB check error", e)
