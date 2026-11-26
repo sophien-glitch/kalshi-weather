@@ -62,7 +62,7 @@ jobs:
       - name: Check the live data sources (manual runs only)
         if: github.event_name == 'workflow_dispatch'
         continue-on-error: true # a failed check is shown in the log but doesn't stop the update
-        run: python run.py check
+        run: python nhl_probe.py
 
       - name: Update
         if: ${{ !inputs.scorecard_only }}
