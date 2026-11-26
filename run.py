@@ -26,6 +26,12 @@ DB_PATH = os.path.join(ROOT, "data", "weather.db")
 PAGE_PATH = os.path.join(ROOT, "output", "today.html")
 
 
+def _held(g, p):
+    """True when your Kalshi account shows this pick (held, sold, settled or waiting to fill)."""
+    m = (g.get("mine") or {}).get((p["ticker"], p["side"]))
+    return bool(m and (m.get("open") or m.get("done") or m.get("waiting")))
+
+
 def cmd_update(cfg, open_page):
     from kweather.http import Http
     from kweather.pipeline import Updater
@@ -97,7 +103,8 @@ def summarize(up, g):
         print(f"{len(g['picks'])} pick(s) on the page.")
         for p in sorted(g["picks"], key=lambda p: -p["prob"]):
             print(f"  {p['prob']:.0%} {p['side'].upper()} {p['city']} {p['market_date']}: {p['label']} "
-                  f"at {p['price'] * 100:.0f}c, +{p['ev_cents']:.1f}c")
+                  f"at {p['price'] * 100:.0f}c, +{p['ev_cents']:.1f}c"
+                  + (" [you bet this]" if _held(g, p) else ""))
         t = g["totals"]
         print(f"Practice record: {t['w'] or 0} of {t['n']} won, {t['pnl'] or 0:+.2f} dollars after fees, "
               f"{g['open']} open.")
