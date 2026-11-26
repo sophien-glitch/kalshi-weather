@@ -214,6 +214,21 @@ sports:
       odds_sport: icehockey_nhl
       odds_every_hours: 8        # a little less often, to stay inside the free credits
       enabled: true
+      # Starting goalies (Daily Faceoff) and injuries (ESPN), with recent box scores from
+      # NHL.com to know who usually starts and who plays the most. Free, no key. A game
+      # whose big news (a backup confirmed in goal, a key player newly out) came out after
+      # the odds were read is skipped until the next odds check.
+      news:
+        enabled: true
+        goalies_every_minutes: 25  # starting goalies at most this often (about every run)
+        injuries_every_minutes: 50
+        games_every_minutes: 110   # look for newly finished games at most this often
+        max_box_scores_per_run: 40 # the first runs fill in the last two weeks, a bit at a time
+        last_games: 10             # who usually starts: most starts in the team's last 10 games
+        recent_games: 5            # a key player must have played in one of the last 5
+        key_forwards: 4            # top forwards by ice time who count as key
+        key_defense: 2             # top defensemen by ice time who count as key
+        news_max_age_hours: 6      # older news (sources down since) isn't used
     - name: College football
       kalshi_series: KXNCAAFGAME
       odds_sport: americanfootball_ncaaf

@@ -15,6 +15,7 @@ import re
 import unicodedata
 from datetime import date, datetime, timedelta, timezone
 
+from . import hockey
 from .flag import about, evaluate
 from .sources.kalshi import MONTHS, parse_market
 from .sources.odds import consensus, fetch_h2h, odds_key
@@ -217,6 +218,19 @@ def run_sports(up, run_id, environ=None):
         age_h = (up.now - fetched).total_seconds() / 3600
         when = fetched.astimezone(EASTERN).strftime("%I:%M %p").lstrip("0")
 
+        # Hockey: starting goalies and injury news, which often land after the odds were read.
+        news = None
+        hc = lg.get("news") or {}
+        if hc.get("enabled") and lg.get("name") == "NHL":
+            days = {m["market_date"] for ms in games.values() for m in ms
+                    if today_et - timedelta(days=1) <= m["market_date"] <= today_et + timedelta(days=1)}
+            try:
+                c["news"] = hockey.refresh(up, hc, days)
+                news = hockey.News(up.db, hc, up.now)
+            except Exception as e:
+                up.problems.append(f"{name}: goalie and injury news unavailable ({str(e)[:160]})")
+            c.setdefault("late_news", 0)
+
         for evt, ms in games.items():
             if len(ms) != 2:
                 continue  # a draw option or something unusual: skipped
@@ -227,21 +241,33 @@ def run_sports(up, run_id, environ=None):
             start = datetime.fromisoformat(str(ev["commence_time"]).replace("Z", "+00:00"))
             started = start <= up.now + timedelta(minutes=10)
             other = {ms[0]["label"]: ms[1]["label"], ms[1]["label"]: ms[0]["label"]}
+            gn = news.game(ev["home_team"], ev["away_team"], start, fetched) if news else None
+            if gn and gn["late"] and not started:
+                c["late_news"] += 1
             for m in ms:
                 p = ev["_probs"][mapping[m["label"]]]
                 ctx = {"fresh": not started and age_h <= fresh_h,
                        "stale_reason": "the game has started" if started else "sportsbook odds are out of date"}
+                if gn and gn["late"] and ctx["fresh"]:
+                    ctx = {"fresh": False, "stale_reason": "news since the sportsbook odds were read: "
+                           + "; ".join(gn["late"])}
                 team, opp = m["label"], other[m["label"]]
                 label = f"{team} to beat {opp}, {game_time(start)}"
                 m2 = dict(m, label=label)
 
-                def describe(side, prob, price, fee, ev_c, team=team, opp=opp, n=ev["_books"]):
+                def describe(side, prob, price, fee, ev_c, team=team, opp=opp, n=ev["_books"], gn=gn):
                     who = team if side == "yes" else opp
-                    return (f"Sportsbooks ({n} books, odds read {when} ET, their cut removed) give "
+                    head = (f"Sportsbooks ({n} books, odds read {when} ET, their cut removed) give "
                             f"{who} {about(prob)} to win. Kalshi sells {side.title()} on {team} at "
                             f"{price * 100:.0f}¢. After the {fee * 100:.1f}¢ fee, that's about {ev_c:.1f}¢ "
-                            "expected gain per contract. Check for late news (injuries, lineups) before "
-                            "trusting it: the books may have moved since.")
+                            "expected gain per contract. ")
+                    if gn is None:
+                        return head + ("Check for late news (injuries, lineups) before trusting it: "
+                                       "the books may have moved since.")
+                    told = ". ".join(gn["notes"])
+                    return head + (f"{told}. " if told else "No goalie or injury news found yet. ") + \
+                        ("Nothing important came out after the odds were read. A goalie change right "
+                         "before the game can still move it, so check the starters before you bet.")
 
                 # Yes on each team only: No on one team is the same bet as Yes on the other.
                 for e in evaluate(m2, p, ctx, up.cfg["picks"], describe_fn=describe,
