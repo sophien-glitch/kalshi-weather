@@ -765,15 +765,7 @@ def render_open_bets(b, dates=None, today=None):
     adv = b.get("advice") or {}
     dates = dates or {}
     today = today or datetime.now(EASTERN).date()
-    asof = ""
-    if b.get("updated_at"):
-        try:
-            t = datetime.fromisoformat(b["updated_at"]).astimezone(EASTERN)
-            asof = (f" Your bets as of {t.strftime('%a')} {t.strftime('%I:%M %p').lstrip('0')}. "
-                    "A bet you place after that shows up at the next update, within about an hour "
-                    "(every half hour in the evening).")
-        except ValueError:
-            pass
+    asof = _bets_asof(b)
     h = ["<h3 id='open-bets' class='sech'>Open bets</h3>"
          "<p class='sub'>Every bet in your Kalshi account that isn't over yet, by the day it's about. "
          f"What each sells for refreshes every minute.{E(asof)}</p>"]
@@ -1727,6 +1719,21 @@ def _day_head(d, today, count_words, day_id=""):
             f"<span class='dcount'>{count_words}</span></h3>")
 
 
+def _bets_asof(b):
+    """' Your bets as of Thu 11:27 AM ET. ...' (with a leading space), or ''.
+    The app reads your Kalshi account once a run, so a bet placed after that
+    read has no "You bet this" mark until the next run."""
+    if not (b or {}).get("updated_at"):
+        return ""
+    try:
+        t = datetime.fromisoformat(b["updated_at"]).astimezone(EASTERN)
+    except ValueError:
+        return ""
+    return (f" Your bets as of {t.strftime('%a')} {t.strftime('%I:%M %p').lstrip('0')} ET. "
+            "A bet you place after that shows up at the next update, within about an hour "
+            "(every half hour in the evening).")
+
+
 def render_picks(g, cfg, today):
     picks = g["picks"]
     cut = float(cfg["picks"].get("long_shot_below", 0.5))
@@ -1739,7 +1746,9 @@ def render_picks(g, cfg, today):
     h.append("<p class='sub' id='gonenote' hidden></p>")
     h.append("<p class='sub'>Grouped by the day each bet is about, so you can see what's on today. "
              f"Most likely first; <b>Long shot</b> means under {cut:.0%} to win. <b>New</b> marks picks "
-             "you haven't seen yet. Kalshi's prices refresh every minute while the page is open.</p>")
+             "you haven't seen yet. Kalshi's prices refresh every minute while the page is open. "
+             "<b>✓ You bet this</b> marks a pick already in your Kalshi account."
+             f"{E(_bets_asof(g.get('bets')))}</p>")
     weak = weak_categories(g)
     hide_weak = bool(cfg["picks"].get("hide_weak_types", True))
     gone = hidden_kinds(cfg)
