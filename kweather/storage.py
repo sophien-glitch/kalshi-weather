@@ -111,6 +111,20 @@ CREATE TABLE IF NOT EXISTS upcoming_games (
   league TEXT, game_id TEXT, start TEXT, home TEXT, away TEXT, fetched_at TEXT,
   PRIMARY KEY (league, game_id)
 );
+CREATE TABLE IF NOT EXISTS game_lines (
+  league TEXT, game_id TEXT, start TEXT, home TEXT, away TEXT, home_spread REAL, total REAL,
+  neutral INTEGER, indoor INTEGER, fetched_at TEXT, PRIMARY KEY (league, game_id)
+);
+CREATE TABLE IF NOT EXISTS game_weather (
+  league TEXT, game_id TEXT, fetched_at TEXT, wind_mph REAL, precip_in REAL, snow_in REAL, temp_f REAL,
+  PRIMARY KEY (league, game_id)
+);
+CREATE TABLE IF NOT EXISTS injury_seen (
+  league TEXT, norm TEXT, first_seen TEXT, PRIMARY KEY (league, norm)
+);
+CREATE TABLE IF NOT EXISTS market_starts (
+  ticker TEXT PRIMARY KEY, start TEXT
+);
 CREATE TABLE IF NOT EXISTS injury_reports (
   fetched_at TEXT, league TEXT, source TEXT, posted TEXT, norm TEXT, player TEXT, team_name TEXT,
   status TEXT, note TEXT

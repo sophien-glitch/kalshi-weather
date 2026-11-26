@@ -346,8 +346,42 @@ Each prop is also checked against how the player has actually played:
   the team's last 3 games: the pick needs 4¢ more and says why.
 - **Key teammates out.** A teammate who plays big minutes (NBA), or a receiver or
   back with a real share of targets or carries (NFL), being out can mean more
-  chances for everyone else. That's named on the pick, and an "under" needs 3¢
-  more.
+  chances for everyone else. When the app has enough games without that
+  teammate (3 NBA, 2 NFL), it measures how the player did without them; with
+  fewer, an NBA player gets a share of the teammate's usual numbers. If neither
+  works, it's named on the pick and an "under" needs 3¢ more, as before.
+
+### Tonight's game (free, no key)
+
+Recent games say what a player usually does. These say what's different tonight
+(`kweather/context.py`):
+
+- **Blowout risk.** ESPN's point spread. NBA starters (28+ minutes) on either
+  side lose up to 8% when one team is favored by 10 or more. NFL: a 7+ point
+  underdog throws more and runs less, the favorite the other way round.
+- **Game total.** ESPN's over/under against the team's recent scoring (NBA):
+  a high-scoring game lifts points and threes most, rebounds least. At most 8%.
+- **Rest.** Second night of back-to-back games: about 5% off points and assists
+  for players over 30 minutes, 2% for 24 to 30.
+- **NFL weather.** Open-Meteo at the stadium for outdoor games: 10+ mph wind,
+  rain, snow and sub-30°F cold cut passing and catches; snow and strong wind
+  help rushing a little.
+- **Middle game, not average.** Recent-games curves for points and yards are
+  centered on the typical game, since a few huge nights lift the average and
+  would tilt picks toward overs.
+
+The app's own estimates use these directly. Sportsbook lines already include
+them, so a pick based on a sportsbook line gets a note, and a bet the factors
+work against needs 2¢ more. A teammate ruled out after the sportsbook odds were
+read is the exception: that moves the books' chance too, by at most 8 points.
+
+### Closing price check
+
+On the "Is the app working?" tab, player props are graded by kind (sportsbook
+line, stretched line, recent games only): how often Kalshi's price moved toward
+the pick between when it was picked and the app's last look before the game
+started. It needs a few dozen picks of a kind, far fewer than wins and losses.
+The app checks hourly, so its last look can be up to an hour before the start.
 
 All settings are under `props: stats:` in `config.yaml`; `enabled: false` turns
 it off. The run log prints a line per league with games saved, players listed

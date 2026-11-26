@@ -154,7 +154,7 @@ class Pipeline(unittest.TestCase):
             # No sportsbook lists the bench player: recent games, pulled toward Kalshi's price, and a
             # higher bar (10 cents), so a 20-point disagreement with Kalshi still isn't quite a pick.
             bench = db.q("SELECT * FROM evaluations WHERE label LIKE 'Neil Bench%' AND side='no'")[0]
-            self.assertEqual(bench["model_version"], "props-recent-games-kalshi-v2")
+            self.assertEqual(bench["model_version"], "props-recent-games-kalshi-v3")
             self.assertAlmostEqual(bench["prob"], 0.818, places=2)
             self.assertIn("is under 10.0¢", bench["skip_reason"])
             # The key teammate who's out is named on the other team's picks.

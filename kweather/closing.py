@@ -1,0 +1,101 @@
+"""Closing price check: did Kalshi's price move toward the app's pick before the
+game started?
+
+Sharp bettors grade themselves this way (they call it closing line value).
+Wins and losses take hundreds of bets to mean anything; whether the price moved
+your way by the start shows up in a few dozen. A pick bought at 40¢ whose side
+costs 46¢ just before tipoff beat the close by 6¢.
+
+The "close" here is Kalshi's price for the pick's side the last time the app
+read it before the game began. The app runs once an hour, so that's up to an
+hour before the start, not the very last trade.
+
+Any pick can use this: save its start with save_start (pipeline.record does it
+for any market that carries a 'starts_at'), and closing_price / grade read it back.
+"""
+from collections import defaultdict
+from datetime import datetime, timezone
+
+KIND_WORDS = {"book": "Sportsbook line", "stretched": "Stretched sportsbook line",
+              "recent": "Recent games only", "game": "Games", "other": "Other"}
+
+
+def save_start(db, ticker, start_iso):
+    if ticker and start_iso:
+        db.x("INSERT OR REPLACE INTO market_starts VALUES (?,?)", (ticker, str(start_iso)))
+
+
+def start_of(db, ticker):
+    r = db.q("SELECT start FROM market_starts WHERE ticker=?", (ticker,))
+    return r[0]["start"] if r else None
+
+
+def _norm(ts):
+    """Any saved timestamp as a comparable UTC string (YYYY-MM-DDTHH:MM:SS)."""
+    try:
+        dt = datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return None
+    if dt.tzinfo is not None:
+        dt = dt.astimezone(timezone.utc).replace(tzinfo=None)
+    return dt.strftime("%Y-%m-%dT%H:%M:%S")
+
+
+def closing_price(db, ticker, side, start=None):
+    """Kalshi's buy price for `side` the last time the app read it before the game
+    started, or None when the start isn't known or nothing was read before it."""
+    start = start or start_of(db, ticker)
+    s = _norm(start)
+    if not s:
+        return None
+    for r in db.q("""SELECT evaluated_at, side, price FROM evaluations WHERE ticker=? AND price IS NOT NULL
+                     ORDER BY evaluated_at DESC""", (ticker,)):
+        at = _norm(r["evaluated_at"])
+        if not at or at >= s:
+            continue
+        # Only the other side was read then: its buy price leaves roughly this side's.
+        return r["price"] if r["side"] == side else _other_side(db, ticker, side, r["evaluated_at"], r["price"])
+    return None
+
+
+def _other_side(db, ticker, side, at, other_price):
+    r = db.q("SELECT price FROM evaluations WHERE ticker=? AND side=? AND evaluated_at=? AND price IS NOT NULL",
+             (ticker, side, at))
+    return r[0]["price"] if r else 1 - other_price
+
+
+def prop_kind(model_version):
+    v = model_version or ""
+    if "recent-games-kalshi" in v:
+        return "recent"
+    if "estimate" in v:
+        return "stretched"
+    if v.startswith("sportsbook-props") or "props-books" in v:
+        return "book"
+    return "other"
+
+
+def grade(db, now_iso, category="props", kind_fn=prop_kind):
+    """{kind: {name, n, beat, cents}} over picks whose game has started: n picks with a
+    close, how many beat it, and the average move in cents (+ = toward the pick)."""
+    now = _norm(now_iso)
+    out = defaultdict(lambda: {"n": 0, "beat": 0, "moves": []})
+    for p in db.q("""SELECT p.ticker, p.side, p.price, p.model_version, s.start FROM picks p
+                     JOIN market_starts s ON s.ticker=p.ticker
+                     WHERE p.category=? AND p.price IS NOT NULL""", (category,)):
+        st = _norm(p["start"])
+        if not st or (now and st > now):
+            continue  # game not started: no close yet
+        close = closing_price(db, p["ticker"], p["side"], p["start"])
+        if close is None:
+            continue
+        d = out[kind_fn(p["model_version"])]
+        mv = close - p["price"]
+        d["n"] += 1
+        d["beat"] += mv > 0.005
+        d["moves"].append(mv)
+    res = {}
+    for k, d in out.items():
+        res[k] = {"name": KIND_WORDS.get(k, k), "n": d["n"], "beat": d["beat"],
+                  "cents": 100 * sum(d["moves"]) / len(d["moves"])}
+    return res

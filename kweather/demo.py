@@ -100,6 +100,8 @@ class FakeHttp:
             return self._odds(path)
         if "espn.com" in host:
             return self._espn(path, params)
+        if "open-meteo" in host and path.endswith("/forecast"):
+            return self._kickoff_weather(params)
         if "open-meteo" in host:
             return self._openmeteo(params)
         if "weather.gov" in host:
@@ -158,11 +160,18 @@ class FakeHttp:
 
     @staticmethod
     def _espn_event(gid, start, home, away, hab, aab, done, stype):
-        return {"id": gid, "date": start, "season": {"type": stype},
-                "status": {"type": {"completed": done}},
-                "competitions": [{"competitors": [
-                    {"homeAway": "home", "team": {"abbreviation": hab, "displayName": home}},
-                    {"homeAway": "away", "team": {"abbreviation": aab, "displayName": away}}]}]}
+        ev = {"id": gid, "date": start, "season": {"type": stype},
+              "status": {"type": {"completed": done}},
+              "competitions": [{"competitors": [
+                  {"homeAway": "home", "team": {"abbreviation": hab, "displayName": home}},
+                  {"homeAway": "away", "team": {"abbreviation": aab, "displayName": away}}]}]}
+        if not done:
+            # Upcoming games carry the point spread and total, like ESPN's real scoreboard.
+            nba = str(home).endswith(("Knicks", "Celtics", "Hawks", "Lakers"))
+            spread, total = (11.5, 231.5) if nba else (3.5, 44.5)
+            ev["competitions"][0]["odds"] = [{"details": f"{hab} -{spread}", "overUnder": total}]
+            ev["competitions"][0]["venue"] = {"indoor": False}
+        return ev
 
     def _espn_summary(self, gid):
         home = gid[-3:]
@@ -478,6 +487,15 @@ class FakeHttp:
                 settled = d is not None and d < self._today(s)
                 return {"markets": self._event_markets(s, d, settled), "cursor": ""}
         raise HttpError(path, 404, "demo: unknown Kalshi path")
+
+    # ---------- Open-Meteo ----------
+    def _kickoff_weather(self, params):
+        """Hourly stadium weather for NFL games: a calm, dry 45°F."""
+        start = datetime.combine(self._game_day() - timedelta(days=1), datetime.min.time(), timezone.utc)
+        times = [int((start + timedelta(hours=h)).timestamp()) for h in range(24 * 5)]
+        n = len(times)
+        return {"hourly": {"time": times, "temperature_2m": [45.0] * n, "wind_speed_10m": [6.0] * n,
+                           "precipitation": [0.0] * n, "snowfall": [0.0] * n}}
 
     # ---------- Open-Meteo ----------
     def _openmeteo(self, params):

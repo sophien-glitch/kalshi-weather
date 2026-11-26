@@ -28,9 +28,11 @@ ESTIMATE_VERSION = "sportsbook-props-estimate-v1"
 # With recent games and injury news (v2): exact book lines get a small share from
 # recent games; stretched lines are half recent games; no line at all = recent
 # games blended with Kalshi's price.
-STATS_VERSION = "props-books-recent-games-v2"
-STATS_ESTIMATE_VERSION = "props-estimate-recent-games-v2"
-RECENT_ONLY_VERSION = "props-recent-games-kalshi-v2"
+# v3 adds tonight's game: blowout risk, game total, rest, NFL weather, teammates out
+# (context.py), and centers recent-games curves on the middle game.
+STATS_VERSION = "props-books-recent-games-v3"
+STATS_ESTIMATE_VERSION = "props-estimate-recent-games-v3"
+RECENT_ONLY_VERSION = "props-recent-games-kalshi-v3"
 N01 = NormalDist()
 # How much a player's total typically swings around the usual number, as
 # spread = k * sqrt(line). Rough rules of thumb, used only to stretch a book's
@@ -120,6 +122,24 @@ def latest_lines(db, league, since_iso):
                      SELECT MAX(fetched_at) FROM props_lines WHERE league=?) AND fetched_at>=?""",
                 (league, league, since_iso))
     return rows
+
+
+def shift_for_news(p_over, line, floor, k, f, cap):
+    """Moves a sportsbook's chance for news the books haven't caught up with (a teammate
+    ruled out after their odds were read): the player's usual number times `f`, on the same
+    bell curve used to stretch lines. Never by more than `cap`."""
+    if f == 1.0 or line is None:
+        return p_over
+    sd = max(0.5, k * max(line, 0.5) ** 0.5)
+    mu = line + sd * N01.inv_cdf(min(max(p_over, 0.02), 0.98))
+    p_new = 1 - N01.cdf((floor - mu * f) / sd)
+    return p_over + max(-cap, min(cap, p_new - p_over))
+
+
+def against(e, priced, cut):
+    """True when what sportsbooks already know about tonight works against this side:
+    fewer expected for an over (Yes), more for an under (No)."""
+    return (e["side"] == "yes" and priced <= 1 - cut) or (e["side"] == "no" and priced >= 1 + cut)
 
 
 def player_key(ticker):
@@ -248,6 +268,11 @@ def run_props(up, run_id, environ=None):
         min_minutes = float(sc.get("min_minutes", 12))
         q_extra = float(sc.get("questionable_extra_cents", 4))
         tm_extra = float(sc.get("teammate_out_extra_cents", 3))
+        ctx_on = bool(sc.get("tonight", True))
+        ctx_extra = float(sc.get("tonight_extra_cents", 2))
+        ctx_cut = float(sc.get("tonight_min_effect", 0.03))
+        news_cap = float(sc.get("late_news_max_shift", 0.08))
+        lines_read = rows[0]["fetched_at"] if rows else None
         starts = {r["player"]: r["start"] for r in rows}
 
         pending = []   # picks wait here so each player gets only one (see record_one_per_player)
@@ -280,7 +305,10 @@ def run_props(up, run_id, environ=None):
                         # Lines with no book behind them (the odds site's own consensus) can be
                         # placeholders, like 0.5 assists at 50%, so they aren't used.
                         hit = None
-                    form = info.form(who, stat_key, m["floor"], ks.get(stat_key, 1.0)) if info else None
+                    gd = game_date(m["event_ticker"])
+                    tn = info.tonight(who, stat_key, gd, lines_read) if (info and ctx_on) else None
+                    scale = tn["scale"] if tn else 1.0
+                    form = info.form(who, stat_key, m["floor"], ks.get(stat_key, 1.0), scale) if info else None
                     if form and stat_key in ("points", "rebounds", "assists", "threes") and \
                             (form["minutes"] or 0) < min_minutes:
                         form = None  # deep bench: a few minutes either way swings everything
@@ -299,10 +327,16 @@ def run_props(up, run_id, environ=None):
                                 near = None
                     if hit:
                         p_over, line, nbooks, start_s = hit["p_over"], hit["line"], hit["books"], hit["start"]
+                        if tn and tn["late"] != 1.0:
+                            p_over = shift_for_news(p_over, line, m["floor"], ks.get(stat_key, 1.0), tn["late"],
+                                                    news_cap)
                         if form:
                             p_over = nudge(p_over, form, ew, ecap)
                     elif near is not None:
                         line, nbooks, start_s, estimated, kind = near["line"], near["books"], near["start"], True, "stretched"
+                        if tn and tn["late"] != 1.0:
+                            p_est = shift_for_news(p_est, m["floor"], m["floor"], ks.get(stat_key, 1.0),
+                                                   tn["late"], news_cap)
                         p_over = nudge(p_est, form, sw, scap) if form else p_est
                     elif form:
                         # No sportsbook line at all (common for bench players): recent games, leaning
@@ -344,7 +378,7 @@ def run_props(up, run_id, environ=None):
                     team = player_team(m["ticker"], g.get("codes") or {})
                     where = ", ".join(x for x in (matchup, game_time(start)) if x)
                     label = f"{player}{f' ({team})' if team else ''} {over}+ {words}" + (f", {where}" if where else "")
-                    m2 = dict(m, label=label, no_ask_size=m.get("yes_bid_size"))
+                    m2 = dict(m, label=label, no_ask_size=m.get("yes_bid_size"), starts_at=start_s)
                     src = (f"{nbooks} sportsbooks" if nbooks else "the sportsbooks' consensus line")
                     if kind == "recent":
                         how = "No sportsbook lists this player. Leaning on recent games and Kalshi's own price"
@@ -369,9 +403,19 @@ def run_props(up, run_id, environ=None):
                             notes.append(f"{player} sat out {missed} of the team's last 3 games, so minutes may be limited")
                     if inj_words:
                         notes.append(f"{player} is {inj_words}")
-                    mates = info.key_teammates_out(who, stat_key) if info else []
+                    # Teammates whose effect was measured are described under tonight's game below.
+                    mates = (tn["mates_unmeasured"] if tn else info.key_teammates_out(who, stat_key)) if info else []
                     if mates:
                         notes.append(f"Out for {player}'s team: {', '.join(mates[:3])}, which can mean more chances for {player}")
+                    if tn and tn["notes"]:
+                        c["tonight_flagged"] = c.get("tonight_flagged", 0) + 1
+                        notes.append("Tonight: " + "; ".join(tn["notes"]))
+                        if kind == "recent":
+                            notes.append("Those are built into this estimate")
+                        elif tn["late"] != 1.0:
+                            notes.append("The sportsbook odds were read before that news, so the price is adjusted for it")
+                        else:
+                            notes.append("Sportsbooks already price these in, so a bet against them needs a bigger gap")
                     if shaky:
                         c["injury_flagged"] = c.get("injury_flagged", 0) + 1
                     if mates:
@@ -385,7 +429,6 @@ def run_props(up, run_id, environ=None):
                                 f"Kalshi sells {side.title()} at {price * 100:.0f}¢. After the {fee * 100:.1f}¢ fee, "
                                 f"that's about {ev_c:.1f}¢ expected gain per contract. {extra}")
 
-                    gd = game_date(m["event_ticker"])
                     date = gd.isoformat() if gd else up.now.date().isoformat()
                     bar = est_bar if estimated else float(pc.get("min_ev_cents", 5))
                     if shaky:
@@ -400,6 +443,11 @@ def run_props(up, run_id, environ=None):
                     evs = evaluate(m2, p_over, ctx, up.cfg["picks"], describe_fn=describe, min_ev_cents=bar,
                                    likely=not (estimated or shaky))
                     for e in evs:
+                        if (tn and kind != "recent" and e["flagged"] == 1 and against(e, tn["priced"], ctx_cut)
+                                and e["ev_cents"] < bar + ctx_extra):
+                            # Books already know about tonight's game, and it cuts against this side.
+                            e.update(flagged=0, reason=None,
+                                     skip_reason=f"tonight's game works against it; needs {bar + ctx_extra:g}¢")
                         if mates and e["side"] == "no" and e["flagged"] == 1 and e["ev_cents"] < bar + tm_extra:
                             # An under with a key teammate out needs a bigger cushion.
                             e.update(flagged=0, reason=None,

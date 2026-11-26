@@ -22,6 +22,7 @@ import re
 from datetime import datetime, timedelta, timezone
 from statistics import NormalDist
 
+from . import context
 from .sources import espn
 from .sources import nba_injury
 
@@ -143,6 +144,9 @@ def refresh_upcoming(up, league):
         boards = [espn.scoreboard(up.http, sport)]
     rows = [(league, gid, start, home, away, up.now_iso) for b in boards for gid, start, home, away in espn.upcoming(b)]
     up.db.many("INSERT OR REPLACE INTO upcoming_games VALUES (?,?,?,?,?,?)", rows)
+    # The same scoreboards carry the point spread and total, and whether the stadium is covered.
+    for b in boards:
+        context.save_lines(up.db, league, b, up.now_iso)
     return len(rows)
 
 
@@ -182,6 +186,14 @@ def refresh_injuries(up, league, sc):
             [(now_iso, league, src, posted, k, p, team, status, note)
              for k, (p, team, status, note, src, posted) in rows.items()])
     db.x("INSERT OR REPLACE INTO stats_fetched VALUES (?,?,?,1)", (league, "injuries", now_iso))
+    # When each Out first showed up, so a teammate ruled out after the sportsbook odds were
+    # read can be told apart from one the books already knew about.
+    out_now = [k for k, (_, _, status, _, _, _) in rows.items() if bucket(status) == "out"]
+    db.many("INSERT OR IGNORE INTO injury_seen VALUES (?,?,?)", [(league, k, now_iso) for k in out_now])
+    keep = set(out_now)
+    for r in db.q("SELECT norm FROM injury_seen WHERE league=?", (league,)):
+        if r["norm"] not in keep:
+            db.x("DELETE FROM injury_seen WHERE league=? AND norm=?", (league, r["norm"]))
     db.commit()
     return {"players": len(rows), "sources": sources}
 
@@ -203,6 +215,10 @@ def refresh(up, league, sc):
         try:
             out["added"], more_left = refresh_games(up, league, sc)
             out["upcoming"] = refresh_upcoming(up, league)
+            try:
+                out["weather"] = context.refresh_weather(up, league)
+            except Exception as e:
+                up.problems.append(f"{league} stats: kickoff weather unavailable ({str(e)[:120]})")
             # Still filling in past games: look again next run instead of waiting.
             if not more_left:
                 up.db.x("INSERT OR REPLACE INTO stats_fetched VALUES (?,?,?,1)", (league, "games-checked", up.now_iso))
@@ -254,7 +270,12 @@ def model_over(values, floor, stat, spread_k=1.0):
             return 0.02
         return _nb_ge(k, m, var) if var > m * 1.05 else _pois_ge(k, m)
     sd = max(math.sqrt(var), 0.6 * spread_k * math.sqrt(max(m, 0.5)), 1.0)
-    return 1 - N01.cdf((floor - m) / sd)
+    # Centered on the middle game, not the average: points and yards run high now and
+    # then (a 40-point night, an 80-yard catch), which lifts the average above what a
+    # typical game looks like. Sportsbooks set lines at the middle, so an average-based
+    # curve would lean toward overs.
+    mid = sorted(values)[n // 2] if n % 2 else sum(sorted(values)[n // 2 - 1:n // 2 + 1]) / 2
+    return 1 - N01.cdf((floor - mid) / sd)
 
 
 class LeagueInfo:
@@ -305,18 +326,21 @@ class LeagueInfo:
         played = {r["game_id"] for r in self.recent(norm) if r["played"]}
         return sum(1 for g in games if g not in played)
 
-    def form(self, norm, stat, floor, spread_k=1.0):
-        """His last games for one stat: dict(n, hits, avg, minutes, p) or None."""
+    def form(self, norm, stat, floor, spread_k=1.0, scale=1.0):
+        """The player's last games for one stat: dict(n, hits, avg, minutes, p) or None.
+        `scale` adjusts every game for what's different tonight (1.05 = 5% more)."""
         games = [g for g in self.recent(norm) if g["played"] and stat in g["stats"]][:self.last_n]
         if len(games) < int(self.sc.get("min_games", 8)):
             return None
-        vals = [g["stats"][stat] for g in games]
+        raw = [g["stats"][stat] for g in games]
+        vals = [v * scale for v in raw]
         hits = sum(1 for v in vals if v > floor)
         p_model = model_over(vals, floor, stat, spread_k)
         prior = float(self.sc.get("prior_games", 6))
         p = (hits + prior * p_model) / (len(vals) + prior)
         mins = [g["minutes"] for g in games if g["minutes"] is not None]
-        return {"n": len(vals), "hits": hits, "avg": sum(vals) / len(vals), "p_model": p_model,
+        return {"n": len(vals), "hits": sum(1 for v in raw if v > floor), "avg": sum(raw) / len(raw),
+                "p_model": p_model, "scale": scale,
                 "p": min(max(p, 0.02), 0.98), "minutes": (sum(mins) / len(mins)) if mins else None}
 
     def status(self, norm):
@@ -335,6 +359,10 @@ class LeagueInfo:
     def key_teammates_out(self, norm, stat):
         """Teammates listed Out/Doubtful who play a big role, by name. Their absence can
         mean more shots or targets for this player."""
+        return [name for name, _ in self.key_mates_out(norm, stat)]
+
+    def key_mates_out(self, norm, stat):
+        """Same as key_teammates_out, as (name, norm) pairs."""
         team = self.team(norm)
         if not team:
             return []
@@ -357,5 +385,156 @@ class LeagueInfo:
                       (ra >= 8 and stat == "rushing_yards")
             # A player out for weeks is already baked into the teammates' recent games.
             if big and games[0]["game_date"] >= (self.now.date() - timedelta(days=12)).isoformat():
-                out.append(r["player"])
+                out.append((r["player"], k))
+        return out
+
+    # ---------- what's different tonight (see context.py) ----------
+
+    def team_games(self, team, limit=25):
+        """The team's recent games, newest first: [(game_id, game_date)]."""
+        return [(r["game_id"], r["game_date"]) for r in self.db.q(
+            """SELECT DISTINCT game_id, game_date FROM player_games WHERE league=? AND team_name=?
+               ORDER BY game_date DESC LIMIT ?""", (self.league, team, limit))]
+
+    def without(self, norm, mate, stat):
+        """How the player has done in recent games the teammate missed, next to games they
+        both played: (multiplier, words) or None when there are too few games of either."""
+        team = self.team(norm)
+        if not team:
+            return None
+        ids = {g for g, _ in self.team_games(team)}
+        mine = {g["game_id"]: g for g in self.recent(norm) if g["played"] and stat in g["stats"]
+                and g["game_id"] in ids}
+        theirs = {g["game_id"] for g in self.recent(mate) if g["played"]}
+        w = [g["stats"][stat] for gid, g in mine.items() if gid in theirs]
+        wo = [g["stats"][stat] for gid, g in mine.items() if gid not in theirs]
+        need = int(self.sc.get("without_min_games", 3 if self.league == "NBA" else 2))
+        if len(wo) < need or len(w) < 3:
+            return None
+        aw, awo = sum(w) / len(w), sum(wo) / len(wo)
+        if aw <= 0:
+            return None
+        # Fewer games without the teammate count for less.
+        ratio = 1 + (awo / aw - 1) * len(wo) / (len(wo) + 3)
+        return max(0.85, min(1.35, ratio)), (len(wo), awo, len(w), aw)
+
+    def share_of(self, norm, mate, stat):
+        """NBA, when there aren't enough games without the teammate: a share of the
+        teammate's usual numbers. About 60% of them get picked up by others, split by
+        time on court. Returns a multiplier (at most 1.2) or None."""
+        if self.league != "NBA":
+            return None
+        me = [g for g in self.recent(norm) if g["played"] and stat in g["stats"]][:10]
+        them = [g for g in self.recent(mate) if g["played"] and stat in g["stats"]][:10]
+        if len(me) < 5 or len(them) < 5:
+            return None
+        my_avg = sum(g["stats"][stat] for g in me) / len(me)
+        my_min = sum(g["minutes"] or 0 for g in me) / len(me)
+        their_avg = sum(g["stats"][stat] for g in them) / len(them)
+        if my_avg <= 0:
+            return None
+        gained = their_avg * float(self.sc.get("pickup_share", 0.6)) * (my_min / 48) / 4
+        return min(1.2, 1 + gained / my_avg)
+
+    def back_to_back(self, team, game_day):
+        """True when the team also played the day before `game_day` (a date)."""
+        if not team or game_day is None:
+            return False
+        prev = (game_day - timedelta(days=1)).isoformat()
+        return bool(self.db.q("""SELECT 1 FROM player_games WHERE league=? AND team_name=? AND game_date=?
+                                 LIMIT 1""", (self.league, team, prev)))
+
+    def game_line(self, team):
+        """The team's next game from ESPN's scoreboard: the saved row, or None."""
+        if not team:
+            return None
+        best = None
+        for r in self.db.q("SELECT * FROM game_lines WHERE league=? AND (home=? OR away=?)",
+                           (self.league, team, team)):
+            st = espn.utc(r["start"])
+            if st and st >= self.now - timedelta(hours=5) and (best is None or st < espn.utc(best["start"])):
+                best = r
+        return best
+
+    def team_points(self, team, games=10):
+        """The team's average points over its recent games (NBA), from saved box scores."""
+        if not team:
+            return None
+        ids = [g for g, _ in self.team_games(team, games)]
+        if len(ids) < 5:
+            return None
+        tot = []
+        for gid in ids:
+            rows = self.db.q("SELECT stats FROM player_games WHERE league=? AND game_id=? AND team_name=?",
+                             (self.league, gid, team))
+            tot.append(sum(json.loads(r["stats"] or "{}").get("points", 0) for r in rows))
+        avg = sum(tot) / len(tot)
+        # A box score missing most of a team's players would make tonight look like a shootout.
+        return avg if avg >= float(self.sc.get("min_team_points", 80)) else None
+
+    def tonight(self, norm, stat, game_day=None, lines_read=None):
+        """What's different about tonight's game for this player and stat:
+        {scale, priced, late, notes, mates_measured, mates_unmeasured}.
+        scale: every factor multiplied (for the app's own estimates);
+        priced: the factors sportsbooks already know (for a note and the bar);
+        late: a teammate ruled out after `lines_read`, which books may not have caught up with."""
+        out = {"scale": 1.0, "priced": 1.0, "late": 1.0, "notes": [], "mates_measured": [],
+               "mates_unmeasured": []}
+        team = self.team(norm)
+        if not team:
+            return out
+        games = [g for g in self.recent(norm) if g["played"]][:self.last_n]
+        mins = [g["minutes"] for g in games if g["minutes"] is not None]
+        minutes = sum(mins) / len(mins) if mins else None
+
+        def add(f, words, late=False):
+            if f == 1.0:
+                return
+            out["scale"] *= f
+            if late:
+                out["late"] *= f
+            else:
+                out["priced"] *= f
+            if words:
+                out["notes"].append(words)
+
+        line = self.game_line(team)
+        if line is not None:
+            spread = line["home_spread"]
+            mine = None if spread is None else (spread if line["home"] == team else -spread)
+            fs, words = context.blowout_effect(self.league, mine, minutes if self.league == "NBA" else 99, self.sc)
+            add(fs.get(stat, 1.0), words if fs.get(stat, 1.0) != 1.0 else "")
+            if self.league == "NBA" and line["total"] and mine is not None:
+                implied = line["total"] / 2 - mine / 2
+                f, words = context.total_effect(implied, self.team_points(team), stat)
+                add(f, words)
+            if self.league == "NFL":
+                w = self.db.q("SELECT * FROM game_weather WHERE league=? AND game_id=?",
+                              (self.league, line["game_id"]))
+                f, words = context.weather_effect(dict(w[0]) if w else None, stat)
+                add(f, words)
+            if game_day is None:
+                st = espn.utc(line["start"])
+                game_day = st.astimezone(ET).date() if st else None
+        if self.league == "NBA":
+            f, words = context.rest_effect(self.back_to_back(team, game_day), minutes, stat)
+            add(f, words)
+        for name, mate in self.key_mates_out(norm, stat):
+            seen = self.db.q("SELECT first_seen FROM injury_seen WHERE league=? AND norm=?", (self.league, mate))
+            late = bool(seen and lines_read and seen[0]["first_seen"] > lines_read)
+            got = self.without(norm, mate, stat)
+            if got is not None:
+                f, (nwo, awo, nw, aw) = got
+                add(f, f"Without {name}: {awo:.1f} a game in {nwo} games, vs {aw:.1f} with them "
+                       f"({nw} games)", late)
+                out["mates_measured"].append(name)
+                continue
+            f = self.share_of(norm, mate, stat)
+            if f is not None and f > 1.0:
+                add(f, f"{name} is out; picking up a share of their numbers is {context._pct_words(f)}", late)
+                out["mates_measured"].append(name)
+            else:
+                out["mates_unmeasured"].append(name)
+        cap_lo, cap_hi = float(self.sc.get("tonight_min", 0.8)), float(self.sc.get("tonight_max", 1.3))
+        out["scale"] = max(cap_lo, min(cap_hi, out["scale"]))
         return out

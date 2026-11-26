@@ -12,6 +12,7 @@ from .sources.kalshi import KalshiClient, depth_from_orderbook, parse_market
 from .settle import settle_pending
 from .bets import grade_bets
 from .sports import run_sports
+from . import closing
 from .props import run_props
 from .combos import run_combos
 from . import weather_edges as we
@@ -359,6 +360,8 @@ class Updater:
                   (run_id, self.now_iso, category, group, m["ticker"], m["event_ticker"], market_date,
                    m["label"], ev["side"], ev["prob"], ev["price"], ev["fee"], ev["ev_cents"],
                    ev["contracts_available"], ev["flagged"], ev["skip_reason"], model_version, ev["reason"]))
+        if m.get("starts_at"):
+            closing.save_start(self.db, m["ticker"], m["starts_at"])  # for the closing price check
         if ev["flagged"]:
             self.db.x("""INSERT OR IGNORE INTO picks
                 (created_at, last_flagged_at, run_id, category, city, ticker, event_ticker,

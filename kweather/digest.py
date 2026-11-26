@@ -32,6 +32,7 @@ from .flag import pct as _pct
 from .icon import APP_NAME, head_tags, write_icons
 from .bets import summary as bets_summary
 from .builds import build_combos, likely_winners
+from . import closing
 from .market_check import scorecard as market_scorecard
 from .kinds import KIND_NAMES, series_of
 from .look import LEAGUE_ICONS, day_word, describe, league_chip, nice_day
@@ -134,6 +135,10 @@ def gather(db, cfg):
     except Exception:
         vs_market = {}
     try:
+        closing_grade = closing.grade(db, run["started_at"])
+    except Exception:
+        closing_grade = {}
+    try:
         tennis = db.q("SELECT * FROM tennis_trials ORDER BY logged_at DESC")
     except Exception:
         tennis = []
@@ -145,7 +150,7 @@ def gather(db, cfg):
         lwin = likely_winners(db, rid, cfg, hidden_kinds(cfg))
     except Exception:
         lwin = []
-    return {"likely_winners": lwin, "orders": orders, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
+    return {"closing": closing_grade, "likely_winners": lwin, "orders": orders, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
             "results": results, "totals": totals, "open": open_n, "calibration": calibration(db),
             "bets": bets, "by_cat": by_cat, "by_kind": by_kind, "by_band": by_band, "my_combos": my_combos, "odds_meta": odds_meta,
             "closest": closest, "mine": mine, "waiting": waiting,
@@ -1387,6 +1392,37 @@ def render_vs_kalshi(g):
     return "".join(h)
 
 
+def closing_verdict(d, enough=25):
+    """Plain words for one kind of prop pick's closing price check."""
+    if d["n"] < enough:
+        return "Too few yet", "muted"
+    if d["cents"] >= 1 and d["beat"] / d["n"] >= 0.5:
+        return "Price moves its way", "won"
+    if d["cents"] <= -1:
+        return "Price moves against it", "lost"
+    return "No clear edge", "muted"
+
+
+def render_closing(g):
+    """Player props by kind: did Kalshi's price move toward the pick before the game?"""
+    cg = g.get("closing") or {}
+    if not cg:
+        return ""
+    order = ["book", "stretched", "recent", "other"]
+    h = ["<h3 id='closing'>Closing price check</h3><p class='sub'>Player props by how they were priced. "
+         "For each pick, Kalshi's price on the pick's side the last time the app looked before the game "
+         "started, next to the price when it was picked. Pros grade themselves this way because it shows "
+         "up in a few dozen picks, long before wins and losses settle down.</p><div class='split'>"]
+    for k in sorted(cg, key=lambda k: order.index(k) if k in order else 9):
+        d = cg[k]
+        verdict, cls = closing_verdict(d)
+        h.append(f"<div><span><b>{E(d['name'])}</b><br><span class='muted'>beat the close {d['beat']} of "
+                 f"{d['n']}, {d['cents']:+.1f}¢ on average</span></span><b class='{cls}'>{E(verdict)}</b></div>")
+    h.append("</div><p class='muted'>The app checks once an hour, so its last look can be up to an hour "
+             "before the start. About 25 picks of a kind before this means much.</p>")
+    return "".join(h)
+
+
 def kind_verdict(kind, n, pnl, cfg, enough=100):
     """One plain line per kind of pick: is it working?"""
     if kind in hidden_kinds(cfg) or kind.split("-")[0] in hidden_kinds(cfg):
@@ -1421,7 +1457,7 @@ def render_practice(g, cfg):
     out = ["<section id='record'><h2>Is the app working?</h2>"
            f"<p class='sub'>The app makes a pretend {stake}-contract bet on every pick, no real money, "
            "and grades it when the game or day ends. That record is how you know which picks to trust.</p>"
-           "<div class='card'>", render_report_card(g, cfg)]
+           "<div class='card'>", render_report_card(g, cfg), render_closing(g)]
     t = g["totals"]
     if t["n"]:
         out.append("<details class='more'><summary>The math behind this</summary>")
