@@ -443,6 +443,41 @@ App's record. Live set scores come from ESPN's public scoreboard. The app looks
 about once an hour (every half hour in the evening) and a set often takes 30 to
 60 minutes, so it catches only some of these moments.
 
+## Long-shot No test and tennis ratings check (practice only)
+
+Two more pretend-bet tests, each with its own small table under "Is the app
+working?". Neither ever shows as a pick, counts in the main record, or bets.
+
+- **Long-shot No** (`long_shot_no`): from 4 to 8 PM local the day before, when a
+  temperature range for the next day costs 1 to 4¢ Yes, log a 10-contract No.
+  Traders report these win about 99 times in 100 for about 1¢ each; others found
+  single losses wiping out weeks of gains. This shows which is true here.
+- **Tennis ratings** (`tennis.elo`): Tennis Abstract's free player ratings (half
+  overall, half the court's surface), read once a day. Before a match, when they
+  give a player at least 15 points more than Kalshi's price, log a pretend bet.
+  The ratings miss injuries and news, so a gap is something to look into.
+
+## Second opinions on games
+
+These never change a game's chance (the sportsbooks' line). They only ask for a
+bigger edge before backing a team, and say why on the pick. Smaller bets have to
+clear the same extra edge.
+
+- **NHL back-to-backs** (`rest` under NHL): a team that played last night, against
+  one that didn't, needs 2¢ more edge (3¢ if last night was in another city).
+  Since 2005 those teams have won about 45% of games against 51% after a day off.
+  Schedule from NHL.com, free.
+- **College games** (`espn` under each college league): when ESPN's own model
+  (FPI/BPI) gives the team at least 10 points less than the books do, the pick
+  needs 3¢ more edge. ESPN's model alone hasn't beaten the books, so it's only a
+  check. ESPN sometimes leaves a game's prediction blank; then nothing changes.
+- **Combos you build:** 2-leg combos across different games are listed first, and
+  3-leg ones need 12¢ of edge instead of 8¢ (`combos.build.bar_cents_by_legs`): a
+  study of Kalshi's own trades found combos marked up more the more legs they have.
+- **Game closing price check:** once the closing price check for player props is
+  in the app too, game picks get the same check (did Kalshi's price move toward
+  the pick before the start?).
+
 ## Is it beating Kalshi?
 
 The App's record section compares every practice pick with Kalshi's price when
@@ -460,7 +495,7 @@ sold or settled" shows profit today and over the last 7 days, and each closed
 bet's result. The app only reads your account; selling is always yours to do on
 Kalshi.
 
-## How the weather chance is worked out (v2)
+## How the weather chance is worked out (v2, v3)
 
 The first week showed the app ran 3-4°F too cold and far too sure of itself,
 while Kalshi's own prices were much closer. So since v2:
@@ -478,6 +513,25 @@ while Kalshi's own prices were much closer. So since v2:
    70% Kalshi's own price (`blend.app_weight`). A weather pick therefore only
    shows when the forecast disagrees with Kalshi by a lot, and the card says
    both numbers. Expect far fewer weather picks.
+
+### Since v3 (Nov 26)
+
+5. **Official high vs hourly readings** (`forecast.official_high`): the official
+   high comes from the station's continuous readings, so on the day it usually
+   lands about 1°F above the best hourly reading (same 39% of the time, +1°F 52%,
+   +2°F 7% in one 204-day backtest), and never below the 6-hour maximum in the
+   hourly reports' remarks. That replaces the flat half-degree bump.
+6. **Each city's lean** (`forecast.learn_bias`): the average of the last 30 days'
+   misses (official high minus the forecast the evening before), pulled toward 0
+   with few days, at most 4°F, off until 7 settled days. Shown under "Weather checks".
+7. **Same-day ceiling** (`forecast.ceiling`): from past days, how far above the
+   best reading so far each city's high ended up at this hour. Mixed in once 15
+   past days back it, with at most half the say.
+8. **Rules check:** every run reads Kalshi's rules for each city and warns on the
+   page if they name a source other than the NWS climate report, don't name the
+   station the app reads, or changed in the last 3 days. Two backtests say Kalshi
+   moved daily highs to The Weather Company in August 2026; Kalshi's help page
+   still says NWS. This check will show which.
 
 `python run.py review` (or a manual run with "scorecard only" ticked) prints how
 each source has done, and which blend of app and Kalshi would have been most
