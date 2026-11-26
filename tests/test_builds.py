@@ -86,10 +86,21 @@ class Builds(unittest.TestCase):
         c = first2[0]
         self.assertAlmostEqual(c["chance"], 0.96 * 0.83, places=6)
         self.assertGreaterEqual((c["chance"] - c["max_price"] - fee_per_contract(c["max_price"], 10)) * 100, 8)
-        three = [c for c in today if len(c["legs"]) == 3]
-        self.assertTrue(three and three[0]["same_game"])
+        # Two-leg combos come first: fewer legs, less of Kalshi's markup.
+        self.assertTrue(all(len(c["legs"]) == 2 for c in today))
+        self.assertTrue(any(c["same_game"] for c in today))
         # Friday's lone leg can't make a combo by itself.
         self.assertNotIn(date(2026, 11, 27), out)
+
+    def test_three_legs_need_a_bigger_edge(self):
+        legs = [leg("KXNFLRECYDS-26NOV26PHIDAL-PHIWSHIPLEY28-20", 0.94, 0.83),
+                leg("KXNFLRSHYDS-26NOV26CHIDET-DETSVAKI33-10", 0.92, 0.80),
+                leg("KXNFLRECYDS-26NOV26KCBUF-KCTKELCE87-50", 0.90, 0.80)]
+        cfg = dict(self.cfg, combos=dict(self.cfg["combos"], build=dict(self.cfg["combos"]["build"], show=4)))
+        three = [c for c in build_combos(legs, cfg, date.fromisoformat)[TODAY] if len(c["legs"]) == 3][0]
+        p = three["max_price"]
+        self.assertGreaterEqual((three["chance"] - p - fee_per_contract(p, 10)) * 100, 12)
+        self.assertLess((three["chance"] - p - 0.01 - fee_per_contract(p + 0.01, 10)) * 100, 12)
 
     def test_page_card(self):
         g = {"picks": [], "likely": [], "mine": {},

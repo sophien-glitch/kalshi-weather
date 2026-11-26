@@ -15,12 +15,15 @@ import re
 import unicodedata
 from datetime import date, datetime, timedelta, timezone
 
-from . import hockey
+from . import college, hockey, rest
 from .flag import about, evaluate
 from .sources.kalshi import MONTHS, parse_market
 from .sources.odds import consensus, fetch_h2h, odds_key
 
 MODEL_VERSION = "sportsbook-consensus-v1"
+SECOND_SCHEMA = """CREATE TABLE IF NOT EXISTS second_opinions (
+  run_id INTEGER, ticker TEXT, extra_cents REAL, note TEXT, PRIMARY KEY (run_id, ticker)
+)"""
 GAME_DATE_RE = re.compile(r"-(\d{2})([A-Z]{3})(\d{2})")
 EASTERN = timezone(timedelta(hours=-5))
 
@@ -231,6 +234,21 @@ def run_sports(up, run_id, environ=None):
                 up.problems.append(f"{name}: goalie and injury news unavailable ({str(e)[:160]})")
             c.setdefault("late_news", 0)
 
+        # NHL back-to-backs, and ESPN's own prediction for college games: second opinions
+        # that never change the chance, only ask a bigger edge before backing a team.
+        rc = lg.get("rest") or {}
+        tired = None
+        if rc.get("enabled") and name == "NHL":
+            try:
+                c["schedule"] = rest.refresh(up, float(rc.get("every_hours", 6)))
+                tired = lambda team, day: rest.status(up.db, team, day)
+            except Exception as e:
+                up.problems.append(f"{name}: NHL schedule unavailable, back-to-backs not checked ({str(e)[:120]})")
+        ec = lg.get("espn") or {}
+        espn_op = None
+        if ec.get("enabled") and name in college.SPORTS:
+            espn_op = college.Opinions(up, name, ec)
+
         for evt, ms in games.items():
             if len(ms) != 2:
                 continue  # a draw option or something unusual: skipped
@@ -244,8 +262,45 @@ def run_sports(up, run_id, environ=None):
             gn = news.game(ev["home_team"], ev["away_team"], start, fetched) if news else None
             if gn and gn["late"] and not started:
                 c["late_news"] += 1
+            seconds = {}
+            if tired and not started:
+                rested = {t: tired(t, ms[0]["market_date"]) for t in (ev["home_team"], ev["away_team"])}
+                for m in ms:
+                    mine, theirs = rested[mapping[m["label"]]], rested[mapping[other[m["label"]]]]
+                    if mine and not theirs:
+                        extra = float(rc.get("travel_bar_cents" if mine["travel"] else "bar_cents", 2))
+                        seconds[m["label"]] = (extra, (
+                            f"{m['label']} played last night{' in another city' if mine['travel'] else ''} "
+                            f"and {other[m['label']]} didn't. Teams on the second night of back-to-back games "
+                            "have won less often than usual, so this needed "
+                            f"{extra:.0f}¢ more edge than usual."))
+                    elif theirs and not mine:
+                        seconds[m["label"]] = (0.0, f"{other[m['label']]} played last night and "
+                                                    f"{m['label']} didn't.")
+            if espn_op and not started:
+                hp = espn_op.chance(ev["home_team"], ev["away_team"], ms[0]["market_date"])
+                if hp is not None:
+                    for m in ms:
+                        team = mapping[m["label"]]
+                        ep = hp if team == ev["home_team"] else 1 - hp
+                        books = ev["_probs"][team]
+                        gap = books - ep
+                        if gap * 100 >= float(ec.get("disagree_points", 10)):
+                            extra = float(ec.get("bar_cents", 3))
+                            seconds[m["label"]] = (extra, (
+                                f"ESPN's model gives {m['label']} only {ep:.0%}, so this needed "
+                                f"{extra:.0f}¢ more edge than usual."))
+                        else:
+                            seconds[m["label"]] = (0.0, f"ESPN's model gives {m['label']} {ep:.0%}.")
+            if seconds:
+                # Kept for smaller bets, which must clear the same extra edge and carry the note.
+                up.db.x(SECOND_SCHEMA)
+                up.db.many("INSERT OR REPLACE INTO second_opinions VALUES (?,?,?,?)",
+                           [(run_id, m["ticker"], seconds[m["label"]][0], seconds[m["label"]][1])
+                            for m in ms if m["label"] in seconds])
             for m in ms:
                 p = ev["_probs"][mapping[m["label"]]]
+                extra, second = seconds.get(m["label"], (0.0, ""))
                 ctx = {"fresh": not started and age_h <= fresh_h,
                        "stale_reason": "the game has started" if started else "sportsbook odds are out of date"}
                 if gn and gn["late"] and ctx["fresh"]:
@@ -253,14 +308,15 @@ def run_sports(up, run_id, environ=None):
                            + "; ".join(gn["late"])}
                 team, opp = m["label"], other[m["label"]]
                 label = f"{team} to beat {opp}, {game_time(start)}"
-                m2 = dict(m, label=label)
+                m2 = dict(m, label=label, starts_at=start.isoformat())  # for the closing price check
 
-                def describe(side, prob, price, fee, ev_c, team=team, opp=opp, n=ev["_books"], gn=gn):
+                def describe(side, prob, price, fee, ev_c, team=team, opp=opp, n=ev["_books"], gn=gn,
+                             second=second):
                     who = team if side == "yes" else opp
                     head = (f"Sportsbooks ({n} books, odds read {when} ET, their cut removed) give "
                             f"{who} {about(prob)} to win. Kalshi sells {side.title()} on {team} at "
                             f"{price * 100:.0f}¢. After the {fee * 100:.1f}¢ fee, that's about {ev_c:.1f}¢ "
-                            "expected gain per contract. ")
+                            "expected gain per contract. " + (second + " " if second else ""))
                     if gn is None:
                         return head + ("Check for late news (injuries, lineups) before trusting it: "
                                        "the books may have moved since.")
@@ -271,7 +327,7 @@ def run_sports(up, run_id, environ=None):
 
                 # Yes on each team only: No on one team is the same bet as Yes on the other.
                 for e in evaluate(m2, p, ctx, up.cfg["picks"], describe_fn=describe,
-                                  min_ev_cents=float(sc.get("min_ev_cents", 4)))[:1]:
+                                  min_ev_cents=float(sc.get("min_ev_cents", 4)) + extra)[:1]:
                     c["picks"] += up.record(run_id, "sports", name, m2, m["market_date"].isoformat(), e,
                                             MODEL_VERSION)
     return out

@@ -73,6 +73,9 @@ def build_combos(legs, cfg, day_of):
         return {}
     min_leg = float(cc.get("min_leg_prob", 0.75))
     bar = float(cc.get("bar_cents", 8))
+    # A study of Kalshi's own trades found combos across games priced further above
+    # their legs' worth the more legs they have, so a 3-leg combo needs a bigger edge.
+    bars = {int(k): float(v) for k, v in (cc.get("bar_cents_by_legs") or {}).items()}
     show = int(cc.get("show", 3))
     pool = int(cc.get("pool", 8))
     rate = float((cfg.get("picks") or {}).get("fee_rate", 0.07))
@@ -95,7 +98,7 @@ def build_combos(legs, cfg, day_of):
                 for leg in combo:
                     chance *= leg["prob"]
                     kalshi *= leg["price"]
-                mp = max_price(chance, bar, rate)
+                mp = max_price(chance, bars.get(n, bar), rate)
                 if mp is None or mp < 0.10:
                     continue
                 games = {_game(leg["ticker"]) for leg in combo}
@@ -110,9 +113,11 @@ def build_combos(legs, cfg, day_of):
                     chosen.append(c)
                     return
 
+        # Two-leg combos across different games first: fewer legs, less of Kalshi's markup.
+        take(lambda c: len(c["legs"]) == 2 and not c["same_game"])
         take(lambda c: len(c["legs"]) == 2 and not c["same_game"])
         take(lambda c: len(c["legs"]) == 3 and not c["same_game"])
-        take(lambda c: len(c["legs"]) == 3)
+        take(lambda c: len(c["legs"]) == 2)
         take(lambda c: True)
         if chosen:
             out[day] = sorted(chosen[:show], key=lambda c: -c["chance"])
