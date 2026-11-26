@@ -243,6 +243,10 @@ def run_review(db, cfg, out=print):
             f"{' (app pick)' if r['followed_pick'] else ''}")
     _big_gaps(db, out)
     _vs_market(db, out)
+    try:
+        _probe_grades(db, out)
+    except Exception as e:
+        out(f"PROBE failed {e}")
     out("=== End of scorecard ===")
 
 
@@ -297,3 +301,19 @@ def _vs_market(db, out):
     out("-- Your bets held to the end: win rate vs the price you paid --")
     for k, d in sorted(my_bets_vs_price(db).items()):
         out(f"  {k}: {d['n']} held, won {d['win_rate']:.0%}, paid {d['paid']:.0%} on average")
+
+
+def _probe_grades(db, out):
+    for r in db.q("""SELECT tier, ticker, side, price, result, pnl_dollars, market_date FROM picks
+                     WHERE market_date >= '2026-11-24' AND category IN ('props','sports')
+                     ORDER BY market_date, tier, ticker"""):
+        out(f"GRADE {r['market_date']} {r['tier']} {r['ticker']} {r['side']} c={r['price']:.2f} {r['result']} {r['pnl_dollars']}")
+    run = db.q("SELECT id, started_at FROM runs WHERE kind='update' ORDER BY id DESC LIMIT 1")[0]
+    out(f"RUN {run['id']} {run['started_at']}")
+    for r in db.q("""SELECT e.category, e.ticker, e.side, e.prob, e.price, e.fee, e.ev_cents, e.market_date, p.tier
+                     FROM evaluations e LEFT JOIN picks p ON p.ticker=e.ticker AND p.side=e.side
+                     WHERE e.run_id=? AND e.flagged>0 ORDER BY e.market_date, e.ev_cents DESC""", (run["id"],)):
+        out(f"NOW {r['market_date']} {r['tier']} {r['category']} {r['ticker']} {r['side']} p={r['prob']:.2f} c={r['price']:.2f} fee={r['fee']:.3f} ev={r['ev_cents']:.1f}")
+    for r in db.q("""SELECT tier, COUNT(*) n, SUM(result='won') w, SUM(result IS NOT NULL) done, SUM(pnl_dollars) pnl
+                     FROM picks WHERE tier IN ('smaller','eight') GROUP BY 1"""):
+        out(f"TIER {r['tier']} n={r['n']} done={r['done']} w={r['w']} pnl={r['pnl']}")
