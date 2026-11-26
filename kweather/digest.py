@@ -126,7 +126,8 @@ def gather(db, cfg):
 
 def my_positions(db):
     """Your own bets by (ticker, side), from your Kalshi account or bets.csv:
-    {'open': contracts still held, 'price': average paid, 'done': sold or settled}."""
+    {'open': contracts still held, 'price': average paid, 'done': sold or settled,
+    'waiting': contracts in buy orders that haven't filled yet, 'wprice': their price}."""
     out = {}
     try:
         rows = db.q("""SELECT ticker, side, price, contracts, status FROM bet_results
@@ -142,8 +143,21 @@ def my_positions(db):
             m["paid"] += n * (r["price"] or 0)
         elif r["status"] in ("sold", "won", "lost"):
             m["done"] = True
+    # Buy orders still waiting in Kalshi: you've placed the bet, it just hasn't filled.
+    try:
+        orders = db.q("""SELECT ticker, side, price, remaining FROM waiting_orders
+                         WHERE action='buy' AND ticker IS NOT NULL AND side IN ('yes','no')""")
+    except Exception:
+        orders = []
+    for r in orders:
+        m = out.setdefault((r["ticker"], r["side"]), {"open": 0.0, "paid": 0.0, "done": False})
+        n = r["remaining"] or 0
+        m["waiting"] = m.get("waiting", 0.0) + n
+        m["wpaid"] = m.get("wpaid", 0.0) + n * (r["price"] or 0)
     for m in out.values():
         m["price"] = m["paid"] / m["open"] if m["open"] else None
+        m.setdefault("waiting", 0.0)
+        m["wprice"] = m.pop("wpaid", 0.0) / m["waiting"] if m["waiting"] else None
     return out
 
 
@@ -153,14 +167,21 @@ def _mine_note(ticker, side, mine, short=False):
     if not mine:
         return ""
     same, other = mine.get((ticker, side)), mine.get((ticker, "no" if side == "yes" else "yes"))
+
+    def cnt(n):
+        return f"{n:.0f}" if abs(n - round(n)) < 0.01 else f"{n:.2f}"
+    wait = (same or {}).get("waiting") or 0
     if same and same["open"]:
-        n = same["open"]
-        cnt = f"{n:.0f}" if abs(n - round(n)) < 0.01 else f"{n:.2f}"
-        extra = "" if short else f" · {cnt} at {_c(same['price'])}"
+        extra = "" if short else f" · {cnt(same['open'])} at {_c(same['price'])}"
+        if wait and not short:
+            extra += f" · {cnt(wait)} more waiting to fill"
         return f"<span class='mine'>✓ You bet this{extra}</span>"
+    if wait:
+        extra = "" if short else f" · {cnt(wait)} at {_c(same['wprice'])}"
+        return (f"<span class='mine wait'>⏳ You bet this: order waiting to fill{extra}</span>")
     if same and same["done"]:
         return "<span class='mine done'>✓ You bet this (sold or settled)</span>"
-    if other and (other["open"] or other["done"]):
+    if other and (other["open"] or other["done"] or other.get("waiting")):
         return f"<span class='mine other'>You bet the other side ({('no' if side == 'yes' else 'yes').upper()})</span>"
     near = _nearby_bet(ticker, mine)
     if near:
@@ -186,7 +207,7 @@ def _nearby_bet(ticker, mine):
     if not base:
         return ""
     held = sorted((t, s) for (t, s), m in mine.items()
-                  if m["open"] and t != ticker and t.rpartition("-")[0] == base)
+                  if (m["open"] or m.get("waiting")) and t != ticker and t.rpartition("-")[0] == base)
     if not held:
         return ""
     t, s = held[0]
@@ -414,6 +435,7 @@ font-weight:600;text-decoration:none;font-size:15px;margin:4px 0}
 .mine{display:inline-block;background:var(--goodbg);color:var(--good);border-radius:999px;padding:2px 10px;
 font-size:13px;font-weight:700}
 .mine.done{background:var(--line);color:var(--mute)}.mine.other{background:var(--warnbg);color:var(--warn)}
+.mine.wait{background:var(--accentbg);color:var(--accent)}
 .kind{font-size:12px;color:var(--mute);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
 .pickline{display:flex;gap:6px;align-items:baseline}
 .betrow{display:flex;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid var(--line)}
@@ -944,13 +966,23 @@ function ago(){
   live.textContent='Live prices · '+(s<45?'just now':Math.round(s/60)+' min ago');
   live.className='live on'+(s>300?' old':'');
 }
+// A pick whose market Kalshi has closed (usually because the game started) leaves the list.
+function gone(el){
+  if(el.hidden)return;
+  el.hidden=true;el.classList.add('gone');
+  var d=el.closest('.day');
+  if(d&&!d.querySelector('[data-live="pick"]:not([hidden])'))d.hidden=true;
+  var g=document.getElementById('gonenote');
+  if(g){var n=document.querySelectorAll('[data-live="pick"].gone').length;
+    g.hidden=false;g.textContent=n+(n===1?' pick':' picks')+' left the list because Kalshi closed '+(n===1?'its market':'their markets')+' (usually when the game starts).';}
+}
 function apply(prices){
   document.querySelectorAll('[data-live]').forEach(function(el){
     var m=prices[el.dataset.tk];if(!m)return;
     var yes=el.dataset.side==='yes',open=!m.status||m.status==='active'||m.status==='open';
     if(el.dataset.live==='pick'){
       var ask=yes?m.ya:m.na,was=Number(el.dataset.price),prob=Number(el.dataset.prob);
-      if(!open){note(el,'Kalshi has closed this market.',true);el.classList.add('stale');return;}
+      if(!open){gone(el);return;}
       if(ask==null||ask<=0||ask>=1){note(el,'No one is selling this right now.',true);return;}
       set(el,'.lc',c(ask));set(el,'.lp',pct(ask));
       var ev=prob-ask-fee(ask,10),ten=ev*10/ask;
@@ -1523,6 +1555,7 @@ def render_picks(g, cfg, today):
         h.append("<div class='card'>No picks right now. Nothing clears the bar after fees "
                  f"({cfg['picks']['min_ev_cents']}¢ a contract for weather).</div></section>")
         return "".join(h)
+    h.append("<p class='sub' id='gonenote' hidden></p>")
     h.append("<p class='sub'>Grouped by the day each bet is about, so you can see what's on today. "
              f"Most likely first; <b>Long shot</b> means under {cut:.0%} to win. <b>New</b> marks picks "
              "you haven't seen yet. Kalshi's prices refresh every minute while the page is open.</p>")

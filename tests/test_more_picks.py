@@ -158,7 +158,11 @@ class PageOrder(unittest.TestCase):
         self.assertIn("/api/prices", page)
         days = page[a:page.index("id='mine'")].split("<div class='day'>")[1:]
         self.assertTrue(days)
-        self.assertIn("Today", days[0][:300])
+        # Days run soonest first. The demo's games are always tomorrow, so a Today group
+        # shows only when that day's made-up weather turns up a pick.
+        heads = [d[:300] for d in days]
+        self.assertTrue("Today" in heads[0] or "Tomorrow" in heads[0], heads[0])
+        self.assertFalse(any("Today" in h for h in heads[1:]))
         for day in days:
             shown = day.split("<details class='more'>")[0]   # hidden picks fold away below
             cards = shown.split("<div class='card pick'")[1:]
@@ -179,14 +183,33 @@ class PageOrder(unittest.TestCase):
 
 
 class MyBets(unittest.TestCase):
-    def positions(self, rows):
+    def positions(self, rows, orders=()):
         from kweather.digest import my_positions
         with tempfile.TemporaryDirectory() as d:
             db = DB(os.path.join(d, "t.db"))
             for i, (t, s, price, n, status) in enumerate(rows):
                 db.x("INSERT INTO bet_results (key, ticker, side, price, contracts, status) VALUES (?,?,?,?,?,?)",
                      (f"k{i}", t, s, price, n, status))
+            for t, s, action, price, left in orders:
+                db.x("INSERT INTO waiting_orders (ticker, title, side, action, price, remaining) VALUES (?,?,?,?,?,?)",
+                     (t, "x", s, action, price, left))
             return my_positions(db)
+
+    def test_order_still_waiting_counts_as_bet(self):
+        from kweather.digest import _mine_note
+        mine = self.positions([], [("T1", "no", "buy", 0.80, 5), ("T2", "yes", "sell", 0.5, 2)])
+        note = _mine_note("T1", "no", mine)
+        self.assertIn("You bet this: order waiting to fill", note)
+        self.assertIn("5 at 80", note)
+        self.assertEqual(_mine_note("T2", "yes", mine), "")          # a sell order isn't a new bet
+        self.assertIn("other side", _mine_note("T1", "yes", mine))
+
+    def test_part_filled_shows_both(self):
+        from kweather.digest import _mine_note
+        mine = self.positions([("T1", "no", 0.80, 2, "open")], [("T1", "no", "buy", 0.80, 3)])
+        note = _mine_note("T1", "no", mine)
+        self.assertIn("2 at 80", note)
+        self.assertIn("3 more waiting to fill", note)
 
     def test_open_bet_is_marked_with_size_and_price(self):
         from kweather.digest import _mine_note
