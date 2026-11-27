@@ -245,3 +245,41 @@ class MyBets(unittest.TestCase):
             db.commit()
             path, _ = write_digest(db, cfg, os.path.join(d, "p.html"))
             self.assertIn("✓ You bet this · 5 at 40", open(path).read())
+
+    def test_pick_you_bet_stays_when_it_drops_below_the_bar(self):
+        from datetime import datetime, timezone
+        from kweather.demo import FakeHttp
+        from kweather.digest import write_digest
+        from kweather.pipeline import Updater
+        cfg = load_config()
+        cities = [dict(c, enabled=c["name"] == "New York") for c in cfg["cities"]]
+        cfg = dict(cfg, cities=cities)
+        with tempfile.TemporaryDirectory() as d:
+            db = DB(os.path.join(d, "t.db"))
+            now = datetime(2026, 11, 20, 14, 0, tzinfo=timezone.utc)
+            Updater(cfg, FakeHttp(now, cities), db, now_utc=now).run()
+            rid = db.q("SELECT MAX(id) id FROM runs")[0]["id"]
+            p = db.q("SELECT ticker, side FROM evaluations WHERE run_id=? AND flagged=1 LIMIT 1", (rid,))[0]
+            db.x("INSERT INTO bet_results (key, ticker, side, price, contracts, status) VALUES ('k',?,?,0.4,3,'open')",
+                 (p["ticker"], p["side"]))
+            # The price moved: this run no longer flags it.
+            db.x("UPDATE evaluations SET flagged=0, skip_reason='expected gain 1.0¢ is under 5.0¢' "
+                 "WHERE run_id=? AND ticker=? AND side=?", (rid, p["ticker"], p["side"]))
+            # A pick you never bet that dropped is not brought back.
+            q = db.q("SELECT ticker, side FROM evaluations WHERE run_id=? AND flagged=1 LIMIT 1", (rid,))
+            if q:
+                db.x("UPDATE evaluations SET flagged=0 WHERE run_id=? AND ticker=? AND side=?",
+                     (rid, q[0]["ticker"], q[0]["side"]))
+            db.commit()
+            path, g = write_digest(db, cfg, os.path.join(d, "p.html"))
+            page = open(path).read()
+            self.assertEqual([(r["ticker"], r["side"]) for r in g["held_dropped"]], [(p["ticker"], p["side"])])
+            self.assertIn("Picks you bet earlier", page)
+            self.assertIn("No longer a pick", page)
+            self.assertIn("Now the app gives it", page)
+            self.assertIn("✓ You bet this · 3 at 40", page)
+            # The dropped pick stays in the practice record, at the price it was picked.
+            self.assertEqual(db.q("SELECT COUNT(*) n FROM picks WHERE ticker=? AND side=?",
+                                  (p["ticker"], p["side"]))[0]["n"], 1)
+            if q:
+                self.assertNotIn(f"data-tk='{q[0]['ticker']}' data-side='{q[0]['side']}'", page.split("Picks you bet earlier")[1].split("</section>")[0])

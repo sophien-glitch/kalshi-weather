@@ -76,14 +76,16 @@ def gather(db, cfg):
     run = run[0]
     rid = run["id"]
     notes = json.loads(run["notes"] or "{}")
-    picks = db.q("""SELECT e.*, p.price AS logged_price, p.created_at AS logged_at,
+    pick_sql = """SELECT e.*, p.price AS logged_price, p.created_at AS logged_at,
                     p.run_id AS logged_run, p.tier AS tier, w.app_yes, w.market_yes,
                     k.yes_bid AS k_yes_bid, k.yes_ask AS k_yes_ask, k.no_bid AS k_no_bid,
                     k.no_ask AS k_no_ask, k.volume AS k_volume
                     FROM evaluations e JOIN picks p ON p.ticker=e.ticker AND p.side=e.side
                     LEFT JOIN weather_blend w ON w.run_id=e.run_id AND w.ticker=e.ticker
                     LEFT JOIN pick_marks k ON k.ticker=e.ticker
-                    WHERE e.run_id=? AND e.flagged=1 ORDER BY e.ev_cents DESC""", (rid,))
+                    WHERE e.run_id=? AND """
+    picks = db.q(pick_sql + "e.flagged=1 ORDER BY e.ev_cents DESC", (rid,))
+    held_dropped = bet_picks_dropped(db, rid, picks, pick_sql)
     lk = cfg["picks"].get("likely") or {}
     likely = db.q("""SELECT * FROM evaluations WHERE run_id=? AND flagged=2
                      ORDER BY prob DESC, ev_cents DESC LIMIT ?""", (rid, int(lk.get("show", 8))))
@@ -157,8 +159,48 @@ def gather(db, cfg):
     return {"closing": closing_grade, "likely_winners": lwin, "sure_things": sure, "orders": orders, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
             "results": results, "totals": totals, "open": open_n, "calibration": calibration(db),
             "bets": bets, "by_cat": by_cat, "by_kind": by_kind, "by_band": by_band, "my_combos": my_combos, "odds_meta": odds_meta,
-            "closest": closest, "mine": mine, "waiting": waiting,
+            "closest": closest, "mine": mine, "waiting": waiting, "held_dropped": held_dropped,
             "finished_picks": db.q("SELECT ticker, side, pnl_dollars FROM picks WHERE result IS NOT NULL")}
+
+
+def _dropped_why(p, cfg):
+    """Why a pick you bet left the list, in plain words: where it stands now."""
+    keys = p.keys()
+    prob, price = p["prob"], p["price"]
+    ev = p["ev_cents"] if "ev_cents" in keys else None
+    now = f"Now the app gives it {prob * 100:.0f}% at Kalshi's {price * 100:.0f}¢"
+    now += (f", about {ev:.1f}¢ expected per contract after the fee." if ev is not None else ".")
+    need = int(cfg["picks"].get("min_contracts_available", 20))
+    size = p["contracts_available"] if "contracts_available" in keys else None
+    if size is not None and size < need:
+        return (f"{now} It left the list because only {size:.0f} contracts are for sale at that price "
+                f"and the app wants {need}. That's a rule about adding more, not a sign the bet got worse.")
+    if ev is not None and ev > 0:
+        return f"{now} Still ahead of the price, just by less than the list needs today."
+    return f"{now} The app no longer thinks it beats the price."
+
+
+def bet_picks_dropped(db, rid, picks, pick_sql):
+    """App picks you've bet (held, or a buy order waiting to fill) that this run no
+    longer flags, usually because Kalshi's price moved. They stay on the Picks list,
+    marked, so a pick you acted on doesn't vanish. A market this run didn't price
+    (closed, or the game started) is left out."""
+    try:
+        mine = my_positions(db)
+    except Exception:
+        return []
+    shown = {(p["ticker"], p["side"]) for p in picks}
+    out = []
+    for (t, s), m in sorted(mine.items()):
+        if (t, s) in shown or not (m.get("open") or m.get("waiting")):
+            continue
+        try:
+            rows = db.q(pick_sql + "e.ticker=? AND e.side=? AND p.result IS NULL "
+                        "AND e.ev_cents IS NOT NULL AND e.price > 0 LIMIT 1", (rid, t, s))
+        except Exception:
+            rows = []
+        out.extend(rows)
+    return out
 
 
 def my_positions(db):
@@ -1241,15 +1283,15 @@ def thin_market(p, cfg):
             ". Use a limit order at your own price, or skip it.</div>")
 
 
-def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False):
+def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropped=False):
     today = today or datetime.now(EASTERN).date()
     d = describe(p, _stations(cfg))
     side = p["side"]
     when = ""
     if d["time"]:
         when = E(d['time'].split(' ', 1)[-1])
-    new = 1 if _is_new(p) else 0
-    h = [f"<div class='card pick'{_live_attrs(p, 'pick')} data-new='{new}'>"]
+    new = 0 if dropped else (1 if _is_new(p) else 0)
+    h = [f"<div class='card pick{' was' if dropped else ''}'{_live_attrs(p, 'pick')} data-new='{new}'>"]
     chips = league_chip(p['category'], p['city'])
     if long_shot:
         chips += " <span class='chip chip-ls'>Long shot</span>"
@@ -1257,11 +1299,15 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False):
         chips += " <span class='chip chip-weak'>Not beating Kalshi</span>"
     if is_smaller(p):
         chips += " <span class='chip chip-small'>Smaller bet</span>"
+    if dropped:
+        chips += " <span class='chip chip-weak'>No longer a pick</span>"
     h.append(f"<div class='head'><span>{chips}<span class='newb'{'' if new else ' hidden'}>New</span></span>"
              f"<span class='date'>{when}</span></div>")
     note = _mine_note(p["ticker"], side, mine)
     if note:
         h.append(f"<div class='minerow'>{note}</div>")
+    if dropped:
+        h.append(f"<div class='sub'>Was a pick at {_c(p['logged_price'])}. {E(_dropped_why(p, cfg))}</div>")
     h.append(d["matchup"])
     h.append(f"<div class='title'>{E(d['title'])}</div>")
     h.append(f"<div class='betline'><span class='side {side}'>BET {side.upper()}</span>"
@@ -1814,7 +1860,8 @@ def render_picks(g, cfg, today):
     cut = float(cfg["picks"].get("long_shot_below", 0.5))
     likely = g.get("likely") or []
     h = ["<section id='picks'><h2>Picks</h2>"]
-    if not picks and not likely:
+    held = g.get("held_dropped") or []
+    if not picks and not likely and not held:
         h.append("<div class='card'>No picks right now. Nothing clears the bar after fees "
                  f"({cfg['picks']['min_ev_cents']}¢ a contract for weather).</div></section>")
         return "".join(h)
@@ -1840,7 +1887,8 @@ def render_picks(g, cfg, today):
                  f"so {'they are tucked away under each day' if hide_weak else 'skip them or go tiny'}. "
                  "<a href='#record'>See how each kind is doing</a>.</p>")
     all_items = ([("pick", p) for p in picks] + [("likely", n) for n in likely]
-                 + [("lw", n) for n in (g.get("likely_winners") or [])])
+                 + [("lw", n) for n in (g.get("likely_winners") or [])]
+                 + [("held", n) for n in held])
     days = _by_day(all_items, lambda it: it[1]["market_date"], today)
     if len(days) > 1:
         h.append(FOLD_BAR)
@@ -1848,6 +1896,7 @@ def render_picks(g, cfg, today):
         ps = [p for k, p in items if k == "pick"]
         lk = [n for k, n in items if k == "likely"]
         lw = [n for k, n in items if k == "lw"]
+        was = [n for k, n in items if k == "held"]
         hide = [p for p in ps if not is_smaller(p) and (is_hidden(p, cfg) or (hide_weak and p["category"] in weak))]
         small = sorted((p for p in ps if is_smaller(p)), key=lambda p: -p["ev_cents"])
         ps = [p for p in ps if p not in hide and p not in small]
@@ -1858,6 +1907,8 @@ def render_picks(g, cfg, today):
         parts = [f"{len(ps)} pick{'s' if len(ps) != 1 else ''}"] if ps else []
         if small:
             parts.append(f"{len(small)} smaller bet{'s' if len(small) != 1 else ''}")
+        if was and not parts:
+            parts.append(f"{len(was)} you bet earlier")
         words = " + ".join(parts) or ("small-gain bets" if lk else "likely winners")
         words += f" · <span class='newc'>{new}</span> new" if ps or small else ""
         h.append(f"<div class='day'>{_day_head(d, today, words)}")
@@ -1868,6 +1919,12 @@ def render_picks(g, cfg, today):
             h.append("<p class='sub'><b>Smaller bets</b> fill in a thin day: still ahead of Kalshi's price "
                      "after the fee, but by less than a full pick. Bet a little on each.</p>")
             h.extend(_pick_card(p, cfg, today, g.get('mine'), long_shot=p["prob"] < cut) for p in small)
+        if was:
+            h.append("<p class='sub'><b>Picks you bet earlier.</b> These no longer clear the bar at "
+                     "Kalshi's latest price, so the app wouldn't add more now. Your bet still stands, "
+                     "and it's in <a href='#mine'>Open bets</a> too.</p>")
+            h.extend(_pick_card(p, cfg, today, g.get('mine'), long_shot=p["prob"] < cut, dropped=True)
+                     for p in sorted(was, key=lambda p: (-p["prob"], p["ticker"])))
         if hide:
             kinds = sorted({CATEGORY_NAMES.get(p["category"], p["category"]).lower() for p in hide})
             h.append(f"<details class='more'><summary>{len(hide)} {' and '.join(E(k) for k in kinds)} "
