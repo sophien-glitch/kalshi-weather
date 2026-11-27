@@ -762,6 +762,18 @@ def render_orders(rows):
     return "".join(h)
 
 
+def _newbets_box(b):
+    """Empty box the page fills from /api/mybets: bets placed since the last run read
+    your account. It stays hidden if that route isn't set up or you aren't signed in."""
+    ms = ""
+    if (b or {}).get("updated_at"):
+        try:
+            ms = str(int(datetime.fromisoformat(b["updated_at"]).timestamp() * 1000))
+        except ValueError:
+            ms = ""
+    return f"<div id='newbets' class='card' data-asof='{ms}' hidden></div>"
+
+
 def render_open_bets(b, dates=None, today=None):
     """Your bets still running on Kalshi, by the day each is about: what each
     sells for now, and whether the app would sell or hold it."""
@@ -773,6 +785,7 @@ def render_open_bets(b, dates=None, today=None):
     h = ["<h3 id='open-bets' class='sech'>Open bets</h3>"
          "<p class='sub'>Every bet in your Kalshi account that isn't over yet, by the day it's about. "
          f"What each sells for refreshes every minute.{E(asof)}</p>"]
+    h.append(_newbets_box(b))
     if not rows:
         h.append("<div class='card'><p class='muted'>Nothing open right now.</p></div>")
         return "".join(h)
@@ -1006,7 +1019,9 @@ function gone(el){
   if(g){var n=document.querySelectorAll('[data-live="pick"].gone').length;
     g.hidden=false;g.textContent=n+(n===1?' pick':' picks')+' left the list because Kalshi closed '+(n===1?'its market':'their markets')+' (usually when the game starts).';}
 }
+var lastPrices={};
 function apply(prices){
+  for(var pk in prices)lastPrices[pk]=prices[pk];
   document.querySelectorAll('[data-live]').forEach(function(el){
     var m=prices[el.dataset.tk];if(!m)return;
     var yes=el.dataset.side==='yes',open=!m.status||m.status==='active'||m.status==='open';
@@ -1051,6 +1066,62 @@ function refresh(){
     .catch(function(){ago();})
     .then(function(){busy=false;});
 }
+// Your bets placed since the last run read your account, straight from Kalshi through
+// /api/mybets (signed-in visits only). Shown at the top of Open bets; a pick you just
+// bet gets its "You bet this" mark. Titles come from Kalshi, so they go in as text only.
+var nb=document.getElementById('newbets'),nbBusy=false,nbOff=false;
+function mk(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;}
+function hhmm(ms){try{return new Date(ms).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});}catch(e){return '';}}
+function cnt(n){return Math.abs(n-Math.round(n))<0.01?String(Math.round(n)):n.toFixed(2);}
+function markPick(tk,side){
+  document.querySelectorAll('.pick[data-live="pick"]').forEach(function(el){
+    if(el.dataset.tk!==tk||el.dataset.side!==side||q(el,'.minerow'))return;
+    var row=mk('div','minerow');row.appendChild(mk('span','mine','✓ You bet this (just now)'));
+    var h=q(el,'.head');if(h&&h.nextSibling)el.insertBefore(row,h.nextSibling);else el.appendChild(row);
+  });
+}
+function showNew(d){
+  var buys={},sells=[],order=[];
+  (d.fills||[]).forEach(function(f){
+    if(f.action==='sell'){sells.push(f);return;}
+    var k=f.tk+'|'+f.side,b=buys[k];
+    if(!b){b=buys[k]={tk:f.tk,side:f.side,title:f.title,n:0,cost:0,at:f.at};order.push(k);}
+    b.n+=f.n;b.cost+=f.n*f.price;if(f.at>b.at)b.at=f.at;
+  });
+  nb.textContent='';
+  nb.appendChild(mk('div','kind','Placed since the last update · live'));
+  var any=false;
+  order.sort(function(a,b){return buys[b].at-buys[a].at;}).forEach(function(k){
+    var b=buys[k],paid=b.n?b.cost/b.n:null;any=true;
+    var row=mk('div','betrow');row.dataset.live='bet';row.dataset.tk=b.tk;row.dataset.side=b.side;
+    row.dataset.n=String(b.n);row.dataset.paid=paid==null?'':String(paid);
+    var l=mk('div','bl');l.appendChild(mk('div','bh',b.title||b.tk));
+    l.appendChild(mk('div','muted','Bet '+b.side.toUpperCase()+' · '+cnt(b.n)+' at '+(paid==null?'?':c(paid))+' · '+hhmm(b.at)));
+    var r=mk('div','br');r.appendChild(mk('div','muted ls',''));r.appendChild(mk('div','lgain',''));
+    row.appendChild(l);row.appendChild(r);nb.appendChild(row);markPick(b.tk,b.side);
+  });
+  sells.forEach(function(f){any=true;
+    var row=mk('div','betrow'),l=mk('div','bl');l.appendChild(mk('div','bh',f.title||f.tk));
+    l.appendChild(mk('div','muted','Sold '+cnt(f.n)+' '+f.side.toUpperCase()+' at '+c(f.price)+' · '+hhmm(f.at)));
+    row.appendChild(l);nb.appendChild(row);});
+  (d.orders||[]).forEach(function(o){any=true;
+    var row=mk('div','betrow'),l=mk('div','bl');l.appendChild(mk('div','bh',o.title||o.tk));
+    l.appendChild(mk('div','muted','⏳ Waiting to fill: '+(o.action==='sell'?'sell ':'')+cnt(o.n)+' '+o.side.toUpperCase()+(o.price!=null?' at '+c(o.price):'')));
+    row.appendChild(l);nb.appendChild(row);});
+  nb.appendChild(mk('p','muted',any?'Checked '+hhmm(Date.parse(d.at))+'. The sell-or-hold call and results come with the next update.'
+    :'No new bets since the last update. Checked '+hhmm(Date.parse(d.at))+'; this checks your account every minute while the page is open.'));
+  nb.hidden=false;
+  apply(lastPrices);
+}
+function mybets(){
+  if(!nb||nbOff||nbBusy||document.hidden||!window.fetch)return;
+  nbBusy=true;
+  fetch('/api/mybets?since='+encodeURIComponent(nb.dataset.asof||''),{credentials:'same-origin',cache:'no-store'})
+    .then(function(r){if(r.status===503||r.status===404||r.status===403){nbOff=true;throw r.status;}if(!r.ok)throw r.status;return r.json();})
+    .then(function(d){showNew(d);var need=(d.fills||[]).some(function(f){return !lastPrices[f.tk];});if(need)setTimeout(refresh,500);})
+    .catch(function(){})
+    .then(function(){nbBusy=false;});
+}
 // New: picks you haven't seen on this phone before. Falls back to "new this hour".
 var KEY='kw-seen-v1',seen=null;
 try{seen=JSON.parse(localStorage.getItem(KEY)||'null');}catch(e){seen=null;}
@@ -1070,13 +1141,13 @@ function onScroll(){var cur=null;document.querySelectorAll('main section[id]').f
   tabs.forEach(function(a){a.classList.toggle('cur',a.dataset.tab===(cur||'picks'));});}
 window.addEventListener('scroll',onScroll,{passive:true});onScroll();
 // Prices every minute while the page is on screen; the whole page (new picks) every 20.
-refresh();
-setInterval(refresh,EVERY);setInterval(ago,15000);
+refresh();mybets();
+setInterval(refresh,EVERY);setInterval(mybets,EVERY);setInterval(ago,15000);
 setInterval(function(){if(!document.hidden&&navigator.onLine!==false)location.reload();},20*MIN);
 document.addEventListener('visibilitychange',function(){
   if(document.hidden)return;
   if(Date.now()-loaded>10*MIN&&navigator.onLine!==false){location.reload();return;}
-  if(Date.now()-lastOk>30000)refresh();
+  if(Date.now()-lastOk>30000){refresh();mybets();}
 });
 })();</script>"""
 

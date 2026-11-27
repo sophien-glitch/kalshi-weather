@@ -123,6 +123,23 @@ jobs:
         if: ${{ !inputs.scorecard_only }}
         run: cp output/today.html output/index.html
 
+      # Live bets on the page: functions/api/mybets.js reads your fills and waiting
+      # orders when you open the page, with the same view-only key, stored as an
+      # encrypted Cloudflare secret. It only answers visits Cloudflare Access has
+      # signed in. If the run can't find your Access settings, nothing is copied.
+      - name: Prepare the live-bets keys
+        if: ${{ !inputs.scorecard_only }}
+        continue-on-error: true
+        env:
+          KALSHI_API_KEY_ID: ${{ secrets.KALSHI_API_KEY_ID }}
+          KALSHI_PRIVATE_KEY: ${{ secrets.KALSHI_PRIVATE_KEY }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          # Optional: only needed if the Cloudflare token can't read Access settings.
+          CF_ACCESS_TEAM_DOMAIN: ${{ secrets.CF_ACCESS_TEAM_DOMAIN }}
+          CF_ACCESS_AUD: ${{ secrets.CF_ACCESS_AUD }}
+        run: python run.py pagesecrets "$RUNNER_TEMP/pagesecrets.json"
+
       - name: Publish to Cloudflare Pages
         if: ${{ !inputs.scorecard_only }}
         env:
@@ -144,5 +161,13 @@ jobs:
           elif [ "$status" != 200 ]; then
             echo "::error::Cloudflare answered $status when looking up the project. Check both secrets."
             exit 1
+          fi
+          if [ -f "$RUNNER_TEMP/pagesecrets.json" ]; then
+            if $WRANGLER pages secret bulk "$RUNNER_TEMP/pagesecrets.json" --project-name "$PROJECT" > /dev/null; then
+              echo "Live bets: keys updated"
+            else
+              echo "::warning::Couldn't update the live-bets keys. The page still publishes."
+            fi
+            rm -f "$RUNNER_TEMP/pagesecrets.json"
           fi
           $WRANGLER pages deploy output --project-name "$PROJECT" --branch main --commit-dirty=true
