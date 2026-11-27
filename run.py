@@ -9,6 +9,7 @@ With an optional view-only key it reads your own fills and settlements.
   python run.py bets     grade your own bets in bets.csv now and print them
   python run.py report   print the practice tracker, your bets and calibration
   python run.py test     run the built-in tests
+  python run.py pagesecrets FILE   write the live-bets reader's Cloudflare secrets to FILE (cloud runs)
 """
 import argparse
 import os
@@ -213,12 +214,19 @@ def cmd_test():
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("command", nargs="?", default="update",
-                    choices=["update", "check", "demo", "report", "review", "bets", "test"])
+                    choices=["update", "check", "demo", "report", "review", "bets", "test", "pagesecrets"])
+    ap.add_argument("file", nargs="?", help="pagesecrets: where to write the secrets file")
     ap.add_argument("--open", action="store_true", help="open the page in your browser afterwards")
     args = ap.parse_args()
     os.chdir(ROOT)
     if args.command == "test":
         sys.exit(cmd_test())
+    if args.command == "pagesecrets":
+        from kweather.pagesecrets import write
+        if not args.file:
+            sys.exit("pagesecrets needs a file to write")
+        print(write(args.file))
+        return
     cfg = load_config()
     if args.command == "check":
         sys.exit(1 if cmd_check(cfg) else 0)

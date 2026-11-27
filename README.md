@@ -222,9 +222,20 @@ Add it to your phone's home screen from there and it opens like an app.
   price and expected gain, and what each open bet would sell for. That route is
   `functions/api/prices.js`, a Cloudflare Pages Function published with the page.
   It reads Kalshi's public market data only: it sends no key, so it can't see your
-  account or place a bet. Picks themselves, and your list of bets, still change
-  only when a full run reads your account, because each full run uses GitHub
-  Actions minutes on a private repo. Open bets say when your bets were last read.
+  account or place a bet. Picks themselves still change only when a full run
+  happens, because each full run uses GitHub Actions minutes on a private repo.
+- **Live bets between runs.** While the page is open it also asks `/api/mybets`
+  every minute for bets you placed since the last run, and shows them at the top
+  of Open bets ("Placed since the last update"), with a "You bet this (just now)"
+  mark on the matching pick. That route is `functions/api/mybets.js`. It signs
+  GET requests to two read-only Kalshi routes (your fills and waiting orders) with
+  the same view-only key, which each run copies into Cloudflare as an encrypted
+  Pages secret (`python run.py pagesecrets`). It answers only visits Cloudflare
+  Access has signed in: it checks Access's signed token against your Access team
+  and app, which the run looks up with the Cloudflare token. If the token can't
+  read Access settings, add the `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD`
+  repository secrets instead. Until one of those works, the key isn't copied and
+  the page shows bets as of the last run, as before.
 - **Nearby lines.** Kalshi gives every line its own market, so if you bet No on a
   player's 25+ and the app picks No on 20+, that pick says "You bet NO on 25+ for
   this player" instead of "You bet this".
