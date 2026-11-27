@@ -141,7 +141,7 @@ if __name__ == "__main__":
 
 
 class PageOrder(unittest.TestCase):
-    def test_picks_by_day_likely_first_then_long_shots_then_record(self):
+    def test_picks_by_day_soonest_game_then_chance_then_record(self):
         import re
         import subprocess, sys
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -165,21 +165,14 @@ class PageOrder(unittest.TestCase):
         self.assertFalse(any("Today" in h for h in heads[1:]))
         for day in days:
             shown = day.split("<details class='more'>")[0]   # hidden picks fold away below
-            cards = shown.split("<div class='card pick'")[1:]
-            small = [i for i, card in enumerate(cards) if "Smaller bet" in card[:600]]
-            # Smaller bets come after the day's full picks.
-            self.assertEqual(small, list(range(len(cards) - len(small), len(cards))))
-            cards = cards[:len(cards) - len(small)]
-            long_seen = False
-            odds = []
-            for card in cards:
-                ls = "Long shot" in card[:600]
-                self.assertFalse(long_seen and not ls, "a likely pick sits below a long shot")
-                long_seen = long_seen or ls
-                if not ls:
-                    odds += [int(x) for x in re.findall(r"<b>(\d+)%</b><span>App's chance", card)]
-            self.assertEqual(odds, sorted(odds, reverse=True))
-            self.assertTrue(all(o >= 50 for o in odds))
+            groups = shown.split("<div class='sortable ")[1:]
+            self.assertTrue(groups)
+            for grp in groups:
+                # Soonest game first, then the app's highest chance; no start time (weather) last.
+                keys = [(int(s) if s else float("inf"), -float(p)) for p, s in
+                        re.findall(r"data-prob='([\d.]+)'.*?data-start='(\d*)'", grp)]
+                self.assertTrue(keys)
+                self.assertEqual(keys, sorted(keys))
 
 
 class MyBets(unittest.TestCase):
@@ -286,7 +279,13 @@ class MyBets(unittest.TestCase):
             page = open(path).read()
             got = {(r["ticker"], r["side"]): r["held"] for r in g["earlier"]}
             self.assertEqual(got, {(mine["ticker"], mine["side"]): True, (other["ticker"], other["side"]): False})
-            self.assertIn("Earlier picks.", page)
+            # Not bet yet comes first; the pick you bet sits under You bet these.
+            def group_of(r):
+                at = page.index(f"data-tk='{r['ticker']}' data-side='{r['side']}'")
+                return page[:at].rsplit("<h4 class='grp'>", 1)[1].split(" <span")[0]
+            self.assertEqual(group_of(mine), "You bet these")
+            self.assertEqual(group_of(other), "Not bet yet")
+            self.assertIn("data-sort='chance'", page)
             self.assertIn("Hold, don&#x27;t add", page)
             self.assertIn("Off the list only because 17 contracts are for sale", page)
             self.assertIn("Edge gone", page)
