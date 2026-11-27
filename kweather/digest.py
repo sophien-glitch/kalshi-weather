@@ -85,7 +85,7 @@ def gather(db, cfg):
                     LEFT JOIN pick_marks k ON k.ticker=e.ticker
                     WHERE e.run_id=? AND """
     picks = db.q(pick_sql + "e.flagged=1 ORDER BY e.ev_cents DESC", (rid,))
-    held_dropped = bet_picks_dropped(db, rid, picks, pick_sql)
+    earlier = earlier_picks(db, rid, picks, pick_sql)
     lk = cfg["picks"].get("likely") or {}
     likely = db.q("""SELECT * FROM evaluations WHERE run_id=? AND flagged=2
                      ORDER BY prob DESC, ev_cents DESC LIMIT ?""", (rid, int(lk.get("show", 8))))
@@ -159,47 +159,53 @@ def gather(db, cfg):
     return {"closing": closing_grade, "likely_winners": lwin, "sure_things": sure, "orders": orders, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
             "results": results, "totals": totals, "open": open_n, "calibration": calibration(db),
             "bets": bets, "by_cat": by_cat, "by_kind": by_kind, "by_band": by_band, "my_combos": my_combos, "odds_meta": odds_meta,
-            "closest": closest, "mine": mine, "waiting": waiting, "held_dropped": held_dropped,
+            "closest": closest, "mine": mine, "waiting": waiting, "earlier": earlier,
             "finished_picks": db.q("SELECT ticker, side, pnl_dollars FROM picks WHERE result IS NOT NULL")}
 
 
-def _dropped_why(p, cfg):
-    """Why a pick you bet left the list, in plain words: where it stands now."""
+def earlier_status(p, cfg):
+    """(chip, line) for a pick that was shown earlier and isn't on the list now: where it
+    stands at Kalshi's latest price, and what that means for adding more."""
     keys = p.keys()
     prob, price = p["prob"], p["price"]
     ev = p["ev_cents"] if "ev_cents" in keys else None
-    now = f"Now the app gives it {prob * 100:.0f}% at Kalshi's {price * 100:.0f}¢"
-    now += (f", about {ev:.1f}¢ expected per contract after the fee." if ev is not None else ".")
+    at = f"{prob * 100:.0f}% at Kalshi's {price * 100:.0f}¢"
     need = int(cfg["picks"].get("min_contracts_available", 20))
     size = p["contracts_available"] if "contracts_available" in keys else None
+    if ev is None or ev <= 0:
+        return ("Edge gone", f"The app now gives it {at}, so it no longer beats the price. "
+                "Don't add more. If you hold it, keeping or selling is your call.")
+    still = f"Still ahead: the app gives it {at}, about {ev:.1f}¢ a contract after the fee."
     if size is not None and size < need:
-        return (f"{now} It left the list because only {size:.0f} contracts are for sale at that price "
-                f"and the app wants {need}. That's a rule about adding more, not a sign the bet got worse.")
-    if ev is not None and ev > 0:
-        return f"{now} Still ahead of the price, just by less than the list needs today."
-    return f"{now} The app no longer thinks it beats the price."
+        return ("Hold, don't add", f"{still} Off the list only because {size:.0f} contracts are for "
+                f"sale at that price and the app wants {need}.")
+    return ("Hold, don't add", f"{still} That's less than the list needs right now.")
 
 
-def bet_picks_dropped(db, rid, picks, pick_sql):
-    """App picks you've bet (held, or a buy order waiting to fill) that this run no
-    longer flags, usually because Kalshi's price moved. They stay on the Picks list,
-    marked, so a pick you acted on doesn't vanish. A market this run didn't price
-    (closed, or the game started) is left out."""
+def earlier_picks(db, rid, picks, pick_sql):
+    """Picks shown earlier that this run no longer flags, for markets it still priced
+    (a closed market, or a game that has started, is left out). A pick shown once
+    doesn't silently vanish: it stays on the list for its day with where it stands now,
+    and it stays in the app's record at the price it was first shown. Each row carries
+    `held`: True when you hold it or have a buy order waiting on it."""
+    shown = {(p["ticker"], p["side"]) for p in picks}
+    try:
+        rows = db.q(pick_sql + "e.flagged=0 AND p.result IS NULL AND e.ev_cents IS NOT NULL "
+                    "AND e.price > 0 ORDER BY e.ticker, e.side", (rid,))
+    except Exception:
+        return []
     try:
         mine = my_positions(db)
     except Exception:
-        return []
-    shown = {(p["ticker"], p["side"]) for p in picks}
+        mine = {}
     out = []
-    for (t, s), m in sorted(mine.items()):
-        if (t, s) in shown or not (m.get("open") or m.get("waiting")):
+    for r in rows:
+        if (r["ticker"], r["side"]) in shown:
             continue
-        try:
-            rows = db.q(pick_sql + "e.ticker=? AND e.side=? AND p.result IS NULL "
-                        "AND e.ev_cents IS NOT NULL AND e.price > 0 LIMIT 1", (rid, t, s))
-        except Exception:
-            rows = []
-        out.extend(rows)
+        m = mine.get((r["ticker"], r["side"])) or {}
+        d = dict(r)
+        d["held"] = bool(m.get("open") or m.get("waiting"))
+        out.append(d)
     return out
 
 
@@ -510,6 +516,7 @@ font-weight:600;text-decoration:none;font-size:15px;margin:4px 0}
 @media (prefers-color-scheme:dark){.btn{color:#121214}}
 .split{font-size:14px;margin:6px 0 2px}.split div{display:flex;justify-content:space-between;padding:3px 0}
 .tag{font-size:12px;color:var(--accent);font-weight:600}
+.tag-own{color:var(--mute);font-weight:500}
 .minerow{margin:10px 0 0}
 .mine{display:inline-block;background:var(--goodbg);color:var(--good);border-radius:999px;padding:2px 10px;
 font-size:13px;font-weight:700}
@@ -612,8 +619,8 @@ def _paid(r):
 def _bet_left(r, extra=""):
     head, bet = _bet_words(r)
     tags = f"<span class='kind'>{E(_kind_word(r))}</span>"
-    if r["followed_pick"]:
-        tags += " <span class='tag'>app pick</span>"
+    tags += (" <span class='tag'>From app pick</span>" if r["followed_pick"]
+             else " <span class='tag tag-own'>Your own</span>")
     return (f"<div class='bl'>{tags}<div class='bh'>{E(head)}</div>"
             f"<div class='bd'>You bet <b>{E(bet)}</b></div>"
             f"<div class='muted'>{E(_paid(r))}{' · ' if _paid(r) and extra else ''}{extra}</div></div>")
@@ -1122,6 +1129,10 @@ function markPick(tk,side){
     var h=q(el,'.head');if(h&&h.nextSibling)el.insertBefore(row,h.nextSibling);else el.appendChild(row);
   });
 }
+function isPick(tk,side){
+  var hit=false;document.querySelectorAll('.pick[data-live="pick"]').forEach(function(el){
+    if(el.dataset.tk===tk&&el.dataset.side===side)hit=true;});return hit;
+}
 function showNew(d){
   var buys={},sells=[],order=[];
   (d.fills||[]).forEach(function(f){
@@ -1137,7 +1148,9 @@ function showNew(d){
     var b=buys[k],paid=b.n?b.cost/b.n:null;any=true;
     var row=mk('div','betrow');row.dataset.live='bet';row.dataset.tk=b.tk;row.dataset.side=b.side;
     row.dataset.n=String(b.n);row.dataset.paid=paid==null?'':String(paid);
-    var l=mk('div','bl');l.appendChild(mk('div','bh',b.title||b.tk));
+    var l=mk('div','bl');
+    l.appendChild(isPick(b.tk,b.side)?mk('span','tag','From app pick'):mk('span','tag tag-own','Your own'));
+    l.appendChild(mk('div','bh',b.title||b.tk));
     l.appendChild(mk('div','muted','Bet '+b.side.toUpperCase()+' · '+cnt(b.n)+' at '+(paid==null?'?':c(paid))+' · '+hhmm(b.at)));
     var r=mk('div','br');r.appendChild(mk('div','muted ls',''));r.appendChild(mk('div','lgain',''));
     row.appendChild(l);row.appendChild(r);nb.appendChild(row);markPick(b.tk,b.side);
@@ -1300,14 +1313,15 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
     if is_smaller(p):
         chips += " <span class='chip chip-small'>Smaller bet</span>"
     if dropped:
-        chips += " <span class='chip chip-weak'>No longer a pick</span>"
+        chips += f" <span class='chip chip-weak'>{E(earlier_status(p, cfg)[0])}</span>"
     h.append(f"<div class='head'><span>{chips}<span class='newb'{'' if new else ' hidden'}>New</span></span>"
              f"<span class='date'>{when}</span></div>")
     note = _mine_note(p["ticker"], side, mine)
     if note:
         h.append(f"<div class='minerow'>{note}</div>")
     if dropped:
-        h.append(f"<div class='sub'>Was a pick at {_c(p['logged_price'])}. {E(_dropped_why(p, cfg))}</div>")
+        h.append(f"<div class='sub'>{E(earlier_status(p, cfg)[1])} First shown at {_c(p['logged_price'])}; "
+                 "it counts in the app's record at that price.</div>")
     h.append(d["matchup"])
     h.append(f"<div class='title'>{E(d['title'])}</div>")
     h.append(f"<div class='betline'><span class='side {side}'>BET {side.upper()}</span>"
@@ -1860,7 +1874,10 @@ def render_picks(g, cfg, today):
     cut = float(cfg["picks"].get("long_shot_below", 0.5))
     likely = g.get("likely") or []
     h = ["<section id='picks'><h2>Picks</h2>"]
-    held = g.get("held_dropped") or []
+    weak = weak_categories(g)
+    hide_weak = bool(cfg["picks"].get("hide_weak_types", True))
+    held = [p for p in g.get("earlier") or []
+            if p["held"] or not (is_hidden(p, cfg) or (hide_weak and p["category"] in weak))]
     if not picks and not likely and not held:
         h.append("<div class='card'>No picks right now. Nothing clears the bar after fees "
                  f"({cfg['picks']['min_ev_cents']}¢ a contract for weather).</div></section>")
@@ -1871,8 +1888,6 @@ def render_picks(g, cfg, today):
              "you haven't seen yet. Kalshi's prices refresh every minute while the page is open. "
              "<b>✓ You bet this</b> marks a pick already in your Kalshi account."
              f"{E(_bets_asof(g.get('bets')))}</p>")
-    weak = weak_categories(g)
-    hide_weak = bool(cfg["picks"].get("hide_weak_types", True))
     gone = hidden_kinds(cfg)
     if gone:
         short = {"props-yes": "Yes prop", "props-no": "No prop", "sports": "game"}
@@ -1908,7 +1923,7 @@ def render_picks(g, cfg, today):
         if small:
             parts.append(f"{len(small)} smaller bet{'s' if len(small) != 1 else ''}")
         if was and not parts:
-            parts.append(f"{len(was)} you bet earlier")
+            parts.append(f"{len(was)} earlier pick{'s' if len(was) != 1 else ''}")
         words = " + ".join(parts) or ("small-gain bets" if lk else "likely winners")
         words += f" · <span class='newc'>{new}</span> new" if ps or small else ""
         h.append(f"<div class='day'>{_day_head(d, today, words)}")
@@ -1920,11 +1935,14 @@ def render_picks(g, cfg, today):
                      "after the fee, but by less than a full pick. Bet a little on each.</p>")
             h.extend(_pick_card(p, cfg, today, g.get('mine'), long_shot=p["prob"] < cut) for p in small)
         if was:
-            h.append("<p class='sub'><b>Picks you bet earlier.</b> These no longer clear the bar at "
-                     "Kalshi's latest price, so the app wouldn't add more now. Your bet still stands, "
-                     "and it's in <a href='#mine'>Open bets</a> too.</p>")
-            h.extend(_pick_card(p, cfg, today, g.get('mine'), long_shot=p["prob"] < cut, dropped=True)
-                     for p in sorted(was, key=lambda p: (-p["prob"], p["ticker"])))
+            h.append("<p class='sub'><b>Earlier picks.</b> These were on the list, but at Kalshi's latest "
+                     "price the app wouldn't add more. A pick never just disappears: it stays here for its "
+                     "day and counts in the app's record at the price it was first shown. "
+                     "<b>Hold, don't add</b> means it's still ahead of the price, by less than a pick "
+                     "needs. <b>Edge gone</b> means the app no longer thinks it beats the price.</p>")
+            h.extend(_pick_card(p, cfg, today, g.get('mine'), long_shot=p["prob"] < cut, dropped=True,
+                                weak=p["category"] in weak)
+                     for p in sorted(was, key=lambda p: (not p["held"], -p["prob"], p["ticker"])))
         if hide:
             kinds = sorted({CATEGORY_NAMES.get(p["category"], p["category"]).lower() for p in hide})
             h.append(f"<details class='more'><summary>{len(hide)} {' and '.join(E(k) for k in kinds)} "
