@@ -161,7 +161,7 @@ class Pipeline(unittest.TestCase):
             self.assertEqual(len(db.q("SELECT * FROM picks WHERE category='props'")), 1)   # still one
             path, _ = write_digest(db, cfg, os.path.join(d, "p.html"))
             page = open(path).read()
-            self.assertIn("Closest player bets", page)
+            self.assertNotIn("Closest player bets", page)   # cut from the page; still logged
             self.assertIn("Marcus Hale (New York): 25+ points", page)
             self.assertNotIn("props-secret-456", page)
 

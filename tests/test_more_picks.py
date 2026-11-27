@@ -156,7 +156,7 @@ class PageOrder(unittest.TestCase):
         self.assertIn("Yes prop picks are hidden", page)   # Yes props stay hidden; weather shows again
         self.assertIn("class='tabs'", page)
         self.assertIn("/api/prices", page)
-        days = page[a:page.index("id='mine'")].split("<div class='day'>")[1:]
+        days = page[a:page.index("id='mine'")].split("<div class='day")[1:]
         self.assertTrue(days)
         # Days run soonest first. The demo's games are always tomorrow, so a Today group
         # shows only when that day's made-up weather turns up a pick.
@@ -164,15 +164,21 @@ class PageOrder(unittest.TestCase):
         self.assertTrue("Today" in heads[0] or "Tomorrow" in heads[0], heads[0])
         self.assertFalse(any("Today" in h for h in heads[1:]))
         for day in days:
-            shown = day.split("<details class='more'>")[0]   # hidden picks fold away below
-            groups = shown.split("<div class='sortable ")[1:]
-            self.assertTrue(groups)
+            # Each day has the three lists (Bet now, You have, Skipped); some can be empty.
+            groups = day.split("<div class='sortable ")[1:]
+            self.assertEqual(len(groups), 3)
+            self.assertTrue([g for g in groups if "data-prob=" in g])
             for grp in groups:
                 # Soonest game first, then the app's highest chance; no start time (weather) last.
                 keys = [(int(s) if s else float("inf"), -float(p)) for p, s in
                         re.findall(r"data-prob='([\d.]+)'.*?data-start='(\d*)'", grp)]
-                self.assertTrue(keys)
                 self.assertEqual(keys, sorted(keys))
+        self.assertIn("data-seg='picks'", page)
+        self.assertIn("How to read this page", page)
+        self.assertNotIn("id='more'", page)        # the More tab is gone
+        self.assertNotIn("Almost picks", page)
+        self.assertIn("Is the math honest?", page)
+        self.assertIn("Experiments", page)
 
 
 class MyBets(unittest.TestCase):
@@ -279,17 +285,21 @@ class MyBets(unittest.TestCase):
             page = open(path).read()
             got = {(r["ticker"], r["side"]): r["held"] for r in g["earlier"]}
             self.assertEqual(got, {(mine["ticker"], mine["side"]): True, (other["ticker"], other["side"]): False})
-            # Not bet yet comes first; the pick you bet sits under You bet these.
+            # The pick you bet sits under You have; the dropped one you never bet under Skipped.
             def group_of(r):
                 at = page.index(f"data-tk='{r['ticker']}' data-side='{r['side']}'")
-                return page[:at].rsplit("<h4 class='grp'>", 1)[1].split(" <span")[0]
-            self.assertEqual(group_of(mine), "You bet these")
-            self.assertEqual(group_of(other), "Not bet yet")
+                return page[:at].rsplit("data-pane='picks:", 1)[1].split("'")[0]
+            self.assertEqual(group_of(mine), "have")
+            self.assertEqual(group_of(other), "skip")
             self.assertIn("data-sort='chance'", page)
-            self.assertIn("Hold, don&#x27;t add", page)
-            self.assertIn("Off the list only because 17 contracts are for sale", page)
-            self.assertIn("Edge gone", page)
+            # The one you have says so plainly; the dropped one you never bet is folded under Skip these.
+            self.assertIn("Don&#x27;t buy more", page)
+            self.assertIn("You have this. It dropped off the list", page)
+            self.assertIn("only 17 contracts are for sale", page)
+            self.assertIn("flag-stop'>Skip<", page)
             self.assertIn("no longer beats the price", page)
+            self.assertNotIn("Hold, don", page)
+            self.assertNotIn("Edge gone", page)
             self.assertIn("✓ You bet this · 3 at 40", page)
             # Open bets say which came from an app pick and which were your own.
             self.assertIn("From app pick", page)
