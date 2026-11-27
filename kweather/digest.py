@@ -86,6 +86,10 @@ def gather(db, cfg):
                     WHERE e.run_id=? AND """
     picks = db.q(pick_sql + "e.flagged=1 ORDER BY e.ev_cents DESC", (rid,))
     earlier = earlier_picks(db, rid, picks, pick_sql)
+    try:
+        starts = {r["ticker"]: r["start"] for r in db.q("SELECT ticker, start FROM market_starts")}
+    except Exception:
+        starts = {}
     lk = cfg["picks"].get("likely") or {}
     likely = db.q("""SELECT * FROM evaluations WHERE run_id=? AND flagged=2
                      ORDER BY prob DESC, ev_cents DESC LIMIT ?""", (rid, int(lk.get("show", 8))))
@@ -159,7 +163,7 @@ def gather(db, cfg):
     return {"closing": closing_grade, "likely_winners": lwin, "sure_things": sure, "orders": orders, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
             "results": results, "totals": totals, "open": open_n, "calibration": calibration(db),
             "bets": bets, "by_cat": by_cat, "by_kind": by_kind, "by_band": by_band, "my_combos": my_combos, "odds_meta": odds_meta,
-            "closest": closest, "mine": mine, "waiting": waiting, "earlier": earlier,
+            "closest": closest, "mine": mine, "waiting": waiting, "earlier": earlier, "starts": starts,
             "finished_picks": db.q("SELECT ticker, side, pnl_dollars FROM picks WHERE result IS NOT NULL")}
 
 
@@ -517,6 +521,11 @@ font-weight:600;text-decoration:none;font-size:15px;margin:4px 0}
 .split{font-size:14px;margin:6px 0 2px}.split div{display:flex;justify-content:space-between;padding:3px 0}
 .tag{font-size:12px;color:var(--accent);font-weight:600}
 .tag-own{color:var(--mute);font-weight:500}
+.sortbar{font-size:14px;color:var(--mute);margin:0 0 12px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.sortbar button{font:inherit;font-size:13px;font-weight:600;padding:5px 12px;border-radius:14px;cursor:pointer;
+border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.sortbar button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.grp{font-size:14px;font-weight:650;margin:14px 0 8px;display:flex;justify-content:space-between}
 .minerow{margin:10px 0 0}
 .mine{display:inline-block;background:var(--goodbg);color:var(--good);border-radius:999px;padding:2px 10px;
 font-size:13px;font-weight:700}
@@ -1127,6 +1136,13 @@ function markPick(tk,side){
     if(el.dataset.tk!==tk||el.dataset.side!==side||q(el,'.minerow'))return;
     var row=mk('div','minerow');row.appendChild(mk('span','mine','✓ You bet this (just now)'));
     var h=q(el,'.head');if(h&&h.nextSibling)el.insertBefore(row,h.nextSibling);else el.appendChild(row);
+    var box=el.parentElement,day=el.closest('.day');
+    if(box&&day&&box.classList.contains('notbet')){var bet=q(day,'.sortable.bet');
+      if(!bet){var hd=mk('h4','grp','You bet these');bet=mk('div','sortable bet');
+        var last=day.querySelectorAll('.sortable');last=last[last.length-1];
+        last.parentNode.insertBefore(hd,last.nextSibling);hd.parentNode.insertBefore(bet,hd.nextSibling);}
+      bet.appendChild(el);if(!box.children.length&&box.previousElementSibling)box.previousElementSibling.hidden=true;
+      if(window.kwSort)window.kwSort();}
   });
 }
 function isPick(tk,side){
@@ -1296,7 +1312,7 @@ def thin_market(p, cfg):
             ". Use a limit order at your own price, or skip it.</div>")
 
 
-def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropped=False):
+def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropped=False, start_ms=None):
     today = today or datetime.now(EASTERN).date()
     d = describe(p, _stations(cfg))
     side = p["side"]
@@ -1304,7 +1320,8 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
     if d["time"]:
         when = E(d['time'].split(' ', 1)[-1])
     new = 0 if dropped else (1 if _is_new(p) else 0)
-    h = [f"<div class='card pick{' was' if dropped else ''}'{_live_attrs(p, 'pick')} data-new='{new}'>"]
+    h = [f"<div class='card pick{' was' if dropped else ''}'{_live_attrs(p, 'pick')} data-new='{new}'"
+         f" data-start='{start_ms or ''}'>"]
     chips = league_chip(p['category'], p['city'])
     if long_shot:
         chips += " <span class='chip chip-ls'>Long shot</span>"
@@ -1869,6 +1886,54 @@ def _bets_asof(b):
             "(every half hour in the evening).")
 
 
+def _bet_on(mine, p):
+    """True when your Kalshi account shows this pick: held, sold, settled or an order waiting."""
+    m = (mine or {}).get((p["ticker"], p["side"]))
+    return bool(m and (m.get("open") or m.get("done") or m.get("waiting")))
+
+
+def _start_ms(starts, p):
+    """When the pick's game starts, as milliseconds since 1970 (what the page script uses), or None."""
+    s = (starts or {}).get(p["ticker"])
+    if not s:
+        return None
+    try:
+        t = datetime.fromisoformat(str(s).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if t.tzinfo is None:
+        t = t.replace(tzinfo=timezone.utc)
+    return int(t.timestamp() * 1000)
+
+
+def pick_order(p, start_ms, now_ms):
+    """Soonest game first, then the app's highest chance. Games that have started go last;
+    picks with no start time (weather) go after the timed ones."""
+    started = start_ms is not None and start_ms <= now_ms
+    return (started, start_ms if start_ms is not None else float("inf"), -p["prob"], p["ticker"])
+
+
+SORT_BAR = ("<div class='sortbar'>Sort each day by <button type='button' data-sort='time'>Game time</button>"
+            "<button type='button' data-sort='chance'>Chance</button></div>")
+
+SORT_JS = r"""<script>(function(){
+/* Sort picks by game time or by the app's chance. Started games go last. Remembers your choice. */
+var KEY='kw-sort-v1',mode='time';try{mode=localStorage.getItem(KEY)||'time';}catch(e){}
+function key(el,now){var s=+el.dataset.start||0,p=+el.dataset.prob||0,st=(s&&s<=now)?1:0,t=s||9e15;
+ return mode==='chance'?[st,-p,t]:[st,t,-p];}
+function apply(){var now=Date.now();
+ document.querySelectorAll('.sortable').forEach(function(box){
+  var els=[].slice.call(box.children);
+  els.sort(function(a,b){var x=key(a,now),y=key(b,now);for(var i=0;i<3;i++){if(x[i]!==y[i])return x[i]-y[i];}return 0;});
+  els.forEach(function(e){box.appendChild(e);});});
+ document.querySelectorAll('.sortbar button').forEach(function(b){b.classList.toggle('on',b.dataset.sort===mode);});}
+window.kwSort=apply;
+document.querySelectorAll('.sortbar button').forEach(function(b){b.addEventListener('click',function(){
+ mode=b.dataset.sort;try{localStorage.setItem(KEY,mode);}catch(e){}apply();});});
+apply();
+})();</script>"""
+
+
 def render_picks(g, cfg, today):
     picks = g["picks"]
     cut = float(cfg["picks"].get("long_shot_below", 0.5))
@@ -1886,7 +1951,13 @@ def render_picks(g, cfg, today):
     h.append("<p class='sub'>Grouped by the day each bet is about, so you can see what's on today. "
              f"Most likely first; <b>Long shot</b> means under {cut:.0%} to win. <b>New</b> marks picks "
              "you haven't seen yet. Kalshi's prices refresh every minute while the page is open. "
-             "<b>✓ You bet this</b> marks a pick already in your Kalshi account."
+             "<b>✓ You bet this</b> marks a pick already in your Kalshi account, and those sit under "
+             "<b>You bet these</b> for each day. Games that have started go last. "
+             "<b>Smaller bet</b>: still ahead after the fee, by less than a full pick, so bet a little. "
+             "<b>Hold, don't add</b>: it was a pick and is still ahead, but the app wouldn't add more at "
+             "Kalshi's latest price. <b>Edge gone</b>: the app no longer thinks it beats the price. "
+             "A pick never just disappears: it stays for its day and counts in the app's record at the "
+             "price it was first shown."
              f"{E(_bets_asof(g.get('bets')))}</p>")
     gone = hidden_kinds(cfg)
     if gone:
@@ -1905,6 +1976,13 @@ def render_picks(g, cfg, today):
                  + [("lw", n) for n in (g.get("likely_winners") or [])]
                  + [("held", n) for n in held])
     days = _by_day(all_items, lambda it: it[1]["market_date"], today)
+    mine = g.get("mine") or {}
+    starts = g.get("starts") or {}
+    run = g.get("run")
+    now_ms = _start_ms({"run": run["started_at"] if run else None}, {"ticker": "run"})
+    if now_ms is None:
+        now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+    h.append(SORT_BAR)
     if len(days) > 1:
         h.append(FOLD_BAR)
     for d, items in days:
@@ -1916,8 +1994,6 @@ def render_picks(g, cfg, today):
         small = sorted((p for p in ps if is_smaller(p)), key=lambda p: -p["ev_cents"])
         ps = [p for p in ps if p not in hide and p not in small]
         lk = [n for n in lk if not is_hidden(n, cfg)]
-        better = sorted((p for p in ps if p["prob"] >= cut), key=lambda p: (-p["prob"], -p["ev_cents"]))
-        longs = sorted((p for p in ps if p["prob"] < cut), key=lambda p: -p["ev_cents"])
         new = sum(1 for p in ps + small if _is_new(p))
         parts = [f"{len(ps)} pick{'s' if len(ps) != 1 else ''}"] if ps else []
         if small:
@@ -1927,22 +2003,18 @@ def render_picks(g, cfg, today):
         words = " + ".join(parts) or ("small-gain bets" if lk else "likely winners")
         words += f" · <span class='newc'>{new}</span> new" if ps or small else ""
         h.append(f"<div class='day'>{_day_head(d, today, words)}")
-        h.extend(_pick_card(p, cfg, today, g.get('mine'), weak=p["category"] in weak) for p in better)
-        h.extend(_pick_card(p, cfg, today, g.get('mine'), long_shot=True, weak=p["category"] in weak)
-                 for p in longs)
-        if small:
-            h.append("<p class='sub'><b>Smaller bets</b> fill in a thin day: still ahead of Kalshi's price "
-                     "after the fee, but by less than a full pick. Bet a little on each.</p>")
-            h.extend(_pick_card(p, cfg, today, g.get('mine'), long_shot=p["prob"] < cut) for p in small)
-        if was:
-            h.append("<p class='sub'><b>Earlier picks.</b> These were on the list, but at Kalshi's latest "
-                     "price the app wouldn't add more. A pick never just disappears: it stays here for its "
-                     "day and counts in the app's record at the price it was first shown. "
-                     "<b>Hold, don't add</b> means it's still ahead of the price, by less than a pick "
-                     "needs. <b>Edge gone</b> means the app no longer thinks it beats the price.</p>")
-            h.extend(_pick_card(p, cfg, today, g.get('mine'), long_shot=p["prob"] < cut, dropped=True,
-                                weak=p["category"] in weak)
-                     for p in sorted(was, key=lambda p: (not p["held"], -p["prob"], p["ticker"])))
+        cards = [(p, "pick") for p in ps] + [(p, "small") for p in small] + [(p, "was") for p in was]
+        for title, cls, group in (("Not bet yet", "notbet", [c for c in cards if not _bet_on(mine, c[0])]),
+                                  ("You bet these", "bet", [c for c in cards if _bet_on(mine, c[0])])):
+            if not group:
+                continue
+            h.append(f"<h4 class='grp'>{title} <span class='dcount'>{len(group)}</span></h4>"
+                     f"<div class='sortable {cls}'>")
+            for p, k in sorted(group, key=lambda c: pick_order(c[0], _start_ms(starts, c[0]), now_ms)):
+                h.append(_pick_card(p, cfg, today, mine, long_shot=p["prob"] < cut,
+                                    weak=k != "small" and p["category"] in weak, dropped=k == "was",
+                                    start_ms=_start_ms(starts, p)))
+            h.append("</div>")
         if hide:
             kinds = sorted({CATEGORY_NAMES.get(p["category"], p["category"]).lower() for p in hide})
             h.append(f"<details class='more'><summary>{len(hide)} {' and '.join(E(k) for k in kinds)} "
@@ -2242,7 +2314,7 @@ def render_html(g, cfg, demo=False):
         f"<a href='#{i}' data-tab='{i}'><svg viewBox='0 0 24 24' aria-hidden='true'><path d='{d}'/></svg>"
         f"<span>{n}</span></a>" for i, n, d in TABS
         if i != "combos" or (cfg.get("combos") or {}).get("enabled")) + "</nav>")
-    h.append(LIVE_JS.replace("__RATE__", str(float(cfg["picks"].get("fee_rate", 0.07)))) + FOLD_JS + "</body></html>")
+    h.append(LIVE_JS.replace("__RATE__", str(float(cfg["picks"].get("fee_rate", 0.07)))) + FOLD_JS + SORT_JS + "</body></html>")
     return "".join(h)
 
 
