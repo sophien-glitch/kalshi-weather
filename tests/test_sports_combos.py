@@ -196,10 +196,10 @@ class EndToEnd(unittest.TestCase):
             self.assertLessEqual(len(odds_calls), 2)
             path, g = write_digest(db, cfg, os.path.join(d, "p.html"))
             page = open(path).read()
-            self.assertIn("What the app checked in sports", page)
             self.assertIn("You win if Philadelphia beats", page)
-            self.assertIn("Closest games", page)
-            self.assertIn("Closest combos", page)
+            # The debugging views were cut from the page; the checks are still logged.
+            self.assertNotIn("What the app checked in sports", page)
+            self.assertNotIn("Closest combos", page)
             self.assertNotIn("test-key-123", page)
 
     def test_nfl_odds_skip_a_quiet_friday(self):
