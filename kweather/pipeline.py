@@ -213,6 +213,44 @@ class Updater:
             self._actual = we._actual_highs(self.db)
         return self._actual
 
+    def city_misses(self, city):
+        """The app's own day-before misses for the city (see weather_edges.forecast_misses)."""
+        if not hasattr(self, "_misses"):
+            self._misses = {}
+        if city["name"] not in self._misses:
+            fc = self.cfg["forecast"]
+            days = max(int((fc.get("learn_bias") or {}).get("days", 30)),
+                       int((fc.get("learn_spread") or {}).get("days", 30)))
+            self._misses[city["name"]] = we.forecast_misses(self.db, city["name"], city["utc_offset_standard"],
+                                                            self.now, days, self.actual_highs())
+        return self._misses[city["name"]]
+
+    def city_spread(self, city):
+        """The city's learned day-before width in °F, or None (then config.yaml's is used)."""
+        ls = self.cfg["forecast"].get("learn_spread") or {}
+        if not ls.get("enabled"):
+            return None
+        sd = we.learned_spread(self.city_misses(city), float(ls.get("prior_f", 2.0)), int(ls.get("min_days", 3)),
+                               float(ls.get("shrink_days", 5)), float(ls.get("floor_f", 1.2)),
+                               float(ls.get("max_f", 4.0)))
+        self.weather_notes.setdefault("spread", {})[city["name"]] = {
+            "days": len(self.city_misses(city)), "used": round(sd, 2) if sd is not None else None}
+        return sd
+
+    def city_offsets(self, city, default):
+        """Official high minus the best reading so far, learned for the city's station."""
+        oh = self.cfg["forecast"].get("official_high") or {}
+        if not oh.get("learn"):
+            return default
+        gaps, per_day = we.reading_gaps(self.db, city, city["utc_offset_standard"], self.now,
+                                        int(oh.get("days", 60)), self.actual_highs())
+        five = {int(k): float(v) for k, v in (oh.get("vs_five_minute") or we.FIVE_MINUTE_OFFSETS).items()}
+        offs, kind = we.station_offsets(gaps, per_day, default, five, float(oh.get("shrink_days", 10)))
+        self.weather_notes.setdefault("offsets", {})[city["name"]] = {
+            "kind": kind, "days": sum(gaps.values()), "readings_per_day": per_day,
+            "offsets": {k: round(v, 2) for k, v in offs.items()}}
+        return offs
+
     def city_bias(self, city):
         """°F added to the city's forecasts: config.yaml's bias_f plus what the
         app has learned from its own misses (when that's turned on)."""
@@ -220,8 +258,7 @@ class Updater:
         lb = self.cfg["forecast"].get("learn_bias") or {}
         if not lb.get("enabled"):
             return fixed
-        misses = we.forecast_misses(self.db, city["name"], city["utc_offset_standard"], self.now,
-                                    int(lb.get("days", 30)), self.actual_highs())
+        misses = self.city_misses(city)
         learned = we.learned_bias(misses, int(lb.get("min_days", 7)), float(lb.get("shrink_days", 5)),
                                   float(lb.get("max_f", 4)))
         avg = sum(m for _, m in misses) / len(misses) if misses else None
@@ -261,7 +298,14 @@ class Updater:
         use_official = bool(oh.get("enabled"))
         offsets = {int(k): float(v) for k, v in (oh.get("vs_hourly") or we.DEFAULT_OFFSETS).items()}
         cl = fc.get("ceiling") or {}
+        pc = self.cfg["picks"]
+        # Weather has its own floor on price: in the Nov 28 backtest, the app's
+        # weather bets under 20c won 8% of the time and lost money.
+        wx_picks = dict(pc, min_price_cents=float(pc.get("weather_min_price_cents", pc.get("min_price_cents", 10))))
         bias = self.city_bias(city)
+        if use_official:
+            offsets = self.city_offsets(city, offsets)
+        learned_sd = self.city_spread(city)
         table = None
         flagged = 0
         for d in sorted({m["market_date"] for m in markets}):
@@ -293,6 +337,8 @@ class Updater:
                     elif obs_max is not None and anchor is not None:
                         anchor = max(anchor, obs_max + bump)
             sd = min_spread(fc.get("min_spread_f") or {}, (d - today).days, local.hour)
+            if learned_sd is not None and (d - today).days >= 1:
+                sd = learned_sd  # the city's own day-before misses, not one width for every city
             spread_args = (fc["member_spread_f"], sd if an.get("enabled", True) else 0.0,
                            float(fc.get("tail_weight", 0.0)), float(fc.get("tail_scale", 2.5)))
             seen = None
@@ -349,7 +395,7 @@ class Updater:
                 self.db.x("INSERT INTO weather_blend VALUES (?,?,?,?,?,?,?,?,?,?)",
                           (run_id, self.now_iso, city["name"], m["ticker"], d.isoformat(), app_yes,
                            mkt_yes, p_yes, forecast_anchor, MODEL_VERSION))
-                for ev in evaluate(m, p_yes, ctx, self.cfg["picks"]):
+                for ev in evaluate(m, p_yes, ctx, wx_picks):
                     flagged += self.record(run_id, "weather", city["name"], m, d.isoformat(), ev, MODEL_VERSION)
         return flagged
 
