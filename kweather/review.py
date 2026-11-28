@@ -243,10 +243,6 @@ def run_review(db, cfg, out=print):
             f"{' (app pick)' if r['followed_pick'] else ''}")
     _big_gaps(db, out)
     _vs_market(db, out)
-    try:
-        _probe_gd(db, out)
-    except Exception as e:  # probe only
-        out(f"GDPROBE failed: {e}")
     out("=== End of scorecard ===")
 
 
@@ -301,67 +297,3 @@ def _vs_market(db, out):
     out("-- Your bets held to the end: win rate vs the price you paid --")
     for k, d in sorted(my_bets_vs_price(db).items()):
         out(f"  {k}: {d['n']} held, won {d['win_rate']:.0%}, paid {d['paid']:.0%} on average")
-
-
-def _probe_gd(db, out):
-    import json as _j
-    from .http import Http
-    from .sources import espn
-    for r in db.q("""SELECT b.ticker, b.label, b.side, b.contracts, b.price, b.status, b.followed_pick, s.start
-                     FROM bet_results b LEFT JOIN market_starts s ON s.ticker=b.ticker
-                     WHERE b.status IN ('open','waiting','partial') ORDER BY b.ticker LIMIT 60"""):
-        out(f"GDBET {dict(r)}")
-    for r in db.q("SELECT ticker, title, side, remaining FROM waiting_orders WHERE action='buy' LIMIT 10"):
-        out(f"GDWAIT {dict(r)}")
-    for r in db.q("SELECT ticker, event_ticker, label FROM bet_markets WHERE ticker LIKE 'KXMVE%' LIMIT 5"):
-        out(f"GDMVE {dict(r)}")
-    for r in db.q("SELECT key, substr(body,1,1) b, length(body) n, source FROM raw_responses WHERE key LIKE '%KXMVE%' ORDER BY id DESC LIMIT 3"):
-        out(f"GDRAW {dict(r)}")
-    h = Http("kalshi-weather-probe")
-    def keys(d, depth=0, pre=""):
-        if depth > 2 or not isinstance(d, dict):
-            return
-        out(f"K{depth} {pre}: {sorted(d.keys())[:40]}")
-        for k, v in d.items():
-            if isinstance(v, dict):
-                keys(v, depth + 1, pre + "." + k)
-    for sport in ("football/college-football", "basketball/mens-college-basketball", "basketball/nba", "hockey/nhl", "football/nfl"):
-        try:
-            b = espn.scoreboard(h, sport, dates="20261128", limit=300) if "nfl" not in sport else espn.scoreboard(h, sport)
-        except Exception as e:
-            out(f"GDSB {sport} failed {e}"); continue
-        evs = b.get("events") or []
-        live = [e for e in evs if ((e.get("status") or {}).get("type") or {}).get("state") == "in"]
-        out(f"GDSB {sport} events={len(evs)} live={len(live)}")
-        e = (live or evs or [None])[0]
-        if not e:
-            continue
-        out(f"GDEV {sport} status={_j.dumps(e.get('status'))[:600]}")
-        comp = (e.get("competitions") or [{}])[0]
-        out(f"GDCOMP {sport} keys={sorted(comp.keys())}")
-        out(f"GDSIT {sport} situation={_j.dumps(comp.get('situation'))[:900]}")
-        c0 = (comp.get("competitors") or [{}])[0]
-        out(f"GDCMP {sport} competitor keys={sorted(c0.keys())} team={_j.dumps({k: c0.get('team',{}).get(k) for k in ('id','abbreviation','displayName','shortDisplayName','location','name')})} score={c0.get('score')!r}")
-        try:
-            sm = espn.summary(h, sport, e.get("id"))
-        except Exception as ex:
-            out(f"GDSUM {sport} failed {ex}"); continue
-        out(f"GDSUM {sport} keys={sorted(sm.keys())}")
-        hc = ((sm.get("header") or {}).get("competitions") or [{}])[0]
-        out(f"GDHDR {sport} keys={sorted(hc.keys())} status={_j.dumps(hc.get('status'))[:300]}")
-        out(f"GDHSIT {sport} {_j.dumps(sm.get('situation'))[:500]}")
-        wp = sm.get("winprobability") or []
-        out(f"GDWP {sport} n={len(wp)} last={_j.dumps(wp[-1] if wp else None)[:300]}")
-        pl = sm.get("plays") or []
-        out(f"GDPLAY {sport} n={len(pl)} last={_j.dumps(pl[-1] if pl else None)[:700]}")
-        dr = (sm.get("drives") or {})
-        out(f"GDDRV {sport} keys={sorted(dr.keys()) if isinstance(dr, dict) else type(dr)} cur={_j.dumps((dr.get('current') or {}) if isinstance(dr, dict) else None)[:400]}")
-        bx = (sm.get("boxscore") or {}).get("players") or []
-        if bx:
-            g = (bx[0].get("statistics") or [{}])[0]
-            out(f"GDBOX {sport} grp keys={sorted(g.keys())} name={g.get('name')} keys={g.get('keys')} labels={g.get('labels')}")
-            a = (g.get("athletes") or [{}])[0]
-            out(f"GDATH {sport} keys={sorted(a.keys())} {_j.dumps({k: v for k, v in a.items() if k != 'athlete'})[:400]}")
-            out(f"GDATH2 {sport} athlete keys={sorted((a.get('athlete') or {}).keys())}")
-        inj = sm.get("injuries") or []
-        out(f"GDINJ {sport} n={len(inj)} first={_j.dumps(inj[0] if inj else None)[:500]}")
