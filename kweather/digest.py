@@ -35,7 +35,9 @@ from .builds import build_combos, build_safer, likely_winners, max_price as _max
 from . import closing
 from .market_check import scorecard as market_scorecard
 from .kinds import KIND_NAMES, series_of
-from .look import LEAGUE_ICONS, LEAGUE_SHORT, day_word, describe, league_chip, nice_day
+from .look import LEAGUE_ICONS, LEAGUE_SHORT, day_word, describe, game_codes, league_chip, nice_day
+from .gameday import game_key, game_names, load as gameday_load
+from .gameday_page import GD_CSS, GD_JS, render_gameday
 
 CATEGORY_NAMES = {"weather": "Weather", "sports": "Sports", "props": "Player props", "combo": "Combos",
                   "likely": "Likely, small gain", "smaller": "Smaller bets", "eight": "Picks from 8¢"}
@@ -581,6 +583,7 @@ details.prow:last-child,details.brow:last-child{border-bottom:0}
 .flag-ls,.flag-weak,.flag-stop{background:var(--warnbg);color:var(--warn)}
 .prk .newb{margin-left:6px;padding:0 7px;font-size:10px}
 .tgrp{font-size:12px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.04em;padding:12px 0 2px;border-bottom:1px solid var(--line)}
+.tgrp.tgame{color:var(--ink);text-transform:none;letter-spacing:0;font-size:13px}
 .lbl{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--mute);margin:20px 2px 6px}
 .lbl span{font-weight:500;margin-left:4px}
 .kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
@@ -900,7 +903,30 @@ def _newbets_box(b):
     return f"<div id='newbets' class='card' data-asof='{ms}' hidden></div>"
 
 
-def render_open_bets(b, dates=None, today=None):
+def _game_rows(g, rows, row_html, now_ms):
+    """Rows in game-time order, with one header for each game so its bets sit together."""
+    def key(r):
+        k, _ = _game_of(g, r["ticker"])
+        ms = _game_start_ms(g, r["ticker"]) if k else None
+        return (ms if ms is not None else float("inf"), k or "~", -(r["contracts"] or 0))
+    out, last = [], None
+    for r in sorted(rows, key=key):
+        k, name = _game_of(g, r["ticker"])
+        if k and k != last:
+            ms = _game_start_ms(g, r["ticker"])
+            when = ""
+            if ms is not None:
+                t = datetime.fromtimestamp(ms / 1000, timezone.utc).astimezone(EASTERN)
+                when = " · Started" if now_ms and ms <= now_ms else f" · {t.strftime('%a %I:%M %p').replace(' 0', ' ')} ET"
+            out.append(f"<div class='tgrp tgame'>{E(name)}{E(when)}</div>")
+        elif not k and last is not None and last != "~":
+            out.append("<div class='tgrp'>Other bets</div>")
+        last = k or "~"
+        out.append(row_html(r))
+    return "".join(out)
+
+
+def render_open_bets(b, dates=None, today=None, g=None):
     """Your bets still running on Kalshi: the ones the app says to sell on top, as
     colored calls, then the ones to hold. Each row opens to the detail."""
     rows = [r for r in b["rows"] if r["status"] in ("open", "waiting")]
@@ -928,8 +954,13 @@ def render_open_bets(b, dates=None, today=None):
         h.append(f"<div class='lbl'>Needs a look <span>{len(look)}</span></div><div class='card list'>"
                  + "".join(_open_row(r, adv, dates, today) for r in look) + "</div>")
     if rest:
+        now_ms = None
+        if g and g.get("run"):
+            now_ms = int(datetime.fromisoformat(g["run"]["started_at"]).timestamp() * 1000)
+        body = (_game_rows(g, rest, lambda r: _open_row(r, adv, dates, today), now_ms) if g
+                else "".join(_open_row(r, adv, dates, today) for r in rest))
         h.append(f"<div class='lbl'>Holding <span>{len(rest)}</span></div><div class='card list'>"
-                 + "".join(_open_row(r, adv, dates, today) for r in rest) + "</div>")
+                 + body + "</div>")
     if len(rows) > len(shown):
         h.append(f"<p class='muted'>{len(rows) - len(shown)} more open bet(s) not shown.</p>")
     h.append("<p class='muted'>Filled dot: you bet an app pick. Hollow dot: your own call. Tap a bet for "
@@ -1103,6 +1134,7 @@ function gone(el){
   if(window.kwSeg)window.kwSeg();
 }
 var lastPrices={};
+window.kwPrices=function(){apply(lastPrices);};
 function apply(prices){
   for(var pk in prices)lastPrices[pk]=prices[pk];
   document.querySelectorAll('[data-live]').forEach(function(el){
@@ -1374,7 +1406,7 @@ def thin_market(p, cfg):
 
 
 def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropped=False, start_ms=None,
-               kind=None):
+               kind=None, game=None):
     """One pick as a one-line row (kind, what, the app's chance against Kalshi's, side, price
     and edge) that opens to the detail: when it wins, the risk, the bar and why."""
     today = today or datetime.now(EASTERN).date()
@@ -1408,7 +1440,9 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
                  f" data-thin='{float(oc.get('thin_edge_cents', 5)):g}' data-exp='{E(expires or '')}'>"
                  f"{E(order_words(n, limit, expires))}</span>")
     h = [f"<details class='pick prow{' was' if dropped else ''}'{_live_attrs(p, 'pick')} data-new='{new}'"
-         f" data-start='{start_ms or ''}'><summary class='prs'><span class='prm'>"
+         f" data-start='{start_ms or ''}'"
+         + (f" data-game='{E(game[0])}' data-gname='{E(game[1])}'" if game and game[0] else "")
+         + "><summary class='prs'><span class='prm'>"
          f"<span class='prk'>{_kind_short(p, when)}<span class='newb'{'' if new else ' hidden'}>New</span></span>"
          f"<span class='prt'>{E(d['title'])}</span>"
          f"<span class='prsub'>App {_pct(p['prob'])} vs Kalshi <span class='lp'>{_pct(p['price'])}</span></span>"
@@ -2031,6 +2065,35 @@ def _start_ms(starts, p):
     return int(t.timestamp() * 1000)
 
 
+def _game_of(g, ticker):
+    """(game key, 'Brooklyn at Charlotte') for a sports or player bet, or (None, None)."""
+    k = game_key(ticker)
+    if not k:
+        return None, None
+    name = (g.get("game_names") or {}).get(k)
+    if not name:
+        a, h = game_codes(ticker)
+        name = f"{a} at {h}"
+    return k, name
+
+
+def _game_start_ms(g, ticker):
+    """When the bet's game starts: its own start time, or any other market's on the same game."""
+    starts = g.get("starts") or {}
+    ms = _start_ms(starts, {"ticker": ticker})
+    if ms is not None:
+        return ms
+    if "_game_starts" not in g:
+        by = {}
+        for t in starts:
+            k = game_key(t)
+            v = _start_ms(starts, {"ticker": t})
+            if k and v is not None:
+                by[k] = min(v, by.get(k, v))
+        g["_game_starts"] = by
+    return g["_game_starts"].get(game_key(ticker))
+
+
 def pick_order(p, start_ms, now_ms):
     """In start order, earliest first, so games already under way come before the ones
     still to start; then the app's highest chance. Picks with no start time (weather) go last."""
@@ -2047,18 +2110,21 @@ SORT_JS = r"""<script>(function(){
    Sorted by time, the picks get a small header for each start time. */
 var KEY='kw-sort-v1',mode='time';try{mode=localStorage.getItem(KEY)||'time';}catch(e){}
 function key(el,now){var s=+el.dataset.start||0,p=+el.dataset.prob||0,st=(s&&s<=now)?1:0,t=s||9e15;
- return mode==='chance'?[st,-p,t]:[t,-p,0];}
+ return mode==='chance'?[st,-p,t,'']:[t,el.dataset.game||'',-p,''];}
 function label(s,now){if(!s)return 'No set start time';if(s<=now)return 'Started';
  var t='';try{t=new Date(s).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',timeZone:'America/New_York'})+' ET';}catch(e){}
  var m=Math.round((s-now)/60000);return m<60?'Starts in '+m+' min · '+t:m<180?'Starts in '+Math.round(m/60)+' hr · '+t:t;}
+/* By time, bets on the same game sit together under one header naming the game, so you can
+   place all of one game's bets at once. */
 function heads(box,now){if(mode!=='time'||!box.closest('#picks'))return;var last=null;
  [].slice.call(box.children).forEach(function(el){if(el.hidden)return;var l=label(+el.dataset.start||0,now);
-  if(l!==last){var t=document.createElement('div');t.className='tgrp';t.textContent=l;box.insertBefore(t,el);last=l;}});}
+  if(el.dataset.gname)l=el.dataset.gname+' · '+l;
+  if(l!==last){var t=document.createElement('div');t.className='tgrp'+(el.dataset.gname?' tgame':'');t.textContent=l;box.insertBefore(t,el);last=l;}});}
 function apply(){var now=Date.now();
  document.querySelectorAll('.sortable').forEach(function(box){
   box.querySelectorAll('.tgrp').forEach(function(t){t.remove();});
   var els=[].slice.call(box.children);
-  els.sort(function(a,b){var x=key(a,now),y=key(b,now);for(var i=0;i<3;i++){if(x[i]!==y[i])return x[i]-y[i];}return 0;});
+  els.sort(function(a,b){var x=key(a,now),y=key(b,now);for(var i=0;i<4;i++){if(x[i]!==y[i])return x[i]<y[i]?-1:1;}return 0;});
   els.forEach(function(e){box.appendChild(e);});heads(box,now);});
  document.querySelectorAll('.sortbar button').forEach(function(b){b.classList.toggle('on',b.dataset.sort===mode);});}
 window.kwSort=apply;
@@ -2148,10 +2214,12 @@ def render_picks(g, cfg, today):
         h.append(f"<div class='day{'' if nn else ' segoff'}' data-segday='picks'>{_day_head(d, today, words)}")
         for v in ("now", "have", "skip"):
             h.append(f"<div class='sortable {cls_of[v]}' data-pane='picks:{v}'{'' if v == 'now' else ' hidden'}>")
-            for p, k in sorted(groups[v], key=lambda c: pick_order(c[0], _start_ms(starts, c[0]), now_ms)):
+            for p, k in sorted(groups[v], key=lambda c: pick_order(c[0], _game_start_ms(g, c[0]["ticker"]), now_ms)
+                               + (_game_of(g, c[0]["ticker"])[0] or "",)):
                 h.append(_pick_card(p, cfg, today, mine, long_shot=p["prob"] < cut,
                                     weak=k not in ("small", "likely") and p["category"] in weak,
-                                    start_ms=_start_ms(starts, p), kind=k))
+                                    start_ms=_game_start_ms(g, p["ticker"]), kind=k,
+                                    game=_game_of(g, p["ticker"])))
             h.append("</div>")
         h.append("</div>")
     hid = g["hidden_today"]
@@ -2348,6 +2416,7 @@ def render_combos(g, cfg):
 
 
 TABS = [("picks", "Picks", "M4 12l5 5L20 6"),
+        ("gameday", "Game day", "M12 4a8 8 0 100 16 8 8 0 000-16zM12 8v4l3 2"),
         ("mine", "My bets", "M4 7h16M4 12h16M4 17h10"),
         ("combos", "Combos", "M9 7a4 4 0 100 10 4 4 0 000-10zM15 7a4 4 0 100 10 4 4 0 000-10z"),
         ("record", "Record", "M5 19V11M12 19V5M19 19v-6")]
@@ -2487,7 +2556,7 @@ def render_mine(g, cfg, today):
     n_done = sum(1 for r in b["rows"] if r["status"] in ("won", "lost", "sold"))
     h.append(_seg("mine", (("open", "Open"), ("wait", "Waiting"), ("done", "Finished")),
                   {"open": len(open_rows), "wait": n_orders, "done": n_done}, cls="slim"))
-    h.append(f"<div data-pane='mine:open'>{render_open_bets(b, g.get('bet_dates'), today)}</div>")
+    h.append(f"<div data-pane='mine:open'>{render_open_bets(b, g.get('bet_dates'), today, g)}</div>")
     h.append("<div data-pane='mine:wait' hidden>"
              + (render_orders(orders) or "<div class='card muted'>No orders waiting to fill.</div>") + "</div>")
     h.append(f"<div data-pane='mine:done' hidden>{render_bets(b, cfg)}</div>")
@@ -2537,7 +2606,7 @@ def render_html(g, cfg, demo=False):
     today = run_time.date()
     h = [f"<!doctype html><html lang='en'><head><meta charset='utf-8'>"
          f"<meta name='viewport' content='width=device-width,initial-scale=1,viewport-fit=cover'>"
-         f"{head_tags()}<title>{APP_NAME}</title><style>{CSS}</style></head><body>"]
+         f"{head_tags()}<title>{APP_NAME}</title><style>{CSS}{GD_CSS}</style></head><body>"]
     h.append(f"<header class='top'><div class='topin'><b>{APP_NAME}</b>"
              f"<span id='live' class='live' data-stamp='{E(clock)}'>Prices from {E(clock)}</span></div></header>"
              "<main>")
@@ -2545,6 +2614,7 @@ def render_html(g, cfg, demo=False):
         h.append("<div class='banner'>Sample data. These markets and forecasts are made up to show "
                  "how the page works. Run <b>python run.py</b> for real ones.</div>")
     h.append(render_picks(g, cfg, today))
+    h.append(render_gameday(g))
     h.append("<section id='mine'><h2>My bets</h2>" + render_mine(g, cfg, today) + "</section>")
     h.append(render_combos(g, cfg))
     h.append(render_practice(g, cfg))
@@ -2554,7 +2624,7 @@ def render_html(g, cfg, demo=False):
         f"<a href='#{i}' data-tab='{i}'><svg viewBox='0 0 24 24' aria-hidden='true'><path d='{d}'/></svg>"
         f"<span>{n}</span></a>" for i, n, d in TABS
         if i != "combos" or (cfg.get("combos") or {}).get("enabled")) + "</nav>")
-    h.append(LIVE_JS.replace("__RATE__", str(float(cfg["picks"].get("fee_rate", 0.07))))
+    h.append(GD_JS + LIVE_JS.replace("__RATE__", str(float(cfg["picks"].get("fee_rate", 0.07))))
              + FOLD_JS + SORT_JS + SEG_JS + "</body></html>")
     return "".join(h)
 
@@ -2582,6 +2652,9 @@ def write_digest(db, cfg, out_path, demo=False):
     g = gather(db, cfg)
     if g is not None:
         g.update(gather_tests(db))
+        g["gameday"] = gameday_load(db)
+        since = (datetime.fromisoformat(g["run"]["started_at"]).astimezone(EASTERN).date() - timedelta(days=1))
+        g["game_names"] = game_names(db, since.isoformat())
     if not g:
         return None, None
     folder = os.path.dirname(os.path.abspath(out_path))

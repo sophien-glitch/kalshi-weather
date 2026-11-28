@@ -124,6 +124,11 @@ def run_combos(up, run_id):
     except Exception as e:
         up.problems.append(f"Combos: couldn't read leg prices ({e})")
         return out
+    try:
+        from .gameday import save_combo_legs
+        save_combo_legs(up.db, combos, legs_by_ticker, up.now_iso)
+    except Exception as e:
+        up.problems.append(f"Game day: couldn't save your combos' legs ({e})")
 
     candidates, markups = [], []
     for t, m in combos.items():
