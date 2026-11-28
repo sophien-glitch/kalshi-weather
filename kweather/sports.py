@@ -133,6 +133,13 @@ def latest_odds(db, league, since_iso):
     return [dict(r) for r in rows]
 
 
+def recently_checked(db, league, since_iso):
+    """True when the league's sportsbook odds were asked for at or after since_iso,
+    whether or not any game came back with enough books."""
+    r = db.q("SELECT fetched_at FROM sports_meta WHERE league=?", (league,))
+    return bool(r and r[0]["fetched_at"] and r[0]["fetched_at"] >= since_iso)
+
+
 def _odds_as_events(rows):
     """Saved rows back into the shape match_game reads."""
     return [{"id": r["event_id"], "commence_time": r["commence_time"], "home_team": r["home"],
@@ -194,6 +201,11 @@ def run_sports(up, run_id, environ=None):
             slack = 1 / 3  # runs start a few minutes late; don't let that skip a check
         since = (up.now - timedelta(hours=every - slack)).isoformat(timespec="seconds")
         rows = latest_odds(up.db, name, since)
+        if not rows and recently_checked(up.db, name, since):
+            # Checked recently and no game had enough books (women's college games, say):
+            # don't spend another credit asking again every run.
+            c["odds"] = "no game had enough sportsbooks at the last check"
+            continue
         if not rows:
             try:
                 events, left = fetch_h2h(up.http, key, lg["odds_sport"], sc.get("odds_regions", "us"))

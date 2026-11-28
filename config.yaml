@@ -236,7 +236,7 @@ picks:
     under_cents: 1             # ...asks this much under Kalshi's price
   smaller:
     enabled: true
-    aim: 12                    # bets on show per day, counting regular picks
+    aim: 20                    # bets on show per day, counting regular picks (12 until Nov 28)
     min_ev_cents: 1            # expected gain per contract after the fee, at least
     min_prob: 0.5              # the app's chance of winning, at least
     max_price_cents: 95        # skip ones costing more (too little left to win)
