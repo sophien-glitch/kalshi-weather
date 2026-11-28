@@ -122,9 +122,18 @@ forecast:
   # 2°F higher 7%. Each hourly report also carries a 6-hour maximum, and the official
   # high is never below it. On the day itself, the app's chance is the warmer of
   # "what's been measured plus that usual gap" and "the forecast for the rest of the day".
+  # Nov 28 (v4): that gap is for stations that report once an hour (New York).
+  # Chicago, Miami, Austin and Denver report about every 5 minutes, and there the
+  # official high matched the best reading or came in 1°F under it (rounding).
+  # With `learn` on, each station learns its own gap from its last `days` settled
+  # days, starting from the default for its kind as if that were `shrink_days` days.
   official_high:
     enabled: true
     vs_hourly: {-1: 0.01, 0: 0.39, 1: 0.51, 2: 0.07, 3: 0.02}
+    vs_five_minute: {-2: 0.02, -1: 0.25, 0: 0.5, 1: 0.21, 2: 0.02}
+    learn: true
+    days: 60
+    shrink_days: 10
   # Learn each city's warm or cold lean from the last `days` of the app's own misses
   # (the official high minus the forecast the evening before), added on top of the
   # city's bias_f. Off until `min_days` settled days; pulled toward 0 with few days;
@@ -132,8 +141,20 @@ forecast:
   learn_bias:
     enabled: true
     days: 30
-    min_days: 7
+    min_days: 3                 # was 7; the Nov 28 backtest learned it from day 1, pulled toward 0
     shrink_days: 5
+    max_f: 4
+  # Nov 28 (v4): learn how widely each city's day-before forecast misses (one standard
+  # deviation, °F) from the same misses, in place of min_spread_f's day_before for
+  # that city. The app assumed 2.8°F; its own misses ran 1.4-2.0°F. Pulled toward
+  # `prior_f` with few days, never below `floor_f` or above `max_f`.
+  learn_spread:
+    enabled: true
+    days: 30
+    min_days: 3
+    shrink_days: 5
+    prior_f: 2.0
+    floor_f: 1.2
     max_f: 4
   # Same-day ceiling: from past days, how far above the best reading so far each
   # city's official high ended up at this hour. Mixed into the day-of chance once
@@ -173,6 +194,7 @@ picks:
   min_ev_cents: 5              # smallest expected gain per contract, after fees
   min_contracts_available: 20  # skip prices with too little behind them
   min_price_cents: 10          # skip cheap long shots: a study of 300,000+ Kalshi contracts found ones at 10c or less lose most of their stake on average
+  weather_min_price_cents: 20  # weather only (Nov 28): the app's weather bets under 20c won 8% and lost money in the backtest
   max_price_cents: 97
   paper_stake: 10              # contracts counted per practice bet
   fee_rate: 0.07               # Kalshi taker fee rate (0.07 x C x P x (1-P), rounded up)

@@ -17,6 +17,17 @@ matter more than a better forecast.
 4. Same-day ceiling. From past days, how much higher each city's official high
    ended up than the best reading so far at each hour of the day.
 
+v4 (Nov 28), from a study of the app's own settled weather picks:
+5. Readings vs official high, per station. The gap above comes from stations
+   that report once an hour. Chicago, Miami, Austin and Denver report about
+   every 5 minutes, and there the official high matched the best reading or
+   came in 1°F below it (rounding), never 1°F above as the app assumed. Each
+   station now learns its own gap from past days, starting from a default for
+   its kind.
+6. Each city's typical miss. The app assumed day-before forecasts miss by
+   about 2.8°F; its own misses ran 1.4-2.0°F. Too wide made cheap long shots
+   look better than they were. The day-before width is now learned per city.
+
 All read-only, from data the app already saves.
 """
 import hashlib
@@ -28,6 +39,11 @@ from datetime import date, datetime, timedelta, timezone
 # Official high minus the best hourly reading (rounded), from the backtest above.
 # A sliver at -1 and +3 so neither is treated as impossible.
 DEFAULT_OFFSETS = {-1: 0.01, 0: 0.39, 1: 0.51, 2: 0.07, 3: 0.02}
+# Stations that report about every 5 minutes: the official high is usually the
+# best reading itself, sometimes 1°F either side from rounding (Nov 2026 data).
+FIVE_MINUTE_OFFSETS = {-2: 0.02, -1: 0.25, 0: 0.5, 1: 0.21, 2: 0.02}
+# A day with at least this many readings counts as a 5-minute station.
+FIVE_MINUTE_READINGS = 48
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS obs_max6 (
@@ -163,6 +179,21 @@ def learned_bias(misses, min_days=7, shrink_days=5, cap_f=4.0):
     return max(-cap_f, min(cap_f, b))
 
 
+def learned_spread(misses, prior_f=2.0, min_days=3, shrink_days=5, floor_f=1.2, cap_f=4.0):
+    """How widely the city's day-before forecast misses, in °F (a standard
+    deviation), or None with too few days. Pulled toward `prior_f` when there
+    are few days, never below `floor_f` (a handful of lucky days shouldn't make
+    the app overconfident) or above `cap_f`."""
+    xs = [m for _, m in misses]
+    n = len(xs)
+    if n < min_days:
+        return None
+    mean = sum(xs) / n
+    var = sum((x - mean) ** 2 for x in xs) / n
+    sd = math.sqrt((n * var + shrink_days * prior_f ** 2) / (n + shrink_days))
+    return max(floor_f, min(cap_f, sd))
+
+
 # ---------- 3. rules check ----------
 
 def settles_on(text):
@@ -258,6 +289,43 @@ def ceiling_table(db, city, offset_h, now, days=60, hours=range(8, 22), actual=N
         if n[h]:
             out[h] = {g: c / n[h] for g, c in counts[h].items()}
     return out
+
+
+def reading_gaps(db, city, offset_h, now, days=60, actual=None, min_readings=12):
+    """({gap: days}, readings per day) where gap = official high minus the day's
+    best reading (rounded), over the city's settled days with enough readings."""
+    actual = actual if actual is not None else _actual_highs(db)
+    start = (now + timedelta(hours=offset_h)).date() - timedelta(days=days)
+    days_by = defaultdict(list)
+    for r in db.q("SELECT obs_time, temp_f FROM observations WHERE city=?", (city["name"],)):
+        t = _local(r["obs_time"], offset_h)
+        if t is None or r["temp_f"] is None:
+            continue
+        days_by[t.date()].append(r["temp_f"])
+    gaps, per = defaultdict(int), []
+    for d, xs in days_by.items():
+        v = actual.get((city["name"], d.isoformat()))
+        if v is None or d < start or len(xs) < min_readings:
+            continue
+        gaps[int(round(v)) - math.floor(max(xs) + 0.5)] += 1
+        per.append(len(xs))
+    per.sort()
+    return dict(gaps), (per[len(per) // 2] if per else None)
+
+
+def station_offsets(gaps, readings_per_day, hourly=None, five_minute=None, shrink_days=10):
+    """(offsets, kind): the station's own gaps, pulled toward the default for its
+    kind (hourly or 5-minute) as if the default were `shrink_days` extra days."""
+    five = readings_per_day is not None and readings_per_day >= FIVE_MINUTE_READINGS
+    base = dict(five_minute or FIVE_MINUTE_OFFSETS) if five else dict(hourly or DEFAULT_OFFSETS)
+    n = sum(gaps.values())
+    out = {k: shrink_days * v for k, v in base.items()}
+    for g, c in gaps.items():
+        if abs(g) <= 4:
+            out[g] = out.get(g, 0.0) + c
+    total = n + shrink_days if n else shrink_days
+    total = sum(out.values()) or total
+    return {k: v / total for k, v in sorted(out.items()) if v > 0}, ("5-minute" if five else "hourly")
 
 
 def ceiling_pmf(table, hour, best_reading_f, min_days=15):

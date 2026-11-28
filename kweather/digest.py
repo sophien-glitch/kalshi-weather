@@ -1815,13 +1815,34 @@ def render_weather_checks(g):
                 rows.append(f"{E(city)}: forecasts nudged {abs(b['used']):.1f}° {lean} "
                             f"(from {b['days']} days)")
             else:
-                need = max(0, 7 - b["days"])
+                need = max(0, 3 - b["days"])
                 rows.append(f"{E(city)}: no nudge yet" + (f" ({need} more settled days needed)" if need else
                                                          " (misses even out)"))
         h.append("<p class='muted'>Each city's own lean, learned from the last 30 days of misses: "
                  + "; ".join(rows) + ".</p>")
-    h.append("<p class='muted'>On the day itself, the app also counts that the official high usually lands "
-             "about 1° above the best hourly reading, and never below the station's 6-hour maximum.</p></div>")
+    spread = w.get("spread") or {}
+    used = {c: v["used"] for c, v in spread.items() if v.get("used")}
+    if used:
+        h.append("<p class='muted'>How far off each city's day-before forecast usually is, learned from its own "
+                 "misses: " + "; ".join(f"{E(c)} about {v:.1f}°" for c, v in sorted(used.items()))
+                 + ". Cheap long shots look worse when this is narrower, and weather bets under 20¢ are skipped.</p>")
+    offs = w.get("offsets") or {}
+    if offs:
+        five = sorted(c for c, v in offs.items() if v.get("kind") == "5-minute")
+        hourly = sorted(c for c, v in offs.items() if v.get("kind") != "5-minute")
+        parts = []
+        if five:
+            parts.append(E(", ".join(five)) + " report about every 5 minutes, so the official high is usually the "
+                         "best reading itself, sometimes 1° either side")
+        if hourly:
+            parts.append(E(", ".join(hourly)) + " reports once an hour, so the official high usually lands "
+                         "about 1° above the best hourly reading")
+        h.append("<p class='muted'>On the day itself: " + "; ".join(parts)
+                 + ". Each station keeps learning this from its own days, and the official high is never below "
+                 "the station's 6-hour maximum.</p></div>")
+    else:
+        h.append("<p class='muted'>On the day itself, the app also counts that the official high usually lands "
+                 "about 1° above the best hourly reading, and never below the station's 6-hour maximum.</p></div>")
     return "".join(h)
 
 
