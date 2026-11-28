@@ -522,6 +522,11 @@ class Updater:
             except Exception as e:
                 self.problems.append(f"Couldn't split your bets by kind ({e})")
         try:
+            from .gameday import refresh as gameday_refresh
+            self.counts["_gameday"] = gameday_refresh(self)
+        except Exception as e:
+            self.problems.append(f"Couldn't match your bets to today's games ({e})")
+        try:
             from .longshot import grade_longshots
             self.counts["_long_shots"] = grade_longshots(self.db, self.cfg, self.now_iso)
         except Exception as e:

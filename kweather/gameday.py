@@ -1,0 +1,396 @@
+"""Game day: your open bets, matched to the games they're on.
+
+Each run matches the sports bets in your Kalshi account (and the legs of your
+combos) to ESPN's scoreboard, so the page can ask for live scores and player
+stats for just those games. Weather bets get their city's station, so the page
+can read the high so far. The live part happens in the page, through
+/api/gameday, every 30 seconds while it's open. Read-only: nothing here can
+place, change or cancel a bet.
+"""
+import json
+import re
+import unicodedata
+from datetime import datetime, timedelta, timezone
+
+from .kinds import is_combo_ticker, series_of
+from .sources import espn
+from .sports import EASTERN, _norm, game_date, team_matches
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS gameday (built_at TEXT, data TEXT);
+CREATE TABLE IF NOT EXISTS combo_legs (
+  combo TEXT, leg TEXT, side TEXT, event_ticker TEXT, title TEXT, seen_at TEXT,
+  PRIMARY KEY (combo, leg)
+);
+"""
+
+# Kalshi game-winner series -> (ESPN sport path, ESPN group or None, league name for people).
+GAME_SERIES = {
+    "KXNBAGAME": ("basketball/nba", None, "NBA"),
+    "KXNFLGAME": ("football/nfl", None, "NFL"),
+    "KXNHLGAME": ("hockey/nhl", None, "NHL"),
+    "KXNCAAFGAME": ("football/college-football", "80", "College football"),
+    "KXNCAAMBGAME": ("basketball/mens-college-basketball", "50", "Men's college bball"),
+    "KXNCAAWBGAME": ("basketball/womens-college-basketball", "50", "Women's college bball"),
+}
+# Kalshi player-prop series -> (ESPN sport path, stat, league name).
+PROP_SERIES = {
+    "KXNBAPTS": ("basketball/nba", "points", "NBA"),
+    "KXNBAREB": ("basketball/nba", "rebounds", "NBA"),
+    "KXNBAAST": ("basketball/nba", "assists", "NBA"),
+    "KXNBA3PT": ("basketball/nba", "threes", "NBA"),
+    "KXNFLPASSYDS": ("football/nfl", "passing_yards", "NFL"),
+    "KXNFLRSHYDS": ("football/nfl", "rushing_yards", "NFL"),
+    "KXNFLRECYDS": ("football/nfl", "receiving_yards", "NFL"),
+    "KXNFLREC": ("football/nfl", "receptions", "NFL"),
+}
+GROUPS = {s: g for s, g, _ in GAME_SERIES.values()}
+LEAGUE_NAME = {s: n for s, _, n in GAME_SERIES.values()}
+STAT_WORDS = {"points": "points", "rebounds": "rebounds", "assists": "assists", "threes": "threes",
+              "passing_yards": "passing yards", "rushing_yards": "rushing yards",
+              "receiving_yards": "receiving yards", "receptions": "catches"}
+# Kalshi's team codes where ESPN uses another one.
+ALIASES = {"WAS": {"WSH"}, "WSH": {"WAS"}, "GSW": {"GS"}, "GS": {"GSW"}, "NYK": {"NY"}, "NY": {"NYK"},
+           "SAS": {"SA"}, "SA": {"SAS"}, "NOP": {"NO"}, "NO": {"NOP"}, "UTA": {"UTAH"}, "UTAH": {"UTA"},
+           "JAC": {"JAX"}, "JAX": {"JAC"}, "LA": {"LAR"}, "LAR": {"LA"}, "PHO": {"PHX"}, "PHX": {"PHO"},
+           "BRK": {"BKN"}, "BKN": {"BRK"}, "CHO": {"CHA"}, "CHA": {"CHO"}}
+EVENT_RE = re.compile(r"^\d{2}[A-Z]{3}\d{2}(?:\d{4})?([A-Z0-9]+)$")
+
+
+def setup(db):
+    for stmt in SCHEMA.split(";"):
+        if stmt.strip():
+            db.x(stmt)
+
+
+def name_key(s):
+    """'Moussa Diabaté' and 'Moussa Diabate' -> 'moussa diabate'; drops Jr., III and dots."""
+    s = unicodedata.normalize("NFKD", s or "").encode("ascii", "ignore").decode().lower()
+    s = re.sub(r"[^a-z ]", "", s.replace("-", " "))
+    return " ".join(w for w in s.split() if w not in ("jr", "sr", "ii", "iii", "iv"))
+
+
+def prop_line(ticker):
+    """KXNBAPTS-26NOV28BKNCHA-CHACWHITE3-25 -> 25.0 (the bet is on 25 or more)."""
+    tail = (ticker or "").rsplit("-", 1)[-1]
+    try:
+        return float(tail)
+    except ValueError:
+        return None
+
+
+def parse_bet(ticker, label):
+    """What a sports ticker is about: {kind, sport, league, date, codes, team|player, stat, line}, or None."""
+    s = series_of(ticker)
+    parts = (ticker or "").split("-")
+    if len(parts) < 3:
+        return None
+    m = EVENT_RE.match(parts[1])
+    d = game_date(f"{s}-{parts[1]}")
+    if s in GAME_SERIES:
+        sport, _, league = GAME_SERIES[s]
+        return {"kind": "winner", "sport": sport, "league": league, "date": d,
+                "codes": m.group(1) if m else "", "team": (label or "").strip(), "code": parts[2]}
+    if s in PROP_SERIES:
+        sport, stat, league = PROP_SERIES[s]
+        player = (label or "").split(":")[0].strip()
+        line = prop_line(ticker)
+        if not player or line is None:
+            return None
+        return {"kind": "prop", "sport": sport, "league": league, "date": d,
+                "codes": m.group(1) if m else "", "player": player, "stat": stat, "line": line}
+    return None
+
+
+def _codes(c):
+    return {c} | ALIASES.get(c, set())
+
+
+def codes_match(codes, away, home):
+    """Kalshi's event code is the away team's code then the home team's: 'BKNCHA'."""
+    if not codes or not away or not home:
+        return False
+    return any(a + h == codes for a in _codes(away.upper()) for h in _codes(home.upper()))
+
+
+def board_games(board):
+    """ESPN scoreboard -> [{id, start, home{...}, away{...}}]."""
+    out = []
+    for e in board.get("events") or []:
+        comp = (e.get("competitions") or [{}])[0]
+        g = {"id": str(e.get("id") or ""), "start": e.get("date")}
+        for c in comp.get("competitors") or []:
+            t = c.get("team") or {}
+            g[c.get("homeAway")] = {"id": str(t.get("id") or c.get("id") or ""), "abbr": t.get("abbreviation") or "",
+                                    "name": t.get("displayName") or "", "short": t.get("shortDisplayName") or "",
+                                    "loc": t.get("location") or ""}
+        if g["id"] and g.get("home") and g.get("away"):
+            out.append(g)
+    return out
+
+
+def _team_is(label, t):
+    if not label or not t:
+        return False
+    names = [t.get("name"), t.get("short"), t.get("loc")]
+    return any(n and (_norm(label) == _norm(n) or team_matches(label, n)) for n in names)
+
+
+def find_game(info, games, player_team=None):
+    """The one ESPN game a bet is on, and for a game-winner bet which team is yours."""
+    hits = [g for g in games if codes_match(info["codes"], g["away"]["abbr"], g["home"]["abbr"])]
+    if len(hits) != 1 and info["kind"] == "winner":
+        hits = [g for g in games if _team_is(info["team"], g["home"]) or _team_is(info["team"], g["away"])]
+    if len(hits) != 1 and info["kind"] == "prop" and player_team:
+        hits = [g for g in games if _team_is(player_team, g["home"]) or _team_is(player_team, g["away"])]
+    if len(hits) != 1:
+        return None, None
+    g = hits[0]
+    if info["kind"] != "winner":
+        return g, None
+    code = (info.get("code") or "").upper()
+    for side in ("home", "away"):
+        if code and code in _codes(g[side]["abbr"].upper()):
+            return g, side
+    mine = [s for s in ("home", "away") if _team_is(info["team"], g[s])]
+    return (g, mine[0]) if len(mine) == 1 else (None, None)
+
+
+def _player_team(db, league, player):
+    """The player's team from the box scores the app keeps, or None."""
+    try:
+        from .sources.sgo import norm_name
+        r = db.q("""SELECT team_name FROM player_games WHERE league=? AND norm=?
+                    ORDER BY game_date DESC LIMIT 1""", (league, norm_name(player)))
+    except Exception:
+        return None
+    return r[0]["team_name"] if r else None
+
+
+def _open_bets(db):
+    """Your open bets by (ticker, side): contracts held, average price, and buy orders waiting."""
+    out = {}
+    try:
+        rows = db.q("""SELECT ticker, side, label, price, contracts, status, followed_pick FROM bet_results
+                       WHERE status IN ('open','waiting','partial') AND ticker IS NOT NULL
+                       AND side IN ('yes','no')""")
+    except Exception:
+        rows = []
+    for r in rows:
+        b = out.setdefault((r["ticker"], r["side"]), {"tk": r["ticker"], "side": r["side"], "label": r["label"] or "",
+                                                     "n": 0.0, "cost": 0.0, "wait": 0.0, "pick": 0})
+        n = float(r["contracts"] or 0)
+        b["n"] += n
+        b["cost"] += n * float(r["price"] or 0)
+        b["pick"] = max(b["pick"], int(r["followed_pick"] or 0))
+    try:
+        orders = db.q("""SELECT ticker, title, side, price, remaining FROM waiting_orders
+                         WHERE action='buy' AND ticker IS NOT NULL AND side IN ('yes','no')""")
+    except Exception:
+        orders = []
+    for r in orders:
+        b = out.setdefault((r["ticker"], r["side"]), {"tk": r["ticker"], "side": r["side"], "label": "",
+                                                     "n": 0.0, "cost": 0.0, "wait": 0.0, "pick": 0})
+        b["wait"] += float(r["remaining"] or 0)
+    for b in out.values():
+        if not b["label"]:
+            try:
+                m = db.q("SELECT label FROM bet_markets WHERE ticker=?", (b["tk"],))
+            except Exception:
+                m = []
+            b["label"] = (m[0]["label"] if m else "") or ""
+        b["paid"] = round(b["cost"] / b["n"], 4) if b["n"] else None
+        b["n"] = round(b["n"], 2)
+        b["wait"] = round(b["wait"], 2)
+    return out
+
+
+def save_combo_legs(db, combos, legs_by_ticker, now_iso):
+    """Remembers the legs of your open combos, so Game day can follow each one."""
+    setup(db)
+    rows = []
+    for t, m in combos.items():
+        if not m.get("_mine"):
+            continue
+        for l in m.get("legs") or []:
+            lm = legs_by_ticker.get(l["market_ticker"]) or {}
+            rows.append((t, l["market_ticker"], l.get("side") or "yes", l.get("event_ticker") or "",
+                         lm.get("label") or "", now_iso))
+    if rows:
+        db.many("INSERT OR REPLACE INTO combo_legs VALUES (?,?,?,?,?,?)", rows)
+    return len(rows)
+
+
+def _leg_labels(db, combo):
+    """'yes Paul Reed: 6+,yes AJ Dybantsa: 6+' (the combo's own title) -> ['Paul Reed: 6+', ...]."""
+    r = db.q("SELECT label FROM bet_markets WHERE ticker=?", (combo,))
+    if not r or not r[0]["label"]:
+        return []
+    return [re.sub(r"^(yes|no)\s+", "", p.strip(), flags=re.I) for p in r[0]["label"].split(",")]
+
+
+def _weather(up, bet):
+    """A weather bet's city, station and line, with the high so far and the forecast."""
+    s = series_of(bet["tk"])
+    city = next((c for c in up.cfg.get("cities") or [] if c.get("series", "").upper() == s), None)
+    if not city:
+        return None
+    m = up.db.q("SELECT strike_type, floor, cap, market_date, label FROM bet_markets WHERE ticker=?", (bet["tk"],))
+    if not m:
+        return None
+    m = m[0]
+    from .pipeline import city_today, lst_midnight_utc
+    today = city_today(city, up.now)
+    if m["market_date"] and m["market_date"] != today.isoformat():
+        return None  # only today's high is followed live
+    return {"city": city["name"], "station": city["station"], "station_name": city.get("station_name") or "",
+            "since": lst_midnight_utc(city, today).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "offset": city.get("utc_offset_standard", -5),
+            "strike": m["strike_type"], "floor": m["floor"], "cap": m["cap"], "label": m["label"] or bet["label"],
+            "high": up.obs_max(city, today), "forecast": up.nws_high(city, today)}
+
+
+def refresh(up):
+    """Matches your open bets to games and saves what the page needs. Returns counts."""
+    db = up.db
+    setup(db)
+    bets = _open_bets(db)
+    today = up.now.astimezone(EASTERN).date()
+    near = {today - timedelta(days=1), today, today + timedelta(days=1)}
+    items, weather, unmatched = [], [], []
+    combos = []
+    for b in bets.values():
+        t = b["tk"]
+        if is_combo_ticker(t):
+            legs = db.q("SELECT leg, side, title FROM combo_legs WHERE combo=? ORDER BY rowid", (t,))
+            labels = _leg_labels(db, t)
+            parsed = []
+            for i, l in enumerate(legs):
+                lab = l["title"] or (labels[i] if i < len(labels) else "")
+                parsed.append({"tk": l["leg"], "side": l["side"], "label": lab, "info": parse_bet(l["leg"], lab)})
+            combos.append((b, parsed))
+            continue
+        if any(series_of(t) == (c.get("series") or "").upper() for c in up.cfg.get("cities") or []):
+            w = _weather(up, b)
+            if w:
+                weather.append(dict(b, **w))
+            continue
+        info = parse_bet(t, b["label"])
+        if info:
+            items.append((b, info))
+    need = {}
+    for b, info in items + [(l, l["info"]) for _, legs in combos for l in legs if l["info"]]:
+        if info["date"] in near:
+            need.setdefault((info["sport"], info["date"]), []).append(info)
+    boards = {}
+    for (sport, d) in need:
+        try:
+            params = {"dates": d.strftime("%Y%m%d"), "limit": 400}
+            if GROUPS.get(sport):
+                params["groups"] = GROUPS[sport]
+            boards[(sport, d)] = board_games(espn.scoreboard(up.http, sport, **params))
+        except Exception as e:
+            up.problems.append(f"Game day: ESPN's {LEAGUE_NAME.get(sport, sport)} games unavailable ({str(e)[:100]})")
+            boards[(sport, d)] = []
+    games = {}
+
+    def place(info):
+        if info["date"] not in near:
+            return None, None
+        pt = _player_team(db, info["league"], info["player"]) if info["kind"] == "prop" else None
+        g, side = find_game(info, boards.get((info["sport"], info["date"])) or [], pt)
+        if not g:
+            return None, None
+        key = f"{info['sport']}|{g['id']}"
+        games.setdefault(key, {"key": key, "sport": info["sport"], "id": g["id"], "start": g["start"],
+                               "date": info["date"].strftime("%Y%m%d"),
+                               "league": LEAGUE_NAME.get(info["sport"], info["league"]),
+                               "home": g["home"], "away": g["away"]})
+        return key, side
+
+    def bet_row(b, info, key, side):
+        r = {"tk": b["tk"], "side": b["side"], "n": b.get("n", 0), "paid": b.get("paid"), "wait": b.get("wait", 0),
+             "pick": b.get("pick", 0), "label": b.get("label") or "", "kind": info["kind"] if info else "other",
+             "game": key}
+        if info and info["kind"] == "winner":
+            r.update(team=info["team"], mine=side)
+        elif info and info["kind"] == "prop":
+            r.update(player=info["player"], stat=info["stat"], stat_words=STAT_WORDS.get(info["stat"], info["stat"]),
+                     line=info["line"])
+        return r
+
+    out_bets = []
+    for b, info in items:
+        if info["date"] and info["date"] < today - timedelta(days=1):
+            continue
+        key, side = place(info)
+        row = bet_row(b, info, key, side)
+        if key:
+            out_bets.append(row)
+        elif info["date"] in near:
+            unmatched.append(row)
+    out_combos = []
+    for b, legs in combos:
+        rows = []
+        for l in legs:
+            key, side = place(l["info"]) if l["info"] else (None, None)
+            rows.append(bet_row(dict(l, n=0, paid=None), l["info"], key, side))
+        out_combos.append({"tk": b["tk"], "side": b["side"], "n": b["n"], "paid": b["paid"], "wait": b["wait"],
+                           "label": b["label"], "legs": rows})
+    data = {"built_at": up.now_iso, "games": list(games.values()), "bets": out_bets, "combos": out_combos,
+            "weather": weather, "unmatched": unmatched}
+    db.x("DELETE FROM gameday")
+    db.x("INSERT INTO gameday VALUES (?,?)", (up.now_iso, json.dumps(data, default=str)))
+    db.commit()
+    return {"games": len(games), "bets": len(out_bets), "combos": len(out_combos), "weather": len(weather),
+            "unmatched": len(unmatched)}
+
+
+def load(db):
+    """What the last run saved for Game day, or None."""
+    try:
+        r = db.q("SELECT data FROM gameday ORDER BY built_at DESC LIMIT 1")
+    except Exception:
+        return None
+    if not r:
+        return None
+    try:
+        return json.loads(r[0]["data"])
+    except (TypeError, ValueError):
+        return None
+
+
+def game_key(ticker):
+    """The part of a sports ticker that names one game, shared by its winner and player
+    markets: KXNBAPTS-26NOV28BKNCHA-CHALBALL-25 -> '26NOV28BKNCHA'. None for anything else."""
+    from .look import game_codes
+    a, h = game_codes(ticker)
+    if not a:
+        return None
+    return (ticker or "").split("-")[1].upper()
+
+
+def game_names(db, since):
+    """{game key: 'Brooklyn at Charlotte'} from Kalshi's own team names on its winner markets."""
+    from .look import game_codes
+    names = {}
+    try:
+        rows = db.q("""SELECT ticker, label FROM market_snapshots WHERE category='sports' AND market_date>=?
+                       GROUP BY ticker""", (since,))
+    except Exception:
+        rows = []
+    try:
+        rows = list(rows) + list(db.q("SELECT ticker, label FROM bet_markets WHERE ticker LIKE 'KX%GAME-%'"))
+    except Exception:
+        pass
+    teams = {}
+    for r in rows:
+        t = r["ticker"] or ""
+        k = game_key(t)
+        if k and r["label"]:
+            teams.setdefault(k, {})[t.rsplit("-", 1)[-1].upper()] = r["label"]
+    for k, by in teams.items():
+        a, h = game_codes(f"X-{k}-{next(iter(by))}")
+        if a and a in by and h in by:
+            names[k] = f"{by[a]} at {by[h]}"
+    return names
