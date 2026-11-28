@@ -243,10 +243,6 @@ def run_review(db, cfg, out=print):
             f"{' (app pick)' if r['followed_pick'] else ''}")
     _big_gaps(db, out)
     _vs_market(db, out)
-    try:
-        _probe_trim(db, out)
-    except Exception as e:
-        out(f"PROBE failed {e!r}")
     out("=== End of scorecard ===")
 
 
@@ -301,65 +297,3 @@ def _vs_market(db, out):
     out("-- Your bets held to the end: win rate vs the price you paid --")
     for k, d in sorted(my_bets_vs_price(db).items()):
         out(f"  {k}: {d['n']} held, won {d['win_rate']:.0%}, paid {d['paid']:.0%} on average")
-
-
-def _probe_trim(db, out):
-    import math
-    rows = db.q("""SELECT id, market_date, tier, ticker, label, side, prob, price, fee, ev_cents, result,
-                   pnl_dollars, result IS NOT NULL done, created_at FROM picks
-                   WHERE category='props' AND side='no' ORDER BY created_at""")
-    done = [r for r in rows if r["done"]]
-    out(f"TRIM n_all={len(rows)} n_done={len(done)}")
-    def ll(rs, w):
-        t = 0
-        for r in rs:
-            q = r["price"] + w * (r["prob"] - r["price"])
-            q = min(max(q, 1e-4), 1 - 1e-4)
-            y = 1 if r["result"] == "won" else 0
-            t -= y * math.log(q) + (1 - y) * math.log(1 - q)
-        return t / max(len(rs), 1)
-    half = len(done) // 2
-    for name, rs in (("all", done), ("first", done[:half]), ("second", done[half:])):
-        best = min((ll(rs, w / 20), w / 20) for w in range(21))
-        won = sum(r["result"] == "won" for r in rs)
-        out(f"TRIM fit {name} n={len(rs)} won={won} app={sum(r['prob'] for r in rs)/len(rs):.3f} "
-            f"kalshi={sum(r['price'] for r in rs)/len(rs):.3f} actual={won/len(rs):.3f} best_w={best[1]:.2f} "
-            f"ll_app={ll(rs,1):.4f} ll_best={best[0]:.4f} ll_kalshi={ll(rs,0):.4f}")
-    for lo in (0.5, 0.7, 0.8, 0.85, 0.9):
-        hi = {0.5: 0.7, 0.7: 0.8, 0.8: 0.85, 0.85: 0.9, 0.9: 1.01}[lo]
-        rs = [r for r in done if lo <= r["prob"] < hi]
-        if rs:
-            won = sum(r["result"] == "won" for r in rs)
-            out(f"TRIM band {lo:.2f}-{hi:.2f} n={len(rs)} app={sum(r['prob'] for r in rs)/len(rs):.3f} "
-                f"kalshi={sum(r['price'] for r in rs)/len(rs):.3f} actual={won/len(rs):.3f} "
-                f"pnl={sum(r['pnl_dollars'] or 0 for r in rs):+.2f}")
-    for tier in ("edge", "eight", "smaller", "likely", None):
-        rs = [r for r in done if r["tier"] == tier]
-        if rs:
-            won = sum(r["result"] == "won" for r in rs)
-            out(f"TRIM tier {tier} n={len(rs)} app={sum(r['prob'] for r in rs)/len(rs):.3f} "
-                f"kalshi={sum(r['price'] for r in rs)/len(rs):.3f} actual={won/len(rs):.3f} "
-                f"pnl={sum(r['pnl_dollars'] or 0 for r in rs):+.2f}")
-    for w in (0.5, 0.6, 0.7, 0.8):
-        keep = drop = demote = 0
-        kp = dp = mp = 0.0
-        kw = dw = mw = 0
-        for r in done:
-            q = r["price"] + w * (r["prob"] - r["price"])
-            ev = (q - r["price"] - (r["fee"] or 0)) * 100
-            pnl = r["pnl_dollars"] or 0
-            if ev < 1:
-                drop += 1; dp += pnl; dw += r["result"] == "won"
-            elif ev < 5 and (r["tier"] in ("edge", "eight", None)):
-                demote += 1; mp += pnl; mw += r["result"] == "won"
-            else:
-                keep += 1; kp += pnl; kw += r["result"] == "won"
-        out(f"TRIM w={w} keep={keep} won={kw} pnl={kp:+.2f} | demote={demote} won={mw} pnl={mp:+.2f} | "
-            f"drop={drop} won={dw} pnl={dp:+.2f}")
-    for r in rows:
-        if r["done"] or r["market_date"] < "2026-11-27":
-            continue
-        q = r["price"] + 0.6 * (r["prob"] - r["price"])
-        ev = (q - r["price"] - (r["fee"] or 0)) * 100
-        out(f"TRIM open {r['market_date']} {r['tier']} {r['label'][:60]} p={r['prob']:.2f} c={r['price']:.2f} "
-            f"ev={r['ev_cents']:.1f} ev06={ev:.1f}")
