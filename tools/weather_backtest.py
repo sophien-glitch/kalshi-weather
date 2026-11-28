@@ -78,16 +78,20 @@ def learned(city, day, prior_sd=2.0, k=5, floor=1.2):
     return max(-4, min(4, bias)), sd, n
 
 
-def new_app_yes(r):
+def _p(rng, mu, sd):
+    lo, hi = rng
+    p_hi = 1.0 if hi is None else ncdf((hi + 0.5 - mu) / sd)
+    p_lo = 0.0 if lo is None else ncdf((lo - 0.5 - mu) / sd)
+    return max(0.0, min(1.0, p_hi - p_lo))
+
+
+def new_app_yes(r, tails=0.0):
     rng = rng_of.get(r["ticker"])
     if not rng or r["anchor_f"] is None or r["same_day"]:
         return None
     b, sd, _ = learned(r["city"], r["market_date"])
     mu = r["anchor_f"] + b
-    lo, hi = rng
-    p_hi = 1.0 if hi is None else ncdf((hi + 0.5 - mu) / sd)
-    p_lo = 0.0 if lo is None else ncdf((lo - 0.5 - mu) / sd)
-    return max(0.0, min(1.0, p_hi - p_lo))
+    return (1 - tails) * _p(rng, mu, sd) + tails * _p(rng, mu, sd * 2.5)
 
 
 print("\n== learned per city (from all settled days) ==")
@@ -148,9 +152,11 @@ def picks(rule):
     return out
 
 
-def blendw(w, new=False):
+def blendw(w, new=False, tails=0.0, same_day_old=False):
     def f(r):
-        a = new_app_yes(r) if new else r["app_yes"]
+        if same_day_old and r["same_day"]:
+            return r["used_yes"]
+        a = new_app_yes(r, tails) if new else r["app_yes"]
         if a is None:
             return None
         return w * a + (1 - w) * r["market_yes"]
@@ -167,6 +173,9 @@ RULES = [
     ("G. new center/width, day before, 30% app", {"p": blendw(0.3, True)}),
     ("H. G + no bets under 20c", {"p": blendw(0.3, True), "min_px": 0.20}),
     ("I. new, 15% app, no bets under 20c", {"p": blendw(0.15, True), "min_px": 0.20}),
+    ("J. G with the app's 15% fat tails", {"p": blendw(0.3, True, 0.15)}),
+    ("K. G day before + today's same day, no <20c", {"p": blendw(0.3, True, 0, True), "min_px": 0.20}),
+    ("L. J day before + today's same day, no <20c", {"p": blendw(0.3, True, 0.15, True), "min_px": 0.20}),
 ]
 print("\n== pick rules replayed (first time each market/side would have been a pick; $ per 10-contract bet) ==")
 for name, rule in RULES:
@@ -182,3 +191,25 @@ for name, rule in RULES:
         staked = sum((p[2] + fee_per_contract(p[2], STAKE)) for p in ps) * STAKE
         print(f"  {name:<44} {only or 'all':<10} picks {n:>4}  won {100*won/n:>3.0f}%  "
               f"pnl ${pnl:+7.2f}  return {100*pnl/staked:+5.1f}%")
+
+
+# ---------- official high minus the best reading of the whole day, per station ----------
+print("\n== official high minus the day's best reading (all readings), per city ==")
+for c, off in OFF.items():
+    days = defaultdict(list)
+    for r in q("SELECT obs_time, temp_f FROM observations WHERE city=?", (c,)):
+        if r["temp_f"] is None:
+            continue
+        t = ts(r["obs_time"]) + timedelta(hours=off)
+        days[t.date().isoformat()].append(r["temp_f"])
+    gaps, per = defaultdict(int), []
+    for d, xs in days.items():
+        v = city_day_high.get((c, d))
+        if v is None or len(xs) < 12:
+            continue
+        gaps[int(round(v)) - math.floor(max(xs) + 0.5)] += 1
+        per.append(len(xs))
+    n = sum(gaps.values())
+    if n:
+        print(f"  {c:<9} days {n}  readings/day ~{st.median(per):.0f}  " +
+              "  ".join(f"{g:+d}: {100*k/n:.0f}%" for g, k in sorted(gaps.items())))
