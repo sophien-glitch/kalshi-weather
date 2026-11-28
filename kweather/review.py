@@ -243,10 +243,6 @@ def run_review(db, cfg, out=print):
             f"{' (app pick)' if r['followed_pick'] else ''}")
     _big_gaps(db, out)
     _vs_market(db, out)
-    try:
-        _probe_day(db, out)
-    except Exception as e:  # probe only
-        out(f"DAYPROBE failed: {e}")
     out("=== End of scorecard ===")
 
 
@@ -301,28 +297,3 @@ def _vs_market(db, out):
     out("-- Your bets held to the end: win rate vs the price you paid --")
     for k, d in sorted(my_bets_vs_price(db).items()):
         out(f"  {k}: {d['n']} held, won {d['win_rate']:.0%}, paid {d['paid']:.0%} on average")
-
-def _probe_day(db, out):
-    rows = db.q("""SELECT day, label, side, price, contracts, status, pnl, followed_pick, ticker, sold_price
-                   FROM bet_results WHERE day >= '2026-11-27' ORDER BY day, label""")
-    for r in rows:
-        out(f"DAYBET {r['day']} f={r['followed_pick']} {r['side']} {r['price']} x{r['contracts']} "
-            f"{r['status']} pnl={r['pnl']} sold={r['sold_price']} | {(r['label'] or r['ticker'])[:70]}")
-    for r in db.q("""SELECT market_date, category, tier, side, COUNT(*) n, SUM(result='won') w,
-                     SUM(result='lost') l, ROUND(SUM(pnl_dollars),2) pnl FROM picks
-                     WHERE market_date='2026-11-27' GROUP BY 1,2,3,4"""):
-        out(f"DAYPICK {dict(r)}")
-    # Limit check: her followed bets, fill price vs the pick's first price.
-    pk = {(r["ticker"], r["side"]): r["price"] for r in db.q("SELECT ticker, side, price FROM picks")}
-    grp = {}
-    for r in db.q("SELECT ticker, side, price, status, pnl, contracts FROM bet_results WHERE followed_pick=1"):
-        base = pk.get((r["ticker"], r["side"]))
-        if base is None or r["price"] is None or r["status"] not in ("won", "lost"):
-            continue
-        d = round((r["price"] - base) * 100)
-        k = "cheaper" if d <= -1 else "same" if d == 0 else "dearer"
-        g = grp.setdefault(k, [0, 0, 0.0])
-        g[0] += 1; g[1] += r["status"] == "won"; g[2] += r["pnl"] or 0
-    for k, g in grp.items():
-        out(f"DAYLIMIT {k} n={g[0]} won={g[1]} pnl={g[2]:.2f}")
-
