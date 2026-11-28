@@ -1962,10 +1962,9 @@ def _start_ms(starts, p):
 
 
 def pick_order(p, start_ms, now_ms):
-    """Soonest game first, then the app's highest chance. Games that have started go last;
-    picks with no start time (weather) go after the timed ones."""
-    started = start_ms is not None and start_ms <= now_ms
-    return (started, start_ms if start_ms is not None else float("inf"), -p["prob"], p["ticker"])
+    """In start order, earliest first, so games already under way come before the ones
+    still to start; then the app's highest chance. Picks with no start time (weather) go last."""
+    return (start_ms if start_ms is not None else float("inf"), -p["prob"], p["ticker"])
 
 
 SORT_BAR = ("<div class='sortbar'>Sort by <button type='button' data-sort='time'>Game time</button>"
@@ -1973,11 +1972,12 @@ SORT_BAR = ("<div class='sortbar'>Sort by <button type='button' data-sort='time'
 
 
 SORT_JS = r"""<script>(function(){
-/* Sort picks by game time or by the app's chance. Started games go last. Remembers your choice.
+/* Sort picks by game time (earliest first, so started games lead) or by the app's chance
+   (started games last there). Remembers your choice.
    Sorted by time, the picks get a small header for each start time. */
 var KEY='kw-sort-v1',mode='time';try{mode=localStorage.getItem(KEY)||'time';}catch(e){}
 function key(el,now){var s=+el.dataset.start||0,p=+el.dataset.prob||0,st=(s&&s<=now)?1:0,t=s||9e15;
- return mode==='chance'?[st,-p,t]:[st,t,-p];}
+ return mode==='chance'?[st,-p,t]:[t,-p,0];}
 function label(s,now){if(!s)return 'No set start time';if(s<=now)return 'Started';
  var t='';try{t=new Date(s).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',timeZone:'America/New_York'})+' ET';}catch(e){}
  var m=Math.round((s-now)/60000);return m<60?'Starts in '+m+' min · '+t:m<180?'Starts in '+Math.round(m/60)+' hr · '+t:t;}
@@ -2361,7 +2361,7 @@ def _picks_explainer(g, cfg, cut, weak, hide_weak):
                 "<b>Skipped</b>: dropped off before you bet it, so don't buy it now. "
                 "A pick never just disappears: it stays for its day and counts in the app's record at the "
                 "price it was first shown. Kalshi's prices refresh every minute while the page is open, and "
-                f"games that have started go last.{E(_bets_asof(g.get('bets')))}</p>")
+                f"sorted by game time, games already under way come first.{E(_bets_asof(g.get('bets')))}</p>")
     gone = hidden_kinds(cfg)
     if gone:
         short = {"props-yes": "Yes prop", "props-no": "No prop", "sports": "game"}
