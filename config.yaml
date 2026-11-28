@@ -205,6 +205,13 @@ picks:
   # Smaller bets: on a thin day, fill each day up to `aim` bets on show with the best
   # ones still ahead after the fee (No player props and games only). Marked "Smaller
   # bet" on the page and tracked on their own in "Is the app working?".
+  # What each pick tells you to enter on Kalshi (Nov 27): shares, limit price and expiration.
+  order:
+    no_props_shares: 3         # No player props that are full picks (the app's best record)
+    no_props_smaller_shares: 2 # No player props in Smaller bets
+    shares: 1                  # everything else, and any pick with a warning
+    thin_edge_cents: 5         # an edge under this...
+    under_cents: 1             # ...asks this much under Kalshi's price
   smaller:
     enabled: true
     aim: 12                    # bets on show per day, counting regular picks
