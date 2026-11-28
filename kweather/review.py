@@ -243,10 +243,6 @@ def run_review(db, cfg, out=print):
             f"{' (app pick)' if r['followed_pick'] else ''}")
     _big_gaps(db, out)
     _vs_market(db, out)
-    try:
-        _probe_counts(db, out)
-    except Exception as e:  # probe only
-        out(f"CNTPROBE failed: {e}")
     out("=== End of scorecard ===")
 
 
@@ -301,29 +297,3 @@ def _vs_market(db, out):
     out("-- Your bets held to the end: win rate vs the price you paid --")
     for k, d in sorted(my_bets_vs_price(db).items()):
         out(f"  {k}: {d['n']} held, won {d['win_rate']:.0%}, paid {d['paid']:.0%} on average")
-
-
-def _probe_counts(db, out):
-    rid = db.q("SELECT MAX(run_id) m FROM evaluations")[0]["m"]
-    out(f"CNT run {rid}")
-    for r in db.q("""SELECT market_date d, category c, substr(ticker,1,instr(ticker,'-')-1) s,
-                     COUNT(*) n, SUM(flagged IN (1,2)) shown,
-                     SUM(ev_cents>=1 AND prob>price) e1, SUM(ev_cents>=5) e5, SUM(ev_cents>=8) e8,
-                     SUM(ev_cents>=1 AND prob>price AND prob>=0.5 AND price>=0.10 AND price<=0.95
-                         AND contracts_available>=20) ok1
-                     FROM evaluations WHERE run_id=? AND market_date>='2026-11-28' AND market_date<='2026-11-29'
-                     GROUP BY 1,2,3 ORDER BY 1,2,3""", (rid,)):
-        out(f"CNT {dict(r)}")
-    for r in db.q("""SELECT market_date d, category c, substr(COALESCE(skip_reason,'(shown)'),1,40) k, COUNT(*) n
-                     FROM evaluations WHERE run_id=? AND market_date>='2026-11-28' AND market_date<='2026-11-29'
-                     GROUP BY 1,2,3 ORDER BY 1,2,4 DESC""", (rid,)):
-        out(f"SKIP {dict(r)}")
-    for r in db.q("""SELECT market_date d, substr(ticker,1,instr(ticker,'-')-1) s, label, side, ROUND(prob,3) p,
-                     ROUND(price,2) pr, ROUND(ev_cents,1) ev, contracts_available ca, flagged f,
-                     substr(COALESCE(skip_reason,''),1,50) k
-                     FROM evaluations WHERE run_id=? AND category='sports' AND market_date>='2026-11-28'
-                     AND market_date<='2026-11-29' ORDER BY ev_cents DESC LIMIT 25""", (rid,)):
-        out(f"TOPSPORT {dict(r)}")
-    for r in db.q("""SELECT market_date d, tier, category c, COUNT(*) n FROM picks
-                     WHERE market_date>='2026-11-28' AND market_date<='2026-11-29' GROUP BY 1,2,3"""):
-        out(f"PICKS {dict(r)}")
