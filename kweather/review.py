@@ -243,10 +243,6 @@ def run_review(db, cfg, out=print):
             f"{' (app pick)' if r['followed_pick'] else ''}")
     _big_gaps(db, out)
     _vs_market(db, out)
-    try:
-        _probe_today(db, out)
-    except Exception as e:
-        out(f"PROBE failed {e}")
     out("=== End of scorecard ===")
 
 
@@ -301,23 +297,3 @@ def _vs_market(db, out):
     out("-- Your bets held to the end: win rate vs the price you paid --")
     for k, d in sorted(my_bets_vs_price(db).items()):
         out(f"  {k}: {d['n']} held, won {d['win_rate']:.0%}, paid {d['paid']:.0%} on average")
-
-
-def _probe_today(db, out):
-    for r in db.q("""SELECT market_date, category, tier, ticker, label, side, prob, price, ev_cents, result,
-                     pnl_dollars, settled_at, created_at FROM picks
-                     WHERE market_date >= '2026-11-26' AND result IS NOT NULL ORDER BY market_date, category"""):
-        out(f"PICK {r['market_date']} {r['category']} {r['tier']} {r['ticker']} | {r['label']} | {r['side']} "
-            f"p={r['prob']:.2f} c={r['price']:.2f} ev={r['ev_cents']:.1f} {r['result']} {r['pnl_dollars']} "
-            f"made={r['created_at']} set={r['settled_at']}")
-    for r in db.q("""SELECT market_date, category, tier, COUNT(*) n, SUM(result IS NOT NULL) done,
-                     SUM(result='won') w, SUM(pnl_dollars) pnl FROM picks WHERE market_date >= '2026-11-26'
-                     GROUP BY 1,2,3 ORDER BY 1,2,3"""):
-        out(f"SUM {r['market_date']} {r['category']} {r['tier']} n={r['n']} done={r['done']} w={r['w']} pnl={r['pnl']}")
-    for r in db.q("""SELECT day, ticker, label, side, price, contracts, fees, sold_price, status, pnl,
-                     followed_pick, graded_at FROM bet_results WHERE day >= '2026-11-26' ORDER BY day, graded_at"""):
-        out(f"BET {r['day']} {r['ticker']} | {r['label']} | {r['side']} {r['contracts']}x{r['price']} "
-            f"sold={r['sold_price']} {r['status']} pnl={r['pnl']} app={r['followed_pick']} g={r['graded_at']}")
-    for r in db.q("""SELECT category, tier, COUNT(*) n, SUM(result='won') w, SUM(pnl_dollars) pnl FROM picks
-                     WHERE result IS NOT NULL GROUP BY 1,2 ORDER BY 1,2"""):
-        out(f"ALL {r['category']} {r['tier']} {r['w']}/{r['n']} pnl={r['pnl']}")
