@@ -568,6 +568,7 @@ details.prow:last-child,details.brow:last-child{border-bottom:0}
 .prk{font-size:12px;color:var(--mute);font-weight:600}
 .prt{font-weight:650;font-size:15px;line-height:1.3;overflow-wrap:anywhere}
 .prsub{font-size:13px;color:var(--mute);font-weight:400}
+.prord{font-size:13px;font-weight:600;color:var(--ink)}.sortable.bet .prord,.sortable.skip .prord{display:none}
 .prmine{margin-top:3px}.prmine .mine{font-size:12px;padding:1px 8px}
 .prr{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:4px;text-align:right;font-weight:400}
 .prr .side{white-space:nowrap}
@@ -1121,6 +1122,9 @@ function apply(prices){
       set(el,'.lg',money(ten));
       el.querySelectorAll('.lg').forEach(function(g){g.className='lg '+(ten>=0?'won':'lost');});
       var ec=ev*100;set(el,'.le',ev>0?'+'+(ec>=1?Math.round(ec):ec.toFixed(1))+'¢ edge':'no edge now');
+      var od=q(el,'.prord');
+      if(od){var lc=Math.round(ask*100)-(ec<Number(od.dataset.thin)?Number(od.dataset.under):0);
+        od.textContent='Shares '+od.dataset.n+' · Limit '+Math.max(1,lc)+'¢'+(od.dataset.exp?' · Expires '+od.dataset.exp:'');}
       if(ev<=0){el.classList.add('stale');note(el,'At '+c(ask)+' it’s no longer worth it (it was a pick at '+c(was)+').',true);}
       else{el.classList.remove('stale');note(el,Math.abs(ask-was)>=0.01?'Price now '+c(ask)+', was '+c(was)+'.':'',false);}
     }else{
@@ -1295,6 +1299,28 @@ def risk_line(p):
     return f"Risk {cost}¢ to win {100 - cost}¢ a contract (fee included)"
 
 
+def order_plan(p, cfg, kind, warn=False):
+    """What to type into Kalshi for a pick: (shares, limit price in cents, expiration or None).
+    No player props have the app's best record, so full picks get 3 shares and smaller ones 2;
+    everything else, and any pick with a warning, gets 1. A thin edge (under thin_edge_cents)
+    is worth asking a cent less for; a bigger one pays Kalshi's price so it fills. Games and
+    props expire at the event start, so an order that never fills cancels itself."""
+    oc = (cfg.get("picks") or {}).get("order") or {}
+    if p["category"] == "props" and p["side"] == "no" and not warn and kind in ("pick", "small"):
+        n = int(oc.get("no_props_smaller_shares", 2)) if kind == "small" else int(oc.get("no_props_shares", 3))
+    else:
+        n = int(oc.get("shares", 1))
+    price = round((p["price"] or 0) * 100)
+    under = int(oc.get("under_cents", 1)) if (p["ev_cents"] or 0) < float(oc.get("thin_edge_cents", 5)) else 0
+    limit = max(1, price - under)
+    expires = "At the event start" if p["category"] in ("sports", "props", "tennis") else None
+    return n, limit, expires
+
+
+def order_words(n, limit, expires):
+    return (f"Shares {n} · Limit {limit}¢" + (f" · Expires {expires}" if expires else ""))
+
+
 def is_hidden(p, cfg):
     if is_smaller(p):
         return False
@@ -1305,6 +1331,19 @@ def is_hidden(p, cfg):
 def weak_categories(g):
     """Pick types whose record says they aren't beating Kalshi."""
     return {c for c, d in (g.get("vs_market") or {}).items() if d.get("verdict", "").startswith("Not beating")}
+
+
+def big_gap(p, cfg):
+    """True when the card shows a big-disagreement warning."""
+    keys = p.keys() if hasattr(p, "keys") else []
+    alone = p["app_yes"] if "app_yes" in keys else None
+    if alone is not None:
+        theirs = p["market_yes"] if "market_yes" in keys else None
+        if theirs is None:
+            return False
+        big = float(cfg.get("blend", {}).get("big_gap", cfg["picks"].get("caution_gap", 0.25)))
+        return abs(alone - theirs) >= big
+    return abs(p["prob"] - p["price"]) >= float(cfg["picks"].get("caution_gap", 0.25))
 
 
 def thin_market(p, cfg):
@@ -1360,11 +1399,20 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
         flags.append(("weak", "Not beating Kalshi"))
     flag_html = "".join(f"<span class='flag flag-{c}'>{E(t)}</span>" for c, t in flags)
     note = _mine_note(p["ticker"], side, mine)
+    order = ""
+    if kind in ("pick", "small", "likely"):
+        warn = bool(long_shot or weak or thin_market(p, cfg) or big_gap(p, cfg))
+        n, limit, expires = order_plan(p, cfg, kind, warn)
+        oc = (cfg.get("picks") or {}).get("order") or {}
+        order = (f"<span class='prord' data-n='{n}' data-under='{int(oc.get('under_cents', 1))}'"
+                 f" data-thin='{float(oc.get('thin_edge_cents', 5)):g}' data-exp='{E(expires or '')}'>"
+                 f"{E(order_words(n, limit, expires))}</span>")
     h = [f"<details class='pick prow{' was' if dropped else ''}'{_live_attrs(p, 'pick')} data-new='{new}'"
          f" data-start='{start_ms or ''}'><summary class='prs'><span class='prm'>"
          f"<span class='prk'>{_kind_short(p, when)}<span class='newb'{'' if new else ' hidden'}>New</span></span>"
          f"<span class='prt'>{E(d['title'])}</span>"
          f"<span class='prsub'>App {_pct(p['prob'])} vs Kalshi <span class='lp'>{_pct(p['price'])}</span></span>"
+         + order
          + (f"<span class='flags'>{flag_html}</span>" if flag_html else "")
          + (f"<span class='prmine{' held' if held else ''}'>{note}</span>" if note else "")
          + "<span class='livenote' hidden></span></span>"
@@ -2046,6 +2094,15 @@ def render_picks(g, cfg, today):
             plan.append((d, groups))
     h.append(_seg("picks", PICK_VIEWS, tot, live=True))
     h.append("<p class='sub' id='gonenote' hidden></p>")
+    oc = (cfg.get("picks") or {}).get("order") or {}
+    h.append("<p class='muted' data-pane='picks:now'>Each pick shows what to enter on Kalshi. "
+             f"<b>Shares</b>: {int(oc.get('no_props_shares', 3))} on No player props, "
+             f"{int(oc.get('no_props_smaller_shares', 2))} on smaller No props, "
+             f"{int(oc.get('shares', 1))} on everything else or anything with a warning. "
+             f"<b>Limit</b>: Kalshi's price, or {int(oc.get('under_cents', 1))}¢ under it when the edge is under "
+             f"{float(oc.get('thin_edge_cents', 5)):g}¢ (that order may fill later or not at all). "
+             "<b>Expires</b>: pick At the event start for games and props, so an order that hasn't filled "
+             "cancels when the game starts.</p>")
     h.append("<p class='muted' data-pane='picks:have' hidden>Picks already in your Kalshi account. "
              "<b>Still a pick</b>: still on the list at Kalshi's price now. <b>Don't buy more</b>: it dropped "
              "off the list, so don't add to it; keeping or selling is your call.</p>")
