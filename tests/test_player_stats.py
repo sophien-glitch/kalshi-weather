@@ -131,7 +131,8 @@ class Model(unittest.TestCase):
 def run(d, http_cls=FakeHttp, hours=(0,)):
     cfg = load_config()
     cfg = dict(cfg, cities=[dict(c, enabled=c["name"] == "New York") for c in cfg["cities"]],
-               picks=dict(cfg["picks"], smaller={"enabled": False}))   # these check the full-pick bar
+               picks=dict(cfg["picks"], smaller={"enabled": False}),   # these check the full-pick bar
+               props=dict(cfg["props"], no_trust=None))   # and the model's own chances, before the No trim
     db = DB(os.path.join(d, "t.db"))
     http = http_cls(NOW, cfg["cities"])
     up = None

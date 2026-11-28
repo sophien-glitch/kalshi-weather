@@ -246,6 +246,9 @@ def run_props(up, run_id, environ=None):
         est_bar = float(pc.get("estimate_min_ev_cents", 8))
         est_min_line = float(pc.get("estimate_min_line", 2.5))
         est_max_gap = float(pc.get("estimate_max_gap", 0.25))
+        # How much of the app's edge on a No (under) to trust; None leaves it as is.
+        no_trust = pc.get("no_trust")
+        no_trust = None if no_trust is None else float(no_trust)
         ks = dict(SPREAD_K, **(pc.get("spread_k") or {}))
         fetched = datetime.fromisoformat(rows[0]["fetched_at"]) if rows else up.now
         age_h = (up.now - fetched).total_seconds() / 3600
@@ -441,7 +444,7 @@ def run_props(up, run_id, environ=None):
                     else:
                         version = ESTIMATE_VERSION if estimated else MODEL_VERSION
                     evs = evaluate(m2, p_over, ctx, up.cfg["picks"], describe_fn=describe, min_ev_cents=bar,
-                                   likely=not (estimated or shaky))
+                                   likely=not (estimated or shaky), no_trust=no_trust)
                     for e in evs:
                         if (tn and kind != "recent" and e["flagged"] == 1 and against(e, tn["priced"], ctx_cut)
                                 and e["ev_cents"] < bar + ctx_extra):
