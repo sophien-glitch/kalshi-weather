@@ -24,3 +24,4 @@ jobs:
           key: weather-db-none
           restore-keys: weather-db-
       - run: python tools/weather_gap_study.py data/weather.db
+      - run: python tools/weather_backtest.py data/weather.db
