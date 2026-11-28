@@ -540,7 +540,7 @@ sold or settled" shows profit today and over the last 7 days, and each closed
 bet's result. The app only reads your account; selling is always yours to do on
 Kalshi.
 
-## How the weather chance is worked out (v2, v3)
+## How the weather chance is worked out (v2, v3, v4)
 
 The first week showed the app ran 3-4°F too cold and far too sure of itself,
 while Kalshi's own prices were much closer. So since v2:
@@ -568,7 +568,7 @@ while Kalshi's own prices were much closer. So since v2:
    hourly reports' remarks. That replaces the flat half-degree bump.
 6. **Each city's lean** (`forecast.learn_bias`): the average of the last 30 days'
    misses (official high minus the forecast the evening before), pulled toward 0
-   with few days, at most 4°F, off until 7 settled days. Shown under "Weather checks".
+   with few days, at most 4°F, off until 3 settled days (7 before v4). Shown under "Weather checks".
 7. **Same-day ceiling** (`forecast.ceiling`): from past days, how far above the
    best reading so far each city's high ended up at this hour. Mixed in once 15
    past days back it, with at most half the say.
@@ -577,6 +577,31 @@ while Kalshi's own prices were much closer. So since v2:
    station the app reads, or changed in the last 3 days. Two backtests say Kalshi
    moved daily highs to The Weather Company in August 2026; Kalshi's help page
    still says NWS. This check will show which.
+
+### Since v4 (Nov 28)
+
+A study of every settled weather market so far (210 markets, 5 cities) found
+Kalshi's price closer to the truth than the app at every size of disagreement,
+and the app's day-before picks losing money. Three reasons, three fixes:
+
+9. **Readings vs official high, per station** (`forecast.official_high.learn`):
+   the +1°F gap in 5 is for stations that report once an hour (New York). Chicago,
+   Miami, Austin and Denver report about every 5 minutes, and there the official
+   high matched the best reading or came in 1°F under it, never above. Each station
+   now learns its own gap from its last 60 settled days, starting from the default
+   for its kind (`vs_hourly` or `vs_five_minute`).
+10. **Each city's typical miss** (`forecast.learn_spread`): the day-before spread
+    was 2.8°F for every city; the app's own misses ran 1.4-2.0°F. Too wide made
+    cheap long shots look like bargains (they won 8%). Each city's day-before
+    width is now learned from those misses, pulled toward 2°F with few days, never
+    under 1.2°F.
+11. **No weather bets under 20¢** (`picks.weather_min_price_cents`).
+
+Replayed on the saved prices (first time each market would have been a pick,
+10 contracts each): the old rules made 65 picks, won 35%, -$16.40; the v4 rules
+make 47, won 47%, +$24.59. That's 7 days of data, so it's a direction, not proof.
+The same-day 5-minute fix couldn't be replayed and isn't in those numbers.
+`tools/weather_backtest.py` reruns it on the saved database.
 
 `python run.py review` (or a manual run with "scorecard only" ticked) prints how
 each source has done, and which blend of app and Kalshi would have been most

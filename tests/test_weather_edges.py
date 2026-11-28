@@ -161,5 +161,66 @@ class OnSampleData(unittest.TestCase):
             self.assertIn("Long-shot No test", page)
 
 
+class V4StationAndWidth(unittest.TestCase):
+    def test_learned_spread_needs_days_shrinks_and_has_a_floor(self):
+        self.assertIsNone(we.learned_spread([("d", 1.0)] * 2))
+        # Misses of +1 and -1 (spread 1.0) with 4 days, pulled toward 2.0 as if 5 more days.
+        sd = we.learned_spread([("a", 1.0), ("b", -1.0)] * 2)
+        self.assertAlmostEqual(sd, ((4 * 1.0 + 5 * 4.0) / 9) ** 0.5)
+        self.assertEqual(we.learned_spread([("d", 0.0)] * 40), 1.2)
+        self.assertEqual(we.learned_spread([("a", 9.0), ("b", -9.0)] * 20), 4.0)
+
+    def test_five_minute_station_starts_from_its_own_default(self):
+        offs, kind = we.station_offsets({}, 100)
+        self.assertEqual(kind, "5-minute")
+        self.assertAlmostEqual(offs[0], 0.5)
+        self.assertAlmostEqual(offs[-1], 0.25)
+        offs, kind = we.station_offsets({}, 20)
+        self.assertEqual(kind, "hourly")
+        self.assertAlmostEqual(offs[1], 0.51)
+
+    def test_station_learns_from_its_days(self):
+        # Ten days where the official high came in 1F under the best reading.
+        offs, _ = we.station_offsets({-1: 10}, 100, shrink_days=10)
+        self.assertAlmostEqual(offs[-1], (10 + 10 * 0.25) / 20)
+        self.assertAlmostEqual(sum(offs.values()), 1)
+
+    def test_reading_gaps_counts_each_settled_day(self):
+        db = DB(":memory:")
+        db.x("INSERT INTO market_snapshots (category, city, ticker, market_date) VALUES ('weather','New York','T1','2026-11-20')")
+        db.x("INSERT INTO settlements VALUES ('T1','E','no','58','x')")
+        for i in range(60):   # 5-minute readings from 10 AM local, best 58.6
+            t = datetime(2026, 11, 20, 15, tzinfo=timezone.utc) + timedelta(minutes=5 * i)
+            db.x("INSERT INTO observations (city, station, obs_time, temp_f) VALUES (?,?,?,?)",
+                 ("New York", "KNYC", t.isoformat(), 58.6 if i == 30 else 55.0))
+        gaps, per = we.reading_gaps(db, NY, -5, datetime(2026, 11, 22, tzinfo=timezone.utc))
+        self.assertEqual(gaps, {-1: 1})
+        self.assertEqual(per, 60)
+        offs, kind = we.station_offsets(gaps, per)
+        self.assertEqual(kind, "5-minute")
+        self.assertGreater(offs[-1], 0.25)
+
+    def test_weather_has_a_20c_floor_and_v4_notes_show(self):
+        import os
+        import tempfile
+        from kweather.demo import FakeHttp
+        from kweather.pipeline import Updater
+        cfg = load_config()
+        self.assertEqual(cfg["picks"]["weather_min_price_cents"], 20)
+        cities = [dict(c, enabled=c["name"] == "New York") for c in cfg["cities"]]
+        cfg = dict(cfg, cities=cities)
+        with tempfile.TemporaryDirectory() as d:
+            db = DB(os.path.join(d, "t.db"))
+            now = datetime(2026, 11, 20, 19, 0, tzinfo=timezone.utc)
+            up = Updater(cfg, FakeHttp(now, cities), db, now_utc=now)
+            up.run()
+            self.assertEqual(up.problems, [])
+            self.assertIn("New York", up.weather_notes["offsets"])
+            self.assertIn("New York", up.weather_notes["spread"])
+            low = db.q("""SELECT COUNT(*) n FROM evaluations WHERE category='weather' AND flagged=1
+                          AND price < 0.20""")[0]["n"]
+            self.assertEqual(low, 0)
+
+
 if __name__ == "__main__":
     unittest.main()
