@@ -1156,10 +1156,11 @@ var nb=document.getElementById('newbets'),nbBusy=false,nbOff=false;
 function mk(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;}
 function hhmm(ms){try{return new Date(ms).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});}catch(e){return '';}}
 function cnt(n){return Math.abs(n-Math.round(n))<0.01?String(Math.round(n)):n.toFixed(2);}
-function markPick(tk,side){
+function markPick(tk,side,waiting){
   document.querySelectorAll('.pick[data-live="pick"]').forEach(function(el){
     if(el.dataset.tk!==tk||el.dataset.side!==side||q(el,'.prmine.held'))return;
-    var m=q(el,'.prm'),old=q(el,'.prmine'),row=mk('span','prmine held');row.appendChild(mk('span','mine','✓ You bet this (just now)'));
+    var m=q(el,'.prm'),old=q(el,'.prmine'),row=mk('span','prmine held');
+    row.appendChild(mk('span','mine',waiting?'⏳ Your order is waiting to fill (just now)':'✓ You bet this (just now)'));
     if(old)old.remove();if(m)m.insertBefore(row,q(m,'.livenote'));
     var box=el.parentElement,day=el.closest('.day');
     if(box&&day&&(box.classList.contains('notbet')||box.classList.contains('skip'))){var bet=q(day,'.sortable.bet');
@@ -1199,7 +1200,7 @@ function showNew(d){
   (d.orders||[]).forEach(function(o){any=true;
     var row=mk('div','betrow'),l=mk('div','bl');l.appendChild(mk('div','bh',o.title||o.tk));
     l.appendChild(mk('div','muted','⏳ Waiting to fill: '+(o.action==='sell'?'sell ':'')+cnt(o.n)+' '+o.side.toUpperCase()+(o.price!=null?' at '+c(o.price):'')));
-    row.appendChild(l);nb.appendChild(row);});
+    row.appendChild(l);nb.appendChild(row);if(o.action!=='sell')markPick(o.tk,o.side,true);});
   nb.appendChild(mk('p','muted',any?'Checked '+hhmm(Date.parse(d.at))+'. The sell-or-hold call and results come with the next update.'
     :'No new bets since the last update. Checked '+hhmm(Date.parse(d.at))+'; this checks your account every minute while the page is open.'));
   nb.hidden=false;

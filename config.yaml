@@ -334,6 +334,10 @@ props:
   min_books: 2                 # sportsbooks that must list the same line
   min_ev_cents: 5              # smallest expected gain per contract, after fees
   max_picks_per_player: 1      # per game: picks on one player mostly win or lose together
+  # The app's chance on a No (under) has run high: across 189 settled No props it
+  # said 82%, they won 76%, Kalshi's prices said 71%. This keeps 70% of the app's
+  # gap over Kalshi's price on a No (1 = trust it fully). Yes props are untouched.
+  no_trust: 0.7
   # Kalshi's ladders (5+, 10+, 15+...) rarely match a book's line exactly. When
   # they don't, the app stretches the nearest book line to Kalshi's rung with a
   # rough bell curve, only for rungs close to that line, and asks for a bigger gap.

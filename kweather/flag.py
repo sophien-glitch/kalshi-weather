@@ -62,8 +62,11 @@ def describe(side, city, date_str, label, prob, p_yes, price, fee, ev_cents, ctx
     return s
 
 
-def evaluate(market, p_yes, ctx, picks_cfg, describe_fn=None, min_ev_cents=None, likely=True):
+def evaluate(market, p_yes, ctx, picks_cfg, describe_fn=None, min_ev_cents=None, likely=True, no_trust=None):
     """Returns two evaluations (Yes and No) for one market.
+    no_trust (0 to 1), when given, pulls the No side's chance part of the way back
+    toward Kalshi's price: 1 keeps the app's chance, 0 would be Kalshi's own. Player
+    props use it because their No chances ran higher than they won.
     describe_fn(side, prob, price, fee, ev_cents) writes the reason for a pick
     (weather's wording is used when it's not given). min_ev_cents overrides
     the weather bar, for sports and combos.
@@ -94,6 +97,9 @@ def evaluate(market, p_yes, ctx, picks_cfg, describe_fn=None, min_ev_cents=None,
         ("no", 1 - p_yes, no_ask, market.get("no_ask_size")),
     ]
     for side, prob, price, size in sides:
+        if side == "no" and no_trust is not None and price is not None and 0 < price < 1:
+            w = min(max(float(no_trust), 0.0), 1.0)
+            prob = price + w * (prob - price)
         ev = {"side": side, "prob": prob, "price": price, "fee": None, "ev_cents": None,
               "contracts_available": size, "flagged": 0, "skip_reason": None, "reason": None}
         if price is None or price <= 0 or price >= 1:
