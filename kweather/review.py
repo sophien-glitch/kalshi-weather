@@ -243,6 +243,10 @@ def run_review(db, cfg, out=print):
             f"{' (app pick)' if r['followed_pick'] else ''}")
     _big_gaps(db, out)
     _vs_market(db, out)
+    try:
+        _probe_wncaab(db, out)
+    except Exception as e:  # probe only
+        out(f"WPROBE failed: {e}")
     out("=== End of scorecard ===")
 
 
@@ -297,3 +301,30 @@ def _vs_market(db, out):
     out("-- Your bets held to the end: win rate vs the price you paid --")
     for k, d in sorted(my_bets_vs_price(db).items()):
         out(f"  {k}: {d['n']} held, won {d['win_rate']:.0%}, paid {d['paid']:.0%} on average")
+
+
+def _probe_wncaab(db, out):
+    import json as _j, zlib as _z, collections as _c
+    from .sources.odds import consensus as _cons
+    for r in db.q("SELECT * FROM sports_meta"):
+        out(f"WMETA {dict(r)}")
+    for r in db.q("""SELECT key, substr(fetched_at,1,13) h, COUNT(*) n FROM raw_responses WHERE source='odds_api'
+                     AND fetched_at>='2026-11-27' GROUP BY 1,2 ORDER BY 1,2"""):
+        out(f"WFETCH {dict(r)}")
+    for r in db.q("""SELECT league, MAX(fetched_at) f, COUNT(*) n FROM sports_odds GROUP BY league"""):
+        out(f"WODDS {dict(r)}")
+    rows = db.q("""SELECT fetched_at, body FROM raw_responses WHERE source='odds_api' AND key='basketball_wncaab'
+                   ORDER BY id DESC LIMIT 1""")
+    if not rows:
+        out("WRAW none ever saved"); return
+    evs = _j.loads(_z.decompress(rows[0]["body"]))
+    books = _c.Counter(len(e.get("bookmakers") or []) for e in evs)
+    ok = sum(1 for e in evs if _cons(e, 3)[0])
+    out(f"WRAW at {rows[0]['fetched_at']}: {len(evs)} events, books per event {sorted(books.items())}, "
+        f"{ok} with 3+ books")
+    for e in evs[:5]:
+        out(f"WEV {e.get('commence_time')} {e.get('away_team')} at {e.get('home_team')} books={len(e.get('bookmakers') or [])}")
+    k = db.q("""SELECT label, event_ticker FROM market_snapshots WHERE series='KXNCAAWBGAME'
+                ORDER BY rowid DESC LIMIT 6""")
+    for r in k:
+        out(f"WK {dict(r)}")
