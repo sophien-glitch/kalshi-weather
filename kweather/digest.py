@@ -2123,7 +2123,10 @@ def render_picks(g, cfg, today):
              f"<b>Limit</b>: Kalshi's price, or {int(oc.get('under_cents', 1))}¢ under it when the edge is under "
              f"{float(oc.get('thin_edge_cents', 5)):g}¢ (that order may fill later or not at all). "
              "<b>Expires</b>: pick At the event start for games and props, so an order that hasn't filled "
-             "cancels when the game starts.</p>")
+             "cancels when the game starts. "
+             f"<b>How many</b>: full picks always show. When a day has fewer than "
+             f"{int(((cfg.get('picks') or {}).get('smaller') or {}).get('aim', 12))}, smaller bets fill it up to "
+             "that many, and ones you already bet count. Each day has its own count.</p>")
     h.append("<p class='muted' data-pane='picks:have' hidden>Picks already in your Kalshi account. "
              "<b>Still a pick</b>: still on the list at Kalshi's price now. <b>Don't buy more</b>: it dropped "
              "off the list, so don't add to it; keeping or selling is your call.</p>")
