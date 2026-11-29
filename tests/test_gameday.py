@@ -109,6 +109,18 @@ class Matching(unittest.TestCase):
         cbb = [p for u, p in up.http.calls if "mens-college" in u]
         self.assertEqual(cbb[0]["groups"], "50")
 
+    def test_player_bet_knows_its_team(self):
+        from kweather.sources.sgo import norm_name
+        self.db.x("""INSERT INTO player_games (league, game_id, game_date, player_id, player, norm, team, team_name)
+                     VALUES ('NBA','g1','2026-11-26','p1','Michael Porter Jr.',?,'BKN','Brooklyn Nets')""",
+                  (norm_name("Michael Porter Jr."),))
+        self.bet("a", "KXNBA3PT-26NOV28BKNCHA-BKNMPORTER17-3", "no", "Michael Porter Jr.: 3+", 0.41, 3)
+        self.bet("b", "KXNBAPTS-26NOV28BOSNYK-BOSJBROWN7-25", "yes", "Jaylen Brown: 25+", 0.55, 1)
+        gameday.refresh(Up(self.db))
+        by = {b["tk"]: b for b in gameday.load(self.db)["bets"]}
+        self.assertEqual(by["KXNBA3PT-26NOV28BKNCHA-BKNMPORTER17-3"]["mine"], "away")   # Nets are the away team
+        self.assertIsNone(by["KXNBAPTS-26NOV28BOSNYK-BOSJBROWN7-25"]["mine"])          # no box score yet: the live one fills it in
+
     def test_waiting_order_counts(self):
         self.db.x("""INSERT INTO waiting_orders (ticker, title, side, action, price, remaining)
                      VALUES (?,?,?,?,?,?)""", ("KXNBA3PT-26NOV28BKNCHA-BKNMPORTER17-3", "x", "no", "buy", 0.40, 2))
