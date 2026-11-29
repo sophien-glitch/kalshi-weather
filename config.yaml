@@ -234,6 +234,8 @@ picks:
     shares: 1                  # everything else, and any pick with a warning
     thin_edge_cents: 5         # an edge under this...
     under_cents: 1             # ...asks this much under Kalshi's price
+    price_drop_cents: 3        # price fell this much since first shown: warning and 1 share
+                               # (those won 7 of 14 to Nov 28, about 11 expected)
   smaller:
     enabled: true
     aim: 20                    # bets on show per day, counting regular picks (12 until Nov 28)

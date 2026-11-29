@@ -580,7 +580,7 @@ details.prow:last-child,details.brow:last-child{border-bottom:0}
 .flags{display:flex;gap:4px;flex-wrap:wrap;margin-top:3px}
 .flag{display:inline-block;font-size:11px;font-weight:750;border-radius:999px;padding:1px 8px}
 .flag-small,.flag-have{background:var(--accentbg);color:var(--accent)}.flag-have{background:var(--goodbg);color:var(--good)}
-.flag-ls,.flag-weak,.flag-stop{background:var(--warnbg);color:var(--warn)}
+.flag-ls,.flag-weak,.flag-stop,.flag-drop{background:var(--warnbg);color:var(--warn)}
 .prk .newb{margin-left:6px;padding:0 7px;font-size:10px}
 .tgrp{font-size:12px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.04em;padding:12px 0 2px;border-bottom:1px solid var(--line)}
 .tgrp.tgame{color:var(--ink);text-transform:none;letter-spacing:0;font-size:13px}
@@ -1133,6 +1133,21 @@ function gone(el){
     g.hidden=false;g.textContent=n+(n===1?' pick':' picks')+' left the list because Kalshi closed '+(n===1?'its market':'their markets')+' (usually when the game starts).';}
   if(window.kwSeg)window.kwSeg();
 }
+// A pick Kalshi's price has moved past (no longer worth it) moves from Bet now to Skipped,
+// since you can't act on it, and back if the price comes back before the next update.
+var moved=false;
+function park(el,off){
+  var day=el.closest('.day'),box=el.parentElement;if(!day||!box)return;
+  if(off&&box.classList.contains('notbet')){var s=q(day,'.sortable.skip');if(s){el.dataset.parked='1';s.appendChild(el);moved=true;}}
+  else if(!off&&el.dataset.parked==='1'&&box.classList.contains('skip')){var n=q(day,'.sortable.notbet');
+    if(n){delete el.dataset.parked;n.appendChild(el);moved=true;}}
+}
+function settle(){
+  if(!moved)return;moved=false;
+  document.querySelectorAll('#picks .day').forEach(function(d){var w=q(d,'.nowc'),b=q(d,'.sortable.notbet');
+    if(w&&b)w.textContent=b.querySelectorAll('[data-live]:not([hidden])').length;});
+  if(window.kwSort)window.kwSort();if(window.kwSeg)window.kwSeg();
+}
 var lastPrices={};
 window.kwPrices=function(){apply(lastPrices);};
 function apply(prices){
@@ -1150,15 +1165,20 @@ function apply(prices){
       if(!open){gone(el);return;}
       if(ask==null||ask<=0||ask>=1){note(el,'No one is selling this right now.',true);return;}
       set(el,'.lc',c(ask));set(el,'.lp',pct(ask));
+      var first=el.dataset.first?Number(el.dataset.first):null,od0=q(el,'.prord'),
+        need=od0?Number(od0.dataset.drop||3):3,fell=first!=null?Math.round((first-ask)*100):0,low=!!od0&&fell>=need;
+      var fd=q(el,'.fdrop');if(fd){fd.hidden=!low;set(fd,'.flag-drop','Price fell '+fell+'¢');}
       var ev=prob-ask-fee(ask,10),ten=ev*10/ask;
       set(el,'.lg',money(ten));
       el.querySelectorAll('.lg').forEach(function(g){g.className='lg '+(ten>=0?'won':'lost');});
       var ec=ev*100;set(el,'.le',ev>0?'+'+(ec>=1?Math.round(ec):ec.toFixed(1))+'¢ edge':'no edge now');
       var od=q(el,'.prord');
       if(od){var lc=Math.round(ask*100)-(ec<Number(od.dataset.thin)?Number(od.dataset.under):0);
-        od.textContent='Shares '+od.dataset.n+' · Limit '+Math.max(1,lc)+'¢'+(od.dataset.exp?' · Expires '+od.dataset.exp:'');}
-      if(ev<=0){el.classList.add('stale');note(el,'At '+c(ask)+' it’s no longer worth it (it was a pick at '+c(was)+').',true);}
-      else{el.classList.remove('stale');note(el,Math.abs(ask-was)>=0.01?'Price now '+c(ask)+', was '+c(was)+'.':'',false);}
+        od.textContent='Shares '+(low?1:od.dataset.n)+' · Limit '+Math.max(1,lc)+'¢'+(od.dataset.exp?' · Expires '+od.dataset.exp:'');}
+      if(ev<=0){el.classList.add('stale');note(el,'At '+c(ask)+' it’s no longer worth it (it was a pick at '+c(was)+').',true);park(el,true);}
+      else{el.classList.remove('stale');park(el,false);
+        note(el,low?'Price fell to '+c(ask)+' from '+c(first)+' since first shown. That often means news, so 1 share only.':
+          Math.abs(ask-was)>=0.01?'Price now '+c(ask)+', was '+c(was)+'.':'',low);}
     }else{
       var bid=yes?m.yb:m.nb,n=Number(el.dataset.n)||0,paid=el.dataset.paid===''?null:Number(el.dataset.paid);
       if(m.result==='yes'||m.result==='no'){set(el,'.ls',m.result===el.dataset.side?'Settled: won':'Settled: lost');set(el,'.lgain','');return;}
@@ -1172,6 +1192,7 @@ function apply(prices){
     (el.dataset.legs||'').split(',').forEach(function(t){
       var m=prices[t];if(m&&m.status&&m.status!=='active'&&m.status!=='open')el.hidden=true;});
   });
+  settle();
 }
 function refresh(){
   if(busy||document.hidden)return;
@@ -1200,7 +1221,7 @@ function markPick(tk,side,waiting){
     if(old)old.remove();if(m)m.insertBefore(row,q(m,'.livenote'));
     var box=el.parentElement,day=el.closest('.day');
     if(box&&day&&(box.classList.contains('notbet')||box.classList.contains('skip'))){var bet=q(day,'.sortable.bet');
-      if(bet){bet.appendChild(el);if(window.kwSort)window.kwSort();if(window.kwSeg)window.kwSeg();}}
+      if(bet){delete el.dataset.parked;bet.appendChild(el);if(window.kwSort)window.kwSort();if(window.kwSeg)window.kwSeg();}}
   });
 }
 function isPick(tk,side){
@@ -1294,6 +1315,9 @@ def _live_attrs(p, kind):
     if kind == "pick":
         a += (f" data-prob='{p['prob']:.4f}' data-price='{p['price']:.4f}'"
               f" data-key='{E((p['ticker'] or '') + '|' + (p['side'] or ''))}'")
+        keys = p.keys() if hasattr(p, "keys") else []
+        if "logged_price" in keys and p["logged_price"] is not None:
+            a += f" data-first='{p['logged_price']:.4f}'"
     return a
 
 
@@ -1347,6 +1371,19 @@ def order_plan(p, cfg, kind, warn=False):
     limit = max(1, price - under)
     expires = "At the event start" if p["category"] in ("sports", "props", "tennis") else None
     return n, limit, expires
+
+
+def price_fall_cents(p, cfg):
+    """How many cents Kalshi's price for this side has fallen since the app first showed the
+    pick, when that's at least picks.order.price_drop_cents (3); else 0. A drop like that often
+    means news the app hasn't caught yet: such picks won 7 of 14 to Nov 28, about 11 expected."""
+    keys = p.keys() if hasattr(p, "keys") else []
+    first = p["logged_price"] if "logged_price" in keys else None
+    if first is None or p["price"] is None:
+        return 0
+    need = int(((cfg.get("picks") or {}).get("order") or {}).get("price_drop_cents", 3))
+    fell = round((first - p["price"]) * 100)
+    return fell if fell >= need else 0
 
 
 def order_words(n, limit, expires):
@@ -1432,11 +1469,19 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
     flag_html = "".join(f"<span class='flag flag-{c}'>{E(t)}</span>" for c, t in flags)
     note = _mine_note(p["ticker"], side, mine)
     order = ""
+    fell = price_fall_cents(p, cfg) if kind in ("pick", "small", "likely") else 0
+    drop_html = ""
     if kind in ("pick", "small", "likely"):
         warn = bool(long_shot or weak or thin_market(p, cfg) or big_gap(p, cfg))
-        n, limit, expires = order_plan(p, cfg, kind, warn)
+        # data-n is the shares before any price-drop warning, so the live prices can put the
+        # 1-share rule on or take it off as Kalshi's price moves between updates.
+        n_base = order_plan(p, cfg, kind, warn)[0]
+        n, limit, expires = order_plan(p, cfg, kind, warn or bool(fell))
         oc = (cfg.get("picks") or {}).get("order") or {}
-        order = (f"<span class='prord' data-n='{n}' data-under='{int(oc.get('under_cents', 1))}'"
+        drop_html = (f"<span class='flags fdrop'{'' if fell else ' hidden'}>"
+                     f"<span class='flag flag-drop'>Price fell {fell}¢</span></span>")
+        order = (f"<span class='prord' data-n='{n_base}' data-drop='{int(oc.get('price_drop_cents', 3))}'"
+                 f" data-under='{int(oc.get('under_cents', 1))}'"
                  f" data-thin='{float(oc.get('thin_edge_cents', 5)):g}' data-exp='{E(expires or '')}'>"
                  f"{E(order_words(n, limit, expires))}</span>")
     h = [f"<details class='pick prow{' was' if dropped else ''}'{_live_attrs(p, 'pick')} data-new='{new}'"
@@ -1448,6 +1493,7 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
          f"<span class='prsub'>App {_pct(p['prob'])} vs Kalshi <span class='lp'>{_pct(p['price'])}</span></span>"
          + order
          + (f"<span class='flags'>{flag_html}</span>" if flag_html else "")
+         + drop_html
          + (f"<span class='prmine{' held' if held else ''}'>{note}</span>" if note else "")
          + "<span class='livenote' hidden></span></span>"
          f"<span class='prr'><span class='side {side}'>{side.upper()} <span class='lc'>{_c(p['price'])}</span></span>"
@@ -1496,6 +1542,11 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
     thin = thin_market(p, cfg)
     if thin:
         h.append(thin)
+    if fell:
+        h.append(f"<div class='caution'>⚠️ Kalshi's price fell {fell}¢ since the app first showed it at "
+                 f"{_c(p['logged_price'])}. A drop like that often means news the app hasn't caught yet, like an "
+                 "injury or a lineup change, and picks like this have won less often than the app expected. "
+                 "1 share only, or skip it.</div>")
     reason = p["reason"] if "reason" in keys else ""
     if reason or "logged_run" in keys:
         h.append(f"<details class='why'><summary>Why the app likes it</summary><p>{E(reason or '')}</p>")
@@ -2185,11 +2236,14 @@ def render_picks(g, cfg, today):
     h.append("<p class='muted' data-pane='picks:now'>Each pick shows what to enter on Kalshi. "
              f"<b>Shares</b>: {int(oc.get('no_props_shares', 3))} on No player props, "
              f"{int(oc.get('no_props_smaller_shares', 2))} on smaller No props, "
-             f"{int(oc.get('shares', 1))} on everything else or anything with a warning. "
+             f"{int(oc.get('shares', 1))} on everything else or anything with a warning, including a price that "
+             f"fell {int(oc.get('price_drop_cents', 3))}¢ or more since the app first showed it. "
              f"<b>Limit</b>: Kalshi's price, or {int(oc.get('under_cents', 1))}¢ under it when the edge is under "
              f"{float(oc.get('thin_edge_cents', 5)):g}¢ (that order may fill later or not at all). "
              "<b>Expires</b>: pick At the event start for games and props, so an order that hasn't filled "
              "cancels when the game starts. "
+             "<b>No longer worth it</b>: if Kalshi's price moves so a pick no longer beats it, the pick moves "
+             "to Skipped right away, and back here if the price comes back. "
              f"<b>How many</b>: full picks always show. When a day has fewer than "
              f"{int(((cfg.get('picks') or {}).get('smaller') or {}).get('aim', 12))}, smaller bets fill it up to "
              "that many, and ones you already bet count. Each day has its own count.</p>")
@@ -2197,7 +2251,8 @@ def render_picks(g, cfg, today):
              "<b>Still a pick</b>: still on the list at Kalshi's price now. <b>Don't buy more</b>: it dropped "
              "off the list, so don't add to it; keeping or selling is your call.</p>")
     h.append("<p class='muted' data-pane='picks:skip' hidden>These dropped off the list before you bet them, "
-             "so don't buy them now. They still count in the app's record at the price first shown.</p>")
+             "or Kalshi's price moved so they're no longer worth it, so don't buy them now. They still count in "
+             "the app's record at the price first shown.</p>")
     for v, msg in (("now", "Nothing to bet right now. New picks come with the next update."),
                    ("have", "None of these picks are in your Kalshi account yet."),
                    ("skip", "Nothing skipped: no pick dropped off before you bet it.")):
@@ -2210,7 +2265,8 @@ def render_picks(g, cfg, today):
     for d, groups in plan:
         nn, nh = len(groups["now"]), len(groups["have"])
         new = sum(1 for p, k in groups["now"] if _is_new(p))
-        words = f"{nn} to bet" + (f" · {nh} you have" if nh else "") + f" · <span class='newc'>{new}</span> new"
+        words = (f"<span class='nowc'>{nn}</span> to bet" + (f" · {nh} you have" if nh else "")
+                 + f" · <span class='newc'>{new}</span> new")
         h.append(f"<div class='day{'' if nn else ' segoff'}' data-segday='picks'>{_day_head(d, today, words)}")
         for v in ("now", "have", "skip"):
             h.append(f"<div class='sortable {cls_of[v]}' data-pane='picks:{v}'{'' if v == 'now' else ' hidden'}>")
