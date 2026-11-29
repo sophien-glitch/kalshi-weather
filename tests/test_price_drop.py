@@ -39,6 +39,18 @@ class PriceDrop(unittest.TestCase):
         self.assertIn("data-n='3'", h)          # live prices can lift the warning if the price recovers
         self.assertIn("data-first='0.8700'", h)
 
+    def test_drop_the_app_cannot_explain(self):
+        h = self.page(prop(logged_prob=0.88))       # app's chance didn't move
+        self.assertIn("the app's own chance didn't move (88%)", h)
+        self.assertIn("may be news the app hasn't caught yet", h)
+        self.assertIn("data-firstprob='0.8800'", h)
+
+    def test_drop_the_books_explain(self):
+        h = self.page(prop(logged_prob=0.91))       # app fell 91% -> 88% with the price
+        self.assertIn("the app's own chance fell too, from 91% to 88%", h)
+        self.assertIn("nothing looks hidden", h)
+        self.assertIn("Shares 1 · Limit 82¢", h)    # still 1 share for now
+
     def test_no_drop_no_warning(self):
         h = self.page(prop(price=0.86))
         self.assertIn("Shares 3", h)
