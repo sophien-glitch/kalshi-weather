@@ -243,10 +243,6 @@ def run_review(db, cfg, out=print):
             f"{' (app pick)' if r['followed_pick'] else ''}")
     _big_gaps(db, out)
     _vs_market(db, out)
-    try:
-        _probe_felton(db, out)
-    except Exception as e:  # probe only
-        out(f"FPROBE failed: {e}")
     out("=== End of scorecard ===")
 
 
@@ -301,26 +297,3 @@ def _vs_market(db, out):
     out("-- Your bets held to the end: win rate vs the price you paid --")
     for k, d in sorted(my_bets_vs_price(db).items()):
         out(f"  {k}: {d['n']} held, won {d['win_rate']:.0%}, paid {d['paid']:.0%} on average")
-
-
-def _probe_felton(db, out):
-    for r in db.q("SELECT created_at, ticker, side, prob, price, ev_cents, reason FROM picks WHERE label LIKE '%Felton%' OR ticker LIKE '%FELTON%' OR reason LIKE '%Felton%'"):
-        out(f"FPICK {dict(r)}")
-    tk = [r["ticker"] for r in db.q("SELECT ticker FROM picks WHERE label LIKE '%Felton%' AND market_date='2026-11-29'")]
-    for t in tk:
-        for r in db.q("SELECT fetched_at, no_bid, no_ask, yes_bid, yes_ask, volume FROM market_snapshots WHERE ticker=? ORDER BY fetched_at", (t,)):
-            out(f"FSNAP {t} {dict(r)}")
-    for r in db.q("SELECT fetched_at, stat, line, ROUND(p_over,3) p_over, books FROM props_lines WHERE player LIKE '%Felton%' ORDER BY fetched_at, stat, line"):
-        out(f"FLINE {dict(r)}")
-    for r in db.q("SELECT fetched_at, source, player, team_name, status, note FROM injury_reports WHERE league='NFL' AND (team_name LIKE '%Vikings%' OR team_name LIKE '%Minnesota%' OR team_name LIKE '%Falcons%' OR team_name LIKE '%Atlanta%') AND fetched_at=(SELECT MAX(fetched_at) FROM injury_reports WHERE league='NFL')"):
-        out(f"FINJ {dict(r)}")
-    for r in db.q("SELECT * FROM injury_seen WHERE league='NFL' AND (norm LIKE '%addison%' OR norm LIKE '%felton%' OR norm LIKE '%jefferson%')"):
-        out(f"FSEEN {dict(r)}")
-    # every open NFL pick today: first price vs latest ask, and book chance first vs latest
-    for r in db.q("""SELECT p.ticker, p.label, p.side, p.price first_price, p.prob,
-                     (SELECT CASE WHEN p.side='no' THEN s.no_ask ELSE s.yes_ask END FROM market_snapshots s
-                      WHERE s.ticker=p.ticker ORDER BY s.fetched_at DESC LIMIT 1) last_price
-                     FROM picks p WHERE p.market_date='2026-11-29' AND p.ticker LIKE 'KXNFL%' AND p.result IS NULL"""):
-        d = dict(r)
-        if d["last_price"] is not None and d["first_price"] - d["last_price"] >= 0.03:
-            out(f"FDROP {d}")
