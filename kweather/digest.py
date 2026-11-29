@@ -1185,11 +1185,12 @@ function apply(prices){
           Math.abs(ask-was)>=0.01?'Price now '+c(ask)+', was '+c(was)+'.':'',low);}
     }else{
       var bid=yes?m.yb:m.nb,n=Number(el.dataset.n)||0,paid=el.dataset.paid===''?null:Number(el.dataset.paid);
-      if(m.result==='yes'||m.result==='no'){set(el,'.ls',m.result===el.dataset.side?'Settled: won':'Settled: lost');set(el,'.lgain','');return;}
+      var cp=el.dataset.compact==='1';  // Game day: what it's worth now and the gain, top right
+      if(m.result==='yes'||m.result==='no'){set(el,'.ls',(cp?'':'Settled: ')+(m.result===el.dataset.side?(cp?'Won':'won'):(cp?'Lost':'lost')));set(el,'.lgain','');return;}
       if(!bid){set(el,'.ls','No buyers now');set(el,'.lgain','');return;}
-      set(el,'.ls','Sells for '+c(bid));
+      set(el,'.ls',cp&&n?'$'+(bid*n).toFixed(2):'Sells for '+c(bid));
       if(paid!=null&&n){var v=(bid-fee(bid,n)-paid)*n,e=q(el,'.lgain');
-        if(e)e.innerHTML='<span class="'+(v>=0?'won':'lost')+'">'+money(v)+' if sold</span>';}
+        if(e)e.innerHTML='<span class="'+(v>=0?'won':'lost')+'">'+money(v)+(cp?'':' if sold')+'</span>';}
     }
   });
   document.querySelectorAll('.cbuild').forEach(function(el){
