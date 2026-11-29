@@ -305,12 +305,10 @@ def _vs_market(db, out):
 
 def _probe_meyers(db, cfg, out):
     rows = db.q("SELECT created_at, market_date, ticker, event_ticker, side, prob, price, ev_cents, label, result FROM picks WHERE label LIKE '%Meyers%' OR ticker LIKE '%MEYERS%' ORDER BY created_at")
-    tk, evs = [], set()
+    tk = []
     for r in rows:
         out(f"MPICK {dict(r)}")
         tk.append(r["ticker"])
-        if r["event_ticker"]:
-            evs.add(r["event_ticker"])
     for r in db.q("SELECT fetched_at, stat, line, ROUND(p_over,3) p_over, books FROM props_lines WHERE player LIKE '%Meyers%' ORDER BY fetched_at DESC LIMIT 12"):
         out(f"MLINE {dict(r)}")
     from .http import Http
@@ -319,6 +317,7 @@ def _probe_meyers(db, cfg, out):
     for t in dict.fromkeys(tk):
         m = k.market(t)
         out(f"MMKT {t} " + str({x: m.get(x) for x in ("status", "title", "yes_sub_title", "no_sub_title", "subtitle", "close_time", "expected_expiration_time", "yes_ask_dollars", "no_ask_dollars", "volume", "rules_primary")}))
+    evs = {t.rsplit("-", 1)[0] for t in tk}
     for ev in evs:
         for m in k.event_markets(ev):
             if "MEYERS" in (m.get("ticker") or "").upper() or "Meyers" in (m.get("title") or "") + (m.get("yes_sub_title") or ""):
