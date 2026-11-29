@@ -78,7 +78,7 @@ def gather(db, cfg):
     run = run[0]
     rid = run["id"]
     notes = json.loads(run["notes"] or "{}")
-    pick_sql = """SELECT e.*, p.price AS logged_price, p.created_at AS logged_at,
+    pick_sql = """SELECT e.*, p.price AS logged_price, p.prob AS logged_prob, p.created_at AS logged_at,
                     p.run_id AS logged_run, p.tier AS tier, w.app_yes, w.market_yes,
                     k.yes_bid AS k_yes_bid, k.yes_ask AS k_yes_ask, k.no_bid AS k_no_bid,
                     k.no_ask AS k_no_ask, k.volume AS k_volume
@@ -1177,7 +1177,11 @@ function apply(prices){
         od.textContent='Shares '+(low?1:od.dataset.n)+' · Limit '+Math.max(1,lc)+'¢'+(od.dataset.exp?' · Expires '+od.dataset.exp:'');}
       if(ev<=0){el.classList.add('stale');note(el,'At '+c(ask)+' it’s no longer worth it (it was a pick at '+c(was)+').',true);park(el,true);}
       else{el.classList.remove('stale');park(el,false);
-        note(el,low?'Price fell to '+c(ask)+' from '+c(first)+' since first shown. That often means news, so 1 share only.':
+        var fp=el.dataset.firstprob?Number(el.dataset.firstprob):null,
+          moved=fp!=null&&Math.round((fp-prob)*100)>=Math.max(2,fell/2);
+        note(el,low?'Price fell to '+c(ask)+' from '+c(first)+' since first shown. '+(moved?
+          'The app’s chance fell too ('+pct(fp)+' to '+pct(prob)+'), so the sportsbooks moved the same way and nothing looks hidden. 1 share for now.':
+          'The app’s chance didn’t move, so this may be news it hasn’t caught yet. 1 share only, or skip it.'):
           Math.abs(ask-was)>=0.01?'Price now '+c(ask)+', was '+c(was)+'.':'',low);}
     }else{
       var bid=yes?m.yb:m.nb,n=Number(el.dataset.n)||0,paid=el.dataset.paid===''?null:Number(el.dataset.paid);
@@ -1318,6 +1322,8 @@ def _live_attrs(p, kind):
         keys = p.keys() if hasattr(p, "keys") else []
         if "logged_price" in keys and p["logged_price"] is not None:
             a += f" data-first='{p['logged_price']:.4f}'"
+        if "logged_prob" in keys and p["logged_prob"] is not None:
+            a += f" data-firstprob='{p['logged_prob']:.4f}'"
     return a
 
 
@@ -1389,6 +1395,19 @@ def price_fall_cents(p, cfg):
     need = int(((cfg.get("picks") or {}).get("order") or {}).get("price_drop_cents", 3))
     fell = round((first - p["price"]) * 100)
     return fell if fell >= need else 0
+
+
+def app_moved_too(p, fell):
+    """For a pick whose price fell: (moved, first chance, chance now). moved is True when the
+    app's own chance fell along with the price (at least 2 points and half the price's fall),
+    which means the sportsbooks or the injury news moved the same way, so nothing looks hidden.
+    When it didn't, the drop has no reason the app can see, the kind that often means news."""
+    keys = p.keys() if hasattr(p, "keys") else []
+    first = p["logged_prob"] if "logged_prob" in keys else None
+    if not fell or first is None or p["prob"] is None:
+        return False, first, p["prob"]
+    dropped = round((first - p["prob"]) * 100)
+    return dropped >= max(2, fell / 2), first, p["prob"]
 
 
 def order_words(n, limit, expires):
@@ -1548,10 +1567,19 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
     if thin:
         h.append(thin)
     if fell:
-        h.append(f"<div class='caution'>⚠️ Kalshi's price fell {fell}¢ since the app first showed it at "
-                 f"{_c(p['logged_price'])}. A drop like that often means news the app hasn't caught yet, like an "
-                 "injury or a lineup change, and picks like this have won less often than the app expected. "
-                 "1 share only, or skip it.</div>")
+        moved, was_p, now_p = app_moved_too(p, fell)
+        if moved:
+            h.append(f"<div class='caution'>⚠️ Kalshi's price fell {fell}¢ since the app first showed it at "
+                     f"{_c(p['logged_price'])}, and the app's own chance fell too, from {_pct(was_p)} to "
+                     f"{_pct(now_p)}. That means the sportsbooks or the injury news moved the same way, so "
+                     "nothing looks hidden. 1 share for now, while we see how drops like this do.</div>")
+        else:
+            h.append(f"<div class='caution'>⚠️ Kalshi's price fell {fell}¢ since the app first showed it at "
+                     f"{_c(p['logged_price'])}, but the app's own chance didn't move"
+                     + (f" ({_pct(now_p)})" if now_p is not None else "") +
+                     ". The sportsbooks and the injury list show nothing new, so the drop may be news the app "
+                     "hasn't caught yet, like a lineup change. Picks like this have won less often than the app "
+                     "expected. 1 share only, or skip it.</div>")
     reason = p["reason"] if "reason" in keys else ""
     if reason or "logged_run" in keys:
         h.append(f"<details class='why'><summary>Why the app likes it</summary><p>{E(reason or '')}</p>")
