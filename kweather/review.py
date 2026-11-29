@@ -243,6 +243,10 @@ def run_review(db, cfg, out=print):
             f"{' (app pick)' if r['followed_pick'] else ''}")
     _big_gaps(db, out)
     _vs_market(db, out)
+    try:
+        _probe_league(db, out)
+    except Exception as e:  # probe only
+        out(f"LEAGUEPROBE failed: {e}")
     out("=== End of scorecard ===")
 
 
@@ -297,3 +301,21 @@ def _vs_market(db, out):
     out("-- Your bets held to the end: win rate vs the price you paid --")
     for k, d in sorted(my_bets_vs_price(db).items()):
         out(f"  {k}: {d['n']} held, won {d['win_rate']:.0%}, paid {d['paid']:.0%} on average")
+
+
+def _probe_league(db, out):
+    for r in db.q("""SELECT substr(ticker,1,instr(ticker,'-')-1) series, side, COALESCE(tier,'edge') tier,
+                     COUNT(*) n, SUM(result='won') w, ROUND(SUM(prob),2) exp_w, ROUND(AVG(price),3) avg_price,
+                     ROUND(SUM(pnl_dollars),2) pnl, MIN(market_date) first, MAX(market_date) last
+                     FROM picks WHERE category='props' AND result IN ('won','lost') GROUP BY 1,2,3 ORDER BY 1,2,3"""):
+        out(f"LEAGUE {dict(r)}")
+    for r in db.q("""SELECT market_date, COUNT(*) n, SUM(result='won') w, ROUND(SUM(prob),2) e, ROUND(SUM(pnl_dollars),2) pnl
+                     FROM picks WHERE category='props' AND ticker LIKE 'KXNFL%' AND side='no' AND result IN ('won','lost')
+                     GROUP BY 1"""):
+        out(f"NFLDAY {dict(r)}")
+    for r in db.q("""SELECT substr(ticker,1,instr(ticker,'-')-1) series, side, COUNT(*) n, ROUND(AVG(price),3) p,
+                     ROUND(AVG(prob),3) pr, MIN(created_at) first FROM picks WHERE market_date='2026-11-29'
+                     AND result IS NULL GROUP BY 1,2"""):
+        out(f"TODAY {dict(r)}")
+    for r in db.q("SELECT league, MAX(fetched_at) at, COUNT(*) n FROM props_lines GROUP BY 1"):
+        out(f"LINES {dict(r)}")
