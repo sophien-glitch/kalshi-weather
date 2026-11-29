@@ -301,6 +301,9 @@ def refresh(up):
         g, side = find_game(info, boards.get((info["sport"], info["date"])) or [], pt)
         if not g:
             return None, None
+        if info["kind"] == "prop":
+            sides = [x for x in ("home", "away") if _team_is(pt, g[x])]
+            side = sides[0] if len(sides) == 1 else None
         key = f"{info['sport']}|{g['id']}"
         games.setdefault(key, {"key": key, "sport": info["sport"], "id": g["id"], "start": g["start"],
                                "date": info["date"].strftime("%Y%m%d"),
@@ -316,7 +319,7 @@ def refresh(up):
             r.update(team=info["team"], mine=side)
         elif info and info["kind"] == "prop":
             r.update(player=info["player"], stat=info["stat"], stat_words=STAT_WORDS.get(info["stat"], info["stat"]),
-                     line=info["line"])
+                     line=info["line"], mine=side)
         return r
 
     out_bets = []

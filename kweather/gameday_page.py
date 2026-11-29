@@ -225,8 +225,13 @@ function winText(b){
   if(b.kind==='winner')return b.side==='yes'?(b.team||'your team')+' wins':(b.team||'that team')+' loses';
   return 'it wins';
 }
+// The player's team: from the app's box scores, or from today's live box score or injury list.
+function propTeam(b){var G=game(b.game);if(!G)return '';
+  if(b.mine&&G[b.mine])return teamName(G,b.mine);
+  var L=LIVE[b.game],p=player(L,b.player)||injury(L,b.player);if(!p||!p.t)return '';
+  return p.t===G.home.id?teamName(G,'home'):p.t===G.away.id?teamName(G,'away'):'';}
 function betName(b){
-  if(b.kind==='prop')return b.player+' '+cnt(b.line)+'+ '+b.stat_words;
+  if(b.kind==='prop'){var tn=propTeam(b);return b.player+(tn?' ('+tn+')':'')+' '+cnt(b.line)+'+ '+b.stat_words;}
   if(b.kind==='winner')return (b.team||b.label)+' to win';
   return b.label||b.tk;
 }
