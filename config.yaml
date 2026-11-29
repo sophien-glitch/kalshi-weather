@@ -231,6 +231,8 @@ picks:
   order:
     no_props_shares: 3         # No player props that are full picks (the app's best record)
     no_props_smaller_shares: 2 # No player props in Smaller bets
+    series_shares:             # full No picks in these markets get fewer shares
+      KXNFLRECYDS: 2           # NFL receiving yards: won 53 of 71 to Nov 28, about 62 expected
     shares: 1                  # everything else, and any pick with a warning
     thin_edge_cents: 5         # an edge under this...
     under_cents: 1             # ...asks this much under Kalshi's price

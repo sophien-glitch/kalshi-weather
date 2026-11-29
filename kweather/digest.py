@@ -1357,13 +1357,18 @@ def risk_line(p):
 
 def order_plan(p, cfg, kind, warn=False):
     """What to type into Kalshi for a pick: (shares, limit price in cents, expiration or None).
-    No player props have the app's best record, so full picks get 3 shares and smaller ones 2;
+    No player props have the app's best record, so full picks get 3 shares and smaller ones 2
+    (full picks in a series listed under series_shares get that many instead, e.g. 2 for NFL
+    receiving yards);
     everything else, and any pick with a warning, gets 1. A thin edge (under thin_edge_cents)
     is worth asking a cent less for; a bigger one pays Kalshi's price so it fills. Games and
     props expire at the event start, so an order that never fills cancels itself."""
     oc = (cfg.get("picks") or {}).get("order") or {}
     if p["category"] == "props" and p["side"] == "no" and not warn and kind in ("pick", "small"):
         n = int(oc.get("no_props_smaller_shares", 2)) if kind == "small" else int(oc.get("no_props_shares", 3))
+        series = ((p["ticker"] if "ticker" in p.keys() else "") or "").split("-")[0]
+        if kind == "pick" and series in (oc.get("series_shares") or {}):
+            n = min(n, int(oc["series_shares"][series]))
     else:
         n = int(oc.get("shares", 1))
     price = round((p["price"] or 0) * 100)
@@ -2234,7 +2239,10 @@ def render_picks(g, cfg, today):
     h.append("<p class='sub' id='gonenote' hidden></p>")
     oc = (cfg.get("picks") or {}).get("order") or {}
     h.append("<p class='muted' data-pane='picks:now'>Each pick shows what to enter on Kalshi. "
-             f"<b>Shares</b>: {int(oc.get('no_props_shares', 3))} on No player props, "
+             f"<b>Shares</b>: {int(oc.get('no_props_shares', 3))} on No player props"
+             + (f" ({int(oc['series_shares']['KXNFLRECYDS'])} on NFL receiving yards, which have won less "
+                "often than the app expected)" if 'KXNFLRECYDS' in (oc.get('series_shares') or {}) else "")
+             + ", "
              f"{int(oc.get('no_props_smaller_shares', 2))} on smaller No props, "
              f"{int(oc.get('shares', 1))} on everything else or anything with a warning, including a price that "
              f"fell {int(oc.get('price_drop_cents', 3))}¢ or more since the app first showed it. "

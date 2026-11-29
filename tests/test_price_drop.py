@@ -48,3 +48,16 @@ class PriceDrop(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_nfl_receiving_yards_full_pick_gets_two_shares():
+    from kweather.digest import order_plan
+    cfg = {"picks": {"order": {"no_props_shares": 3, "no_props_smaller_shares": 2, "shares": 1,
+                               "series_shares": {"KXNFLRECYDS": 2}}}}
+    base = {"category": "props", "side": "no", "price": 0.80, "ev_cents": 6}
+    rec = dict(base, ticker="KXNFLRECYDS-26NOV29-X")
+    rush = dict(base, ticker="KXNFLRSHYDS-26NOV29-X")
+    assert order_plan(rec, cfg, "pick")[0] == 2
+    assert order_plan(rec, cfg, "small")[0] == 2
+    assert order_plan(rush, cfg, "pick")[0] == 3
+    assert order_plan(rec, cfg, "pick", warn=True)[0] == 1
