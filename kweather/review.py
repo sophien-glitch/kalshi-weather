@@ -243,6 +243,10 @@ def run_review(db, cfg, out=print):
             f"{' (app pick)' if r['followed_pick'] else ''}")
     _big_gaps(db, out)
     _vs_market(db, out)
+    try:
+        _probe_meyers(db, cfg, out)
+    except Exception as e:  # probe only
+        out(f"MPROBE failed: {e}")
     out("=== End of scorecard ===")
 
 
@@ -297,3 +301,24 @@ def _vs_market(db, out):
     out("-- Your bets held to the end: win rate vs the price you paid --")
     for k, d in sorted(my_bets_vs_price(db).items()):
         out(f"  {k}: {d['n']} held, won {d['win_rate']:.0%}, paid {d['paid']:.0%} on average")
+
+
+def _probe_meyers(db, cfg, out):
+    rows = db.q("SELECT created_at, market_date, ticker, event_ticker, side, prob, price, ev_cents, label, result FROM picks WHERE label LIKE '%Meyers%' OR ticker LIKE '%MEYERS%' ORDER BY created_at")
+    tk = []
+    for r in rows:
+        out(f"MPICK {dict(r)}")
+        tk.append(r["ticker"])
+    for r in db.q("SELECT fetched_at, stat, line, ROUND(p_over,3) p_over, books FROM props_lines WHERE player LIKE '%Meyers%' ORDER BY fetched_at DESC LIMIT 12"):
+        out(f"MLINE {dict(r)}")
+    from .http import Http
+    from .sources.kalshi import KalshiClient
+    k = KalshiClient(Http("kalshi-weather-probe"), cfg["kalshi"]["base_urls"])
+    for t in dict.fromkeys(tk):
+        m = k.market(t)
+        out(f"MMKT {t} " + str({x: m.get(x) for x in ("status", "title", "yes_sub_title", "no_sub_title", "subtitle", "close_time", "expected_expiration_time", "yes_ask_dollars", "no_ask_dollars", "volume", "rules_primary")}))
+    evs = {t.rsplit("-", 1)[0] for t in tk}
+    for ev in evs:
+        for m in k.event_markets(ev):
+            if "MEYERS" in (m.get("ticker") or "").upper() or "Meyers" in (m.get("title") or "") + (m.get("yes_sub_title") or ""):
+                out(f"MEV {m.get('ticker')} {m.get('status')} {m.get('yes_sub_title')} | {m.get('title')}")
