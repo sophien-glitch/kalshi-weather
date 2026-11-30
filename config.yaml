@@ -294,6 +294,11 @@ sports:
   lookahead_hours: 48          # games starting within this many hours
   min_books: 3                 # skip games fewer sportsbooks have priced
   min_ev_cents: 2              # smallest expected gain per contract, after fees (was 4 before Nov 26)
+  # Practice only (Nov 30): Pinnacle's moneylines, read with the US books (1 more credit
+  # per league check). A game where Pinnacle's chance beats Kalshi's price by this much after
+  # the fee is logged once at that price, 1 share, and graded. Never on Bet now.
+  # Skipped while fewer than keep_credits are left this month, so real picks never run short.
+  pinnacle: {enabled: true, min_ev_cents: 2, keep_credits: 100}
   # kalshi_series: the ticker start on Kalshi. odds_sport: the league's name at the odds site.
   # Each odds check costs 1 credit, and the free plan has 500 a month. NBA every 6
   # hours, NHL every 8, the three college leagues every 12 and the NFL game-day
@@ -366,6 +371,7 @@ sports:
       kalshi_series: KXNCAAWBGAME
       odds_sport: basketball_wncaab
       odds_every_hours: 12
+      pinnacle: false            # Pinnacle rarely prices these: not worth the extra credit
       enabled: true
       # ESPN's own prediction (FPI/BPI) as a second opinion. It doesn't beat the books by
       # itself, so it never changes the chance: when it gives the team at least

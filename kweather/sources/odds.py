@@ -29,6 +29,17 @@ def fetch_h2h(http, key, sport_key, regions="us"):
     return (data if isinstance(data, list) else []), headers.get("x-requests-remaining")
 
 
+def fetch_pinnacle(http, key, sport_key):
+    """Pinnacle's moneyline odds for one league (1 credit: one bookmaker counts as one
+    region). Returns (events, credits_left or None)."""
+    data = http.get_json(f"{ODDS_BASE}/sports/{sport_key}/odds/",
+                         params={"bookmakers": "pinnacle", "markets": "h2h", "oddsFormat": "decimal",
+                                 "dateFormat": "iso"},
+                         headers={"x-api-key": key})
+    headers = getattr(http, "last_headers", None) or {}
+    return (data if isinstance(data, list) else []), headers.get("x-requests-remaining")
+
+
 def consensus(event, min_books=3):
     """Average no-vig chance for each team across books.
     Each book's two prices are turned into chances and scaled so they add to

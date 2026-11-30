@@ -192,8 +192,9 @@ class EndToEnd(unittest.TestCase):
             # yesterday's sports pick was graded from Kalshi's result
             self.assertTrue(db.q("SELECT 1 FROM picks WHERE category='sports' AND result IS NOT NULL"))
             # odds were asked for at most once per league per 4 hours
+            # (plus one Pinnacle check each, practice only)
             odds_calls = [u for u in http.calls if "the-odds-api" in u]
-            self.assertLessEqual(len(odds_calls), 2)
+            self.assertLessEqual(len(odds_calls), 4)
             path, g = write_digest(db, cfg, os.path.join(d, "p.html"))
             page = open(path).read()
             self.assertIn("You win if Philadelphia beats", page)

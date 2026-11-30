@@ -97,7 +97,7 @@ class FakeHttp:
         if "sportsgameodds" in host:
             return self._sgo(params or {}, headers or {})
         if "the-odds-api" in host:
-            return self._odds(path)
+            return self._odds(path, params.get("bookmakers"))
         if "espn.com" in host:
             return self._espn(path, params)
         if "open-meteo" in host and path.endswith("/forecast"):
@@ -283,7 +283,7 @@ class FakeHttp:
                     out.append(m)
         return out
 
-    def _odds(self, path):
+    def _odds(self, path, bookmakers=None):
         sport = path.rstrip("/").split("/")[-2]
         series = ODDS_SPORT.get(sport)
         d = self._game_day() + timedelta(days=1)
@@ -293,7 +293,8 @@ class FakeHttp:
                 continue
             s_, a, h, al, hl, af, hf, p_home, lean = g
             books = []
-            for i, key in enumerate(("draftkings", "fanduel", "betmgm", "caesars")):
+            keys = tuple(bookmakers.split(",")) if bookmakers else ("draftkings", "fanduel", "betmgm", "caesars")
+            for i, key in enumerate(keys):
                 wob = random.Random(_seed("book", key, h)).uniform(-0.01, 0.01)
                 ph, pa = p_home + wob + 0.0225, 1 - p_home - wob + 0.0225
                 books.append({"key": key, "title": key, "markets": [{"key": "h2h", "outcomes": [
