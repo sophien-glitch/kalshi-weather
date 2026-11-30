@@ -548,7 +548,8 @@ def run_props(up, run_id, environ=None):
                             c["picks"] += up.record(run_id, "props", name, m2, date, e, version)
                     if shadow is not None and ctx["fresh"] and not too_far_from_kalshi(shadow, m, est_max_gap):
                         real = next((e for e in evs if e["side"] == "no"), None)
-                        sev = next((e for e in evaluate(m2, shadow, ctx, up.cfg["picks"], min_ev_cents=est_bar,
+                        sev = next((e for e in evaluate(m2, shadow, ctx, up.cfg["picks"], describe_fn=describe,
+                                                        min_ev_cents=est_bar,
                                                         likely=False, no_trust=no_trust) if e["side"] == "no"), None)
                         if sev and real and cut_pick(sev, real, up.cfg):
                             cut_cands.append((m2, date, sev))
