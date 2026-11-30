@@ -338,12 +338,15 @@ def _probe_backtest(db, cfg, out):
                 b = min(cur, key=lambda x: (abs(x["line"] - F), -x["books"]))
                 po, _ = estimate_over(b["line"], b["p_over"], F - 0.5, SPREAD_K[stat])
                 pn, _ = estimate_over(b["line"], b["p_over"], F - 0.5, newk[stat])
-                shift = po - pn  # chance of the No falls by this much
+                shift = 0.7 * (pn - po)  # the No's chance falls by this much (no_trust keeps 70%)
                 kind = "stretched"
         app_n = r["prob"] - shift
+        ev_o = r["prob"] - r["price"] - (r["fee"] or 0.01)
         ev_n = app_n - r["price"] - (r["fee"] or 0.01)
         if kind == "stretched":
             kind = "kept" if ev_n >= 0.01 else "dropped"
+            if ev_o < 0.01:
+                kind = "was_under"
         g = agg[(ser, kind)]
         g[0] += 1; g[1] += r["result"] == "won"; g[2] += r["pnl_dollars"] or 0; g[3] += r["prob"]
         if r["created_at"] and r["created_at"] >= "2026-11-28":
