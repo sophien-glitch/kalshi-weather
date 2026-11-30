@@ -18,7 +18,8 @@ from datetime import date, datetime, timedelta, timezone
 from . import college, hockey, rest
 from .flag import about, evaluate
 from .sources.kalshi import MONTHS, parse_market
-from .sources.odds import consensus, fetch_h2h, odds_key
+from . import pinnacle
+from .sources.odds import consensus, fetch_h2h, fetch_pinnacle, odds_key
 
 MODEL_VERSION = "sportsbook-consensus-v1"
 SECOND_SCHEMA = """CREATE TABLE IF NOT EXISTS second_opinions (
@@ -222,6 +223,15 @@ def run_sports(up, run_id, environ=None):
                     up.db.x("INSERT INTO sports_odds VALUES (?,?,?,?,?,?,?,?,?)",
                             (up.now_iso, name, ev.get("id"), ev.get("commence_time"), ev["home_team"],
                              ev["away_team"], probs[ev["home_team"]], probs[ev["away_team"]], n))
+            if pinnacle.enabled(sc) and lg.get("pinnacle", True) and pinnacle.credits_ok(sc, left):
+                # Practice only: Pinnacle's prices, read at the same moment (1 more credit).
+                try:
+                    pev, pleft = fetch_pinnacle(up.http, key, lg["odds_sport"])
+                    up.db.save_raw(run_id, up.now_iso, "odds_api_pinnacle", lg["odds_sport"], pev)
+                    c["pinnacle_games"] = pinnacle.save_odds(up.db, up.now_iso, name, pev)
+                    left = pleft or left
+                except Exception as e:
+                    up.problems.append(f"{name}: Pinnacle odds unavailable ({e})")
             up.db.x("INSERT OR REPLACE INTO sports_meta VALUES (?,?,?,?)",
                     (name, up.now_iso, left, None))
             up.db.commit()
@@ -229,6 +239,7 @@ def run_sports(up, run_id, environ=None):
         odds_events = _odds_as_events(rows)
         if not odds_events:
             continue
+        pin_events = pinnacle.latest(up.db, name, since) if pinnacle.enabled(sc) else []
         fetched = datetime.fromisoformat(odds_events[0]["_fetched_at"])
         age_h = (up.now - fetched).total_seconds() / 3600
         when = fetched.astimezone(EASTERN).strftime("%I:%M %p").lstrip("0")
@@ -310,6 +321,13 @@ def run_sports(up, run_id, environ=None):
                 up.db.many("INSERT OR REPLACE INTO second_opinions VALUES (?,?,?,?)",
                            [(run_id, m["ticker"], seconds[m["label"]][0], seconds[m["label"]][1])
                             for m in ms if m["label"] in seconds])
+            if pin_events:
+                pev, pmap = match_game([m["label"] for m in ms], ms[0]["market_date"], pin_events)
+                if pev is not None:
+                    pk = pinnacle.practice_pick(ms, pmap, pev, ev, up.cfg, up.now, start)
+                    if pk:
+                        c["pinnacle_practice"] = c.get("pinnacle_practice", 0) + pinnacle.record(
+                            up.db, up.now_iso, name, ms[0]["market_date"].isoformat(), pk)
             for m in ms:
                 p = ev["_probs"][mapping[m["label"]]]
                 extra, second = seconds.get(m["label"], (0.0, ""))

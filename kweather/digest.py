@@ -160,6 +160,11 @@ def gather(db, cfg):
     except Exception:
         cut, cut_back = {}, {}
     try:
+        from . import pinnacle
+        pin = pinnacle.stats(db)
+    except Exception:
+        pin = {}
+    try:
         tennis = db.q("SELECT * FROM tennis_trials ORDER BY logged_at DESC")
     except Exception:
         tennis = []
@@ -175,7 +180,7 @@ def gather(db, cfg):
         sure = sure_things(db, rid, cfg, hidden_kinds(cfg))
     except Exception:
         sure = []
-    return {"closing": closing_grade, "paused": paused, "proven": proven, "cut": cut, "cut_back": cut_back, "likely_winners": lwin, "sure_things": sure, "orders": orders, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
+    return {"closing": closing_grade, "paused": paused, "proven": proven, "cut": cut, "cut_back": cut_back, "pinnacle": pin, "likely_winners": lwin, "sure_things": sure, "orders": orders, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
             "results": results, "totals": totals, "open": open_n, "calibration": calibration(db),
             "bets": bets, "by_cat": by_cat, "by_kind": by_kind, "by_band": by_band, "my_combos": my_combos, "odds_meta": odds_meta,
             "closest": closest, "mine": mine, "waiting": waiting, "earlier": earlier, "starts": starts,
@@ -1861,6 +1866,42 @@ def render_cut_practice(g, cfg):
     return "".join(out)
 
 
+def render_pinnacle_practice(g, cfg):
+    """Record: game winners where Pinnacle's price beat Kalshi's, tracked as practice, by league,
+    with the win rate next to the rate needed to break even (price plus fee)."""
+    from .pinnacle import days_tracked
+    pc = (cfg.get("sports") or {}).get("pinnacle") or {}
+    if not pc.get("enabled"):
+        return ""
+    pin = g.get("pinnacle") or {}
+    bar = float(pc.get("min_ev_cents", 2))
+    out = ["<div class='lbl'>Pinnacle check, practice only</div><div class='card'>",
+           "<p class='plain'>Since Nov 30 the app also reads Pinnacle's game odds, the sportsbook bettors "
+           f"treat as the sharpest. When Pinnacle's chance beats Kalshi's price by {bar:g}¢ or more after "
+           "the fee, the app logs that game once at the price you'd have paid, 1 share, and grades it. "
+           "These aren't on Bet now. Give it about 100 finished games before reading much into it.</p>"]
+    rows = sorted(pin.items(), key=lambda kv: (-kv[1]["n"], kv[0]))
+    if not any(d["n"] for _, d in rows):
+        waiting = sum(d["open"] for _, d in rows)
+        out.append(f"<p class='plain'>Nothing finished yet. {waiting} waiting.</p></div>"
+                   if waiting else "<p class='plain'>Nothing logged yet.</p></div>")
+        return "".join(out)
+    out.append("<div class='list'>")
+    for lg, d in rows:
+        if not d["n"]:
+            continue
+        span = days_tracked(d)
+        ahead = d["win_rate"] > d["break_even"]
+        tag = f"<span class='{'won' if ahead else 'lost'}'>{'Beating' if ahead else 'Not beating'} its price</span>"
+        out.append(f"<div class='vrow'><span class='prm'><span class='prt'>{E(lg)}</span>"
+                   f"<span class='prsub'>Won {d['won']} of {d['n']} ({d['win_rate'] * 100:.0f}%) · needs "
+                   f"{d['break_even'] * 100:.0f}% to break even · {span} day{'s' if span != 1 else ''}"
+                   + (f" · {d['open']} waiting" if d["open"] else "") + "</span></span>"
+                   f"<span class='prr'>{tag}<span class='prsub'>{_money(d['pnl'])} a share in all</span></span></div>")
+    out.append("</div></div>")
+    return "".join(out)
+
+
 def render_practice(g, cfg):
     """Record: the app's practice total, what to trust, you against the app, the latest
     results, and two folds for the math checks and the experiments."""
@@ -1895,6 +1936,9 @@ def render_practice(g, cfg):
     cutb = render_cut_practice(g, cfg)
     if cutb:
         out.append(cutb)
+    pinb = render_pinnacle_practice(g, cfg)
+    if pinb:
+        out.append(pinb)
     out.append(_record_mine(g, cfg))
     if t["n"]:
         out.append("<div class='lbl'>Latest results</div><div class='card list'>")
