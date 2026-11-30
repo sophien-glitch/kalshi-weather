@@ -26,7 +26,7 @@ on:
 
 # Never two copies at once: a new run waits for the current one to finish.
 concurrency:
-  group: kalshi-weather
+  group: research-6nqa57
   cancel-in-progress: false
 
 permissions:
@@ -58,6 +58,14 @@ jobs:
       - name: Scorecard (reads the database, changes nothing)
         if: inputs.scorecard_only
         run: python run.py review
+
+      - name: Temporary research copy of the database (1 day)
+        if: inputs.scorecard_only
+        uses: actions/upload-artifact@v7
+        with:
+          name: research-db-${{ github.run_id }}
+          path: data/weather.db
+          retention-days: 1
 
       - name: Check the live data sources (manual runs only)
         if: github.event_name == 'workflow_dispatch'
