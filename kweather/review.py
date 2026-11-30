@@ -244,7 +244,7 @@ def run_review(db, cfg, out=print):
     _big_gaps(db, out)
     _vs_market(db, out)
     try:
-        _probe_tail(db, cfg, out)
+        _probe_backtest(db, cfg, out)
     except Exception as e:  # probe only
         import traceback
         out(f"DAYPROBE failed: {e} {traceback.format_exc()[-600:]}")
@@ -303,6 +303,58 @@ def _vs_market(db, out):
     for k, d in sorted(my_bets_vs_price(db).items()):
         out(f"  {k}: {d['n']} held, won {d['win_rate']:.0%}, paid {d['paid']:.0%} on average")
 
+
+def _probe_backtest(db, cfg, out):
+    """Settled No props that were stretched from a book line: kept or dropped with wider spreads?"""
+    import re, math
+    from statistics import NormalDist
+    from .props import SPREAD_K
+    N = NormalDist()
+    stat_of = {"KXNBAPTS": "points", "KXNBAREB": "rebounds", "KXNBAAST": "assists", "KXNBA3PT": "threes",
+               "KXNFLRECYDS": "receiving_yards", "KXNFLRSHYDS": "rushing_yards", "KXNFLPASSYDS": "passing_yards",
+               "KXNFLREC": "receptions"}
+    for label, newk in (("A", {"points": 1.8, "rebounds": 1.35, "assists": 1.2, "receiving_yards": 5.2, "rushing_yards": 5.4}),
+                        ("B", {"points": 1.7, "rebounds": 1.3, "assists": 1.15, "receiving_yards": 4.8, "rushing_yards": 5.0})):
+        agg = defaultdict(lambda: [0, 0, 0.0, 0.0])
+        for r in db.q("""SELECT ticker, prob, price, result, pnl_dollars, reason, created_at, tier FROM picks
+                         WHERE category='props' AND side='no' AND result IN ('won','lost')"""):
+            ser = r["ticker"].split("-")[0]
+            stat = stat_of.get(ser)
+            rs = r["reason"] or ""
+            m = re.search(r"line of ([0-9.]+)", rs)
+            fee = re.search(r"After the ([0-9.]+)", rs)
+            under = re.search(r"under [0-9.]+ [a-z ]+? about (\d+)%", rs)
+            est = "rougher guess" in rs and m and stat
+            if not est:
+                g = agg[(ser, "exact")]
+            else:
+                L = float(m.group(1)); F = float(r["ticker"].rsplit("-", 1)[-1])
+                pu = (int(under.group(1)) / 100) if under else r["prob"]
+                pu = min(max(pu, 0.01), 0.99)
+                ko, kn = SPREAD_K[stat], newk.get(stat, SPREAD_K[stat])
+                so, sn = max(0.5, ko * max(L, 0.5) ** 0.5), max(0.5, kn * max(L, 0.5) ** 0.5)
+                mu_o = (F - 0.5) - so * N.inv_cdf(pu)
+                zline = (mu_o - L) / so
+                mu_n = L + sn * zline
+                pn = N.cdf((F - 0.5 - mu_n) / sn)
+                shift = pn - pu
+                app_n = r["prob"] + shift
+                f = float(fee.group(1)) / 100 if fee else 0.01
+                ev_n = app_n - r["price"] - f
+                g = agg[(ser, "kept" if ev_n >= 0.01 else "dropped")]
+            g[0] += 1; g[1] += r["result"] == "won"; g[2] += r["pnl_dollars"] or 0; g[3] += r["prob"]
+        tot = defaultdict(lambda: [0, 0, 0.0])
+        for k, g in sorted(agg.items()):
+            out(f"BT{label} {k[0]} {k[1]} n={g[0]} won={g[1]} ({g[1]/g[0]:.0%}) app={g[3]/g[0]:.0%} pnl={g[2]:.2f}")
+            t = tot[k[1]]; t[0] += g[0]; t[1] += g[1]; t[2] += g[2]
+        for k, t in tot.items():
+            out(f"BT{label} ALL {k} n={t[0]} won={t[1]} pnl={t[2]:.2f}")
+    # Today's her bets under A
+    for tk in ("KXNFLRSHYDS-26NOV29NOCIN-CINJBURROW9-20", "KXNFLRECYDS-26NOV29NYGIND-INDAGOULD6-40",
+               "KXNFLRECYDS-26NOV29NOCIN-CINJENDRIES84-25", "KXNBAREB-26NOV29LALMEM-MEMISTEWART28-6",
+               "KXNBAAST-26NOV29PHXUTA-UTAJNURKIC30-8", "KXNBAREB-26NOV29ATLNYK-NYKOANUNOBY8-6"):
+        for r in db.q("SELECT reason, prob, price FROM picks WHERE ticker=? AND side='no'", (tk,)):
+            out(f"TODAYREASON {tk} p={r['prob']} pr={r['price']} | {(r['reason'] or '')[:300]}")
 
 def _probe_tail(db, cfg, out):
     """How often players beat a far rung, vs the bell curve's guess."""
