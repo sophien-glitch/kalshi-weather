@@ -315,6 +315,11 @@ def _probe_backtest(db, cfg, out):
         lines[(name_key(r["player"]), r["stat"])].append(r)
     agg = defaultdict(lambda: [0, 0, 0.0, 0.0])
     today = []
+    out("BTCKEYS " + str(list(lines.keys())[:5]) + " n=" + str(len(lines)))
+    for r in db.q("SELECT label, created_at, ticker FROM picks WHERE category='props' LIMIT 3"):
+        out(f"BTCPICK {dict(r)}")
+    for r in db.q("SELECT fetched_at, player, stat FROM props_lines ORDER BY fetched_at DESC LIMIT 3"):
+        out(f"BTCLINE {dict(r)}")
     for r in db.q("""SELECT ticker, label, prob, price, fee, result, pnl_dollars, created_at, tier FROM picks
                      WHERE category='props' AND side='no' AND result IN ('won','lost')"""):
         ser = r["ticker"].split("-")[0]
