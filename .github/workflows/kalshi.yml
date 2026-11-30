@@ -26,7 +26,7 @@ on:
 
 # Never two copies at once: a new run waits for the current one to finish.
 concurrency:
-  group: research-6nqa57
+  group: kalshi-weather
   cancel-in-progress: false
 
 permissions:
@@ -57,8 +57,7 @@ jobs:
 
       - name: Scorecard (reads the database, changes nothing)
         if: inputs.scorecard_only
-        run: python -I tools/research_extract.py data/weather.db combos,clegs,snapsports,series,settle
-
+        run: python run.py review
 
       - name: Check the live data sources (manual runs only)
         if: github.event_name == 'workflow_dispatch'
