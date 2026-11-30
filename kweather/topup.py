@@ -15,6 +15,7 @@ The app only reads: nothing here places or changes a bet.
 """
 from datetime import timedelta
 
+from .closing import paused_types
 from .flag import pct
 from .props import player_key
 from .sports import SECOND_SCHEMA, schedule_day
@@ -61,6 +62,11 @@ def top_up(up, run_id, hidden=()):
     regular_from = float(sc.get("regular_from_cents", 8))
     out["regular"] = 0
     hidden = set(hidden)
+    try:
+        paused = paused_types(up.db, up.cfg, up.now_iso)
+    except Exception:
+        paused = {}
+    out["paused"] = 0
 
     def on_show(r):
         kind = f"props-{r['side']}" if r["category"] == "props" else r["category"]
@@ -119,7 +125,7 @@ def top_up(up, run_id, hidden=()):
             up.db.x("UPDATE picks SET last_flagged_at=? WHERE ticker=? AND side=?",
                     (up.now_iso, r["ticker"], r["side"]))
             if tier == "eight":   # a smaller bet that now clears 8c shows as a regular pick
-                up.db.x("UPDATE picks SET tier='eight' WHERE ticker=? AND side=? AND tier='smaller'",
+                up.db.x("UPDATE picks SET tier='eight' WHERE ticker=? AND side=? AND tier IN ('smaller','paused')",
                         (r["ticker"], r["side"]))
             k = "again" if (r["ticker"], r["side"]) in smaller_before else "new"
             out[k] = out.get(k, 0) + 1
@@ -142,6 +148,21 @@ def top_up(up, run_id, hidden=()):
             if not free(r, used):
                 continue
             used.add(_who(r))
+            if r["category"] == "props" and (r["ticker"].split("-")[0], r["side"]) in paused:
+                # Kept off the page but still logged and graded, so the type can come back.
+                up.db.x("""UPDATE evaluations SET skip_reason='paused: this kind of smaller bet is behind'
+                           WHERE run_id=? AND ticker=? AND side=?""", (run_id, r["ticker"], r["side"]))
+                up.db.x("""INSERT OR IGNORE INTO picks
+                    (created_at, last_flagged_at, run_id, category, city, ticker, event_ticker,
+                     market_date, label, side, prob, price, fee, ev_cents, contracts_available,
+                     stake, model_version, reason, tier)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    (up.now_iso, up.now_iso, run_id, r["category"], r["city"], r["ticker"], r["event_ticker"],
+                     ds, r["label"], r["side"], r["prob"], r["price"], r["fee"], r["ev_cents"],
+                     r["contracts_available"], int(pc["paper_stake"]), r["model_version"],
+                     "Paused smaller bet (practice only).", "paused"))
+                out["paused"] += 1
+                continue
             room -= 1
             mark(r, "smaller", with_note(r, reason(r["prob"], r["price"], r["fee"], r["ev_cents"])))
             out["added"] += 1

@@ -18,7 +18,7 @@ class OrderPlan(unittest.TestCase):
         self.assertEqual(order_plan(pick(), self.cfg, "pick"), (3, 84, "At the event start"))
 
     def test_no_prop_smaller_thin_edge_asks_a_cent_less(self):
-        self.assertEqual(order_plan(pick(ev_cents=3.2), self.cfg, "small"), (2, 83, "At the event start"))
+        self.assertEqual(order_plan(pick(ev_cents=3.2), self.cfg, "small"), (1, 83, "At the event start"))
 
     def test_warning_means_one_share(self):
         self.assertEqual(order_plan(pick(), self.cfg, "pick", warn=True)[0], 1)

@@ -230,7 +230,8 @@ picks:
   # What each pick tells you to enter on Kalshi (Nov 27): shares, limit price and expiration.
   order:
     no_props_shares: 3         # No player props that are full picks (the app's best record)
-    no_props_smaller_shares: 2 # No player props in Smaller bets
+    no_props_smaller_shares: 1 # No player props in Smaller bets (2 until Nov 29; that day they won
+                               # 35 of 47 settled, about 39 expected, so back to 1 until they prove out)
     series_shares:             # full No picks in these markets get fewer shares
       KXNFLRECYDS: 2           # NFL receiving yards: won 53 of 71 to Nov 28, about 62 expected
     shares: 1                  # everything else, and any pick with a warning
@@ -245,6 +246,12 @@ picks:
     min_prob: 0.5              # the app's chance of winning, at least
     max_price_cents: 95        # skip ones costing more (too little left to win)
     regular_from_cents: 8      # ones expected to make this much show as regular picks (tracked as "Picks from 8¢")
+  pause:                       # smaller-bet prop types kept off the page for now (still tracked as practice)
+    enabled: true
+    min_picks: 15              # settled smaller bets of that type with a closing price, at least
+    min_move_cents: 0          # paused if Kalshi's price moved toward the app this much or less on average...
+                               # ...and the type has lost money. Comes back by itself when either recovers.
+                               # (Nov 29: NFL receiving yards No 53 bets, 0.0c, -$1.67; NBA assists No 15, -0.4c, -$10)
 
 # Tennis comeback test (practice only, never shown as a pick). When the
 # favorite (60%+ before the match) loses the first set, log a pretend bet on
@@ -365,6 +372,8 @@ props:
   odds_every_hours: 8          # ask for prop odds at most this often per league
   lookahead_hours: 30          # games starting within this many hours
   min_books: 2                 # sportsbooks that must list the same line
+  use_alt_lines: true         # books' own prices for other lines (their "40+ yards" ladders), read at Kalshi's exact line
+  min_alt_books: 1            # one book's own price at the exact line beats stretching a line with a bell curve
   min_ev_cents: 5              # smallest expected gain per contract, after fees
   max_picks_per_player: 1      # per game: picks on one player mostly win or lose together
   # The app's chance on a No (under) has run high: across 189 settled No props it

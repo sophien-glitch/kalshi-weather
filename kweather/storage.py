@@ -155,6 +155,7 @@ class DB:
         self._add_columns("bet_results", {"title": "TEXT", "at": "TEXT"})
         self._add_columns("bet_markets", {"title": "TEXT"})
         self._add_columns("pick_marks", {"volume": "REAL"})  # contracts traded so far
+        self._add_columns("props_lines", {"alt": "INTEGER"})  # 1 = from a book's other lines, not its main one
 
     def _add_columns(self, table, cols):
         have = {r["name"] for r in self.conn.execute(f"PRAGMA table_info({table})")}

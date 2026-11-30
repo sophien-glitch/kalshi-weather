@@ -25,6 +25,8 @@ from .sources.sgo import STATS, fetch_events, norm_name, prop_lines, sgo_key
 
 MODEL_VERSION = "sportsbook-props-v1"
 ESTIMATE_VERSION = "sportsbook-props-estimate-v1"
+# A book's own price for Kalshi's exact line, from its alternate-line ladder (Nov 29).
+ALT_VERSION = "sportsbook-props-alt-v1"
 # With recent games and injury news (v2): exact book lines get a small share from
 # recent games; stretched lines are half recent games; no line at all = recent
 # games blended with Kalshi's price.
@@ -192,6 +194,7 @@ def run_props(up, run_id, environ=None):
     every = float(pc.get("odds_every_hours", 8))
     lookahead = timedelta(hours=float(pc.get("lookahead_hours", 30)))
     min_books = int(pc.get("min_books", 2))
+    min_alt_books = int(pc.get("min_alt_books", 1))
     since = (up.now - timedelta(hours=every)).isoformat(timespec="seconds")
 
     for lg in [x for x in (pc.get("leagues") or []) if x.get("enabled")]:
@@ -224,12 +227,16 @@ def run_props(up, run_id, environ=None):
                 events = None
             if events is not None:
                 batch = []
+                use_alts = bool(pc.get("use_alt_lines", True))
                 for ev in events:
-                    lines, start = prop_lines(ev)
-                    for (who, stat, line), (p, n) in lines.items():
+                    got = prop_lines(ev, alts=use_alts)
+                    lines, start, alt_keys = got if use_alts else (got[0], got[1], set())
+                    for key, (p, n) in lines.items():
+                        who, stat, line = key
                         batch.append((up.now_iso, name, who, stat, line, p, n,
-                                      start.isoformat() if start else None))
-                up.db.many("INSERT INTO props_lines VALUES (?,?,?,?,?,?,?,?)", batch)
+                                      start.isoformat() if start else None, 1 if key in alt_keys else 0))
+                up.db.many("""INSERT INTO props_lines (fetched_at, league, player, stat, line, p_over, books,
+                              start, alt) VALUES (?,?,?,?,?,?,?,?,?)""", batch)
                 up.db.x("INSERT OR REPLACE INTO sports_meta VALUES (?,?,?,?)",
                         (f"{name} props", up.now_iso, None, f"{len(events)} games"))
                 up.db.commit()
@@ -239,8 +246,8 @@ def run_props(up, run_id, environ=None):
         book = {(r["player"], r["stat"], r["line"]): r for r in rows}
         by_player = {}
         for r in rows:
-            if r["books"] >= min_books:
-                by_player.setdefault((r["player"], r["stat"]), []).append(r)
+            if r["books"] >= min_books and not ("alt" in r.keys() and r["alt"]):
+                by_player.setdefault((r["player"], r["stat"]), []).append(r)  # stretch only from main lines
         est_on = bool(pc.get("estimate_nearby", True))
         est_max = float(pc.get("estimate_max_spreads", 1.5))
         est_bar = float(pc.get("estimate_min_ev_cents", 8))
@@ -304,10 +311,13 @@ def run_props(up, run_id, environ=None):
                         c["injury_skipped"] = c.get("injury_skipped", 0) + 1
                         continue
                     hit = book.get((who, stat, m["floor"]))
-                    if hit and hit["books"] < min_books:
+                    from_alt = bool(hit and "alt" in hit.keys() and hit["alt"])
+                    if hit and hit["books"] < (min_alt_books if from_alt else min_books):
                         # Lines with no book behind them (the odds site's own consensus) can be
-                        # placeholders, like 0.5 assists at 50%, so they aren't used.
+                        # placeholders, like 0.5 assists at 50%, so they aren't used. A book's own
+                        # price for Kalshi's exact line (its "40+ yards" ladder) counts from one book.
                         hit = None
+                        from_alt = False
                     gd = game_date(m["event_ticker"])
                     tn = info.tonight(who, stat_key, gd, lines_read) if (info and ctx_on) else None
                     scale = tn["scale"] if tn else 1.0
@@ -388,6 +398,9 @@ def run_props(up, run_id, environ=None):
                     elif estimated:
                         how = (f"Estimated from the sportsbooks' line of {line:g} {words} (no book has {over}+ "
                                "exactly, so this is a rougher guess)")
+                    elif from_alt:
+                        how = (f"Going by {nbooks} sportsbook{'s' if nbooks != 1 else ''}' own price for {over}+ "
+                               f"{words} (their alternate line)")
                     else:
                         how = f"Going by {src}"
                     if kind != "recent":
@@ -439,6 +452,8 @@ def run_props(up, run_id, environ=None):
                     if kind == "recent":
                         bar += r_extra
                         version = RECENT_ONLY_VERSION
+                    elif from_alt:
+                        version = ALT_VERSION   # tracked on its own, so the record shows if these work
                     elif form:
                         version = STATS_ESTIMATE_VERSION if estimated else STATS_VERSION
                     else:
