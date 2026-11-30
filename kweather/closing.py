@@ -174,3 +174,52 @@ def proven_types(db, cfg, now_iso=None):
         if d["n"] >= need and s["cents"] >= floor and d["pnl"] > 0:
             out[k] = s
     return out
+
+
+def cut_stats(db):
+    """Practice record of the picks the books' own far-line prices cut, by (series, side):
+    bets, wins, the win rate needed to break even (average price plus fee), money per share
+    after fees, and the first and last game day."""
+    from .props import CUT_SCHEMA
+    db.x(CUT_SCHEMA)
+    acc = defaultdict(lambda: {"n": 0, "won": 0, "need": 0.0, "pnl": 0.0, "first": None, "last": None,
+                               "open": 0})
+    for r in db.q("SELECT ticker, side, price, fee, result, pnl_dollars, market_date FROM cut_practice"):
+        d = acc[(r["ticker"].split("-")[0], r["side"])]
+        if r["result"] not in ("won", "lost"):
+            d["open"] += 1
+            continue
+        d["n"] += 1
+        d["won"] += r["result"] == "won"
+        d["need"] += (r["price"] or 0) + (r["fee"] or 0)
+        d["pnl"] += r["pnl_dollars"] or 0
+        day = r["market_date"]
+        d["first"] = day if not d["first"] or day < d["first"] else d["first"]
+        d["last"] = day if not d["last"] or day > d["last"] else d["last"]
+    out = {}
+    for k, d in acc.items():
+        n = d["n"]
+        out[k] = {"name": SERIES_WORDS.get(k[0], k[0]), "n": n, "won": d["won"], "open": d["open"],
+                  "win_rate": d["won"] / n if n else None, "break_even": d["need"] / n if n else None,
+                  "pnl": d["pnl"], "first": d["first"], "last": d["last"]}
+    return out
+
+
+def cut_ready(db, cfg):
+    """Cut kinds that have earned their way back: {(series, side): stats}. All of these have
+    to hold: tracked for at least `min_days` game days, at least `min_picks` settled bets, a
+    win rate above the break-even rate (price plus Kalshi's fee), and ahead after fees. Once back, its
+    picks are ordinary smaller bets again, so the pause rule takes the kind off if it slips."""
+    pc = ((cfg.get("picks") or {}).get("cut_practice") or {})
+    if not pc.get("enabled", False):
+        return {}
+    need, days = int(pc.get("min_picks", 30)), int(pc.get("min_days", 14))
+    out = {}
+    for k, s in cut_stats(db).items():
+        if not s["n"] or not s["first"]:
+            continue
+        span = (datetime.fromisoformat(s["last"]) - datetime.fromisoformat(s["first"])).days + 1
+        s = dict(s, days=span)
+        if s["n"] >= need and span >= days and s["win_rate"] > s["break_even"] and s["pnl"] > 0:
+            out[k] = s
+    return out

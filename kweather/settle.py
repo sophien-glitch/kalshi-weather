@@ -42,5 +42,14 @@ def settle_pending(db, kalshi, now_utc, cfg):
              ("won" if won else "lost", p["settled_value"], now_utc.isoformat(timespec="seconds"),
               round(pnl, 2), p["id"]))
         graded += 1
+    # Practice-only cut picks (props.record_cut_practice): one share each, after the fee.
+    from .props import CUT_SCHEMA
+    db.x(CUT_SCHEMA)
+    for p in db.q("""SELECT c.id, c.side, c.price, s.result FROM cut_practice c
+                     JOIN settlements s ON s.ticker = c.ticker WHERE c.result IS NULL"""):
+        won, pnl = pick_pnl(p["side"], p["price"], 1, p["result"], rate)
+        db.x("UPDATE cut_practice SET result=?, settled_at=?, pnl_dollars=? WHERE id=?",
+             ("won" if won else "lost", now_utc.isoformat(timespec="seconds"), round(pnl, 4), p["id"]))
+        graded += 1
     db.commit()
     return {"ranges_recorded": recorded, "picks_graded": graded}
