@@ -148,64 +148,6 @@ def brier_rows(db, cfg=None):
                              WHERE e.category='weather' AND e.side='yes' AND t.result IN ('yes','no')""")]
 
 
-
-def _probe_clv(db, cfg, out):
-    """Temporary read-only probe: closing moves by type, and what the odds site offers."""
-    from .closing import closing_price
-    from collections import defaultdict
-    g = defaultdict(lambda: [0, 0, 0, 0.0, 0.0, 0.0])
-    for p in db.q("""SELECT ticker, side, price, prob, result, pnl_dollars, COALESCE(tier,'edge') tier, category
-                     FROM picks WHERE category='props' AND price IS NOT NULL AND result IN ('won','lost')"""):
-        c = closing_price(db, p["ticker"], p["side"])
-        if c is None:
-            continue
-        k = (p["tier"], p["side"], p["ticker"].split("-")[0])
-        d = g[k]
-        d[0] += 1; d[1] += (c - p["price"]) > 0.005; d[2] += p["result"] == "won"
-        d[3] += c - p["price"]; d[4] += p["prob"]; d[5] += p["pnl_dollars"] or 0
-    for k in sorted(g):
-        n, beat, w, mv, pr, pnl = g[k]
-        out(f"CLV {k} n={n} beat={beat} movec={100*mv/n:+.2f} won={w} exp={pr:.1f} pnl={pnl:+.2f}")
-    import os
-    from .http import Http
-    from .sources.sgo import fetch_events
-    key = (os.environ.get("SPORTSGAMEODDS_API_KEY") or "").strip()
-    if not key:
-        out("SGO no key"); return
-    from datetime import datetime, timezone, timedelta
-    now = datetime.now(timezone.utc)
-    for lg in ("NFL", "NBA"):
-        try:
-            http = Http("kalshi-weather")
-            data = http.get_json("https://api.sportsgameodds.com/v2/events",
-                                 params={"leagueID": lg, "oddsAvailable": "true", "started": "false",
-                                         "startsAfter": now.isoformat(), "startsBefore": (now + timedelta(days=2)).isoformat(),
-                                         "limit": 1, "includeAltLines": "true"},
-                                 headers={"x-api-key": key})
-        except Exception as e:
-            out(f"SGO {lg} error {type(e).__name__}"); continue
-        evs = (data or {}).get("data") or []
-        if not evs:
-            out(f"SGO {lg} none"); continue
-        odds = evs[0].get("odds") or {}
-        books = defaultdict(int); lines = defaultdict(set); alt = 0
-        for oid, o in odds.items():
-            if o.get("betTypeID") != "ou" or o.get("statID") not in ("receiving_yards", "points", "rushing_yards"):
-                continue
-            ent = o.get("statEntityID") or o.get("playerID")
-            if not ent or ent in ("all", "home", "away"):
-                continue
-            for b, bb in (o.get("byBookmaker") or {}).items():
-                books[b] += 1
-                if bb.get("altLines"):
-                    alt += len(bb["altLines"])
-                lines[(ent, o.get("statID"))].add(bb.get("overUnder"))
-        out(f"SGO {lg} books={dict(sorted(books.items(), key=lambda x: -x[1]))}")
-        out(f"SGO {lg} altLineEntries={alt} sample_keys={list((next(iter(odds.values())) or {}).keys())[:30]}")
-        multi = [ (k, sorted(v, key=lambda x: float(x or 0))) for k, v in lines.items() if len(v) > 1][:5]
-        out(f"SGO {lg} players_with_multi_lines={sum(1 for v in lines.values() if len(v)>1)} of {len(lines)} e.g. {multi}")
-
-
 def run_review(db, cfg, out=print):
     out("=== Scorecard ===")
     truth = weather_truth(db)
@@ -301,10 +243,6 @@ def run_review(db, cfg, out=print):
             f"{' (app pick)' if r['followed_pick'] else ''}")
     _big_gaps(db, out)
     _vs_market(db, out)
-    try:
-        _probe_clv(db, cfg, out)
-    except Exception as e:
-        out(f"PROBE error {e!r}")
     out("=== End of scorecard ===")
 
 
