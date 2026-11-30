@@ -290,6 +290,37 @@ class Pipeline(unittest.TestCase):
         finally:
             FakeHttp._sgo = orig
 
+    def test_cut_pick_that_clears_the_full_bar_doesnt_stop_props(self):
+        """Nov 30: a cut No whose stretched price cleared the full-pick bar crashed every prop
+        pick for the run (it was described with the weather wording, which needs a city)."""
+        orig = FakeHttp._sgo
+
+        def with_alt(self, params, headers):
+            out = orig(self, params, headers)
+            for ev in out["data"]:
+                for oid, o in ev["odds"].items():
+                    if oid.startswith("rebounds-") and oid.endswith("-over"):
+                        o["byBookmaker"]["fanduel"]["altLines"] = [
+                            {"odds": "+240", "overUnder": "11.5", "available": True}]
+            return out
+        FakeHttp._sgo = with_alt
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                cfg = load_config()
+                cfg = dict(cfg, props=dict(cfg["props"], stats={"enabled": False}, estimate_min_ev_cents=0.3),
+                           cities=[dict(c, enabled=c["name"] == "New York") for c in cfg["cities"]],
+                           picks=dict(cfg["picks"], smaller=dict(cfg["picks"]["smaller"], min_ev_cents=0.3,
+                                                                  enabled=False)))
+                db = DB(os.path.join(d, "t.db"))
+                up = Updater(cfg, FakeHttp(NOW, cfg["cities"]), db, now_utc=NOW, environ=KEYS)
+                up.run()
+                self.assertFalse([p for p in up.problems if "Player props" in p])
+                cut = db.q("SELECT * FROM cut_practice")
+                self.assertEqual([(r["ticker"].split("-")[-1], r["kind"]) for r in cut], [("12", "pick")])
+                self.assertTrue(db.q("SELECT 1 FROM evaluations WHERE category='props'"))
+        finally:
+            FakeHttp._sgo = orig
+
     def test_every_league_gets_the_real_odds_key(self):
         """Nov 30: a loop variable named `key` replaced the odds key, so the second league's read failed."""
         orig = FakeHttp._sgo
