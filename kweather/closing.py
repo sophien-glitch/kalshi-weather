@@ -110,6 +110,29 @@ SERIES_WORDS = {"KXNFLRECYDS": "NFL receiving yards", "KXNFLRSHYDS": "NFL rushin
                 "KXNBA3PT": "NBA threes"}
 
 
+def _smaller_type_stats(db):
+    """Settled smaller-bet player props by (series, side): bets with a closing price, the
+    average move of Kalshi's price toward the pick (in dollars, summed), money and wins."""
+    acc = defaultdict(lambda: {"n": 0, "moves": 0.0, "pnl": 0.0, "won": 0})
+    for p in db.q("""SELECT ticker, side, price, result, pnl_dollars FROM picks
+                     WHERE category='props' AND tier IN ('smaller','paused') AND price IS NOT NULL
+                     AND result IN ('won','lost')"""):
+        c = closing_price(db, p["ticker"], p["side"])
+        if c is None:
+            continue
+        d = acc[(p["ticker"].split("-")[0], p["side"])]
+        d["n"] += 1
+        d["moves"] += c - p["price"]
+        d["pnl"] += p["pnl_dollars"] or 0
+        d["won"] += p["result"] == "won"
+    return acc
+
+
+def _summary(k, d):
+    return {"n": d["n"], "cents": 100 * d["moves"] / d["n"], "pnl": d["pnl"], "won": d["won"],
+            "name": SERIES_WORDS.get(k[0], k[0])}
+
+
 def paused_types(db, cfg, now_iso=None):
     """Smaller-bet prop types to keep off the page for now: {(series, side): stats}.
 
@@ -124,23 +147,30 @@ def paused_types(db, cfg, now_iso=None):
         return {}
     need = int(pc.get("min_picks", 15))
     floor = float(pc.get("min_move_cents", 0))
-    now = _norm(now_iso) if now_iso else None
-    acc = defaultdict(lambda: {"n": 0, "moves": 0.0, "pnl": 0.0, "won": 0})
-    for p in db.q("""SELECT ticker, side, price, result, pnl_dollars FROM picks
-                     WHERE category='props' AND tier IN ('smaller','paused') AND price IS NOT NULL
-                     AND result IN ('won','lost')"""):
-        c = closing_price(db, p["ticker"], p["side"])
-        if c is None:
-            continue
-        d = acc[(p["ticker"].split("-")[0], p["side"])]
-        d["n"] += 1
-        d["moves"] += c - p["price"]
-        d["pnl"] += p["pnl_dollars"] or 0
-        d["won"] += p["result"] == "won"
     out = {}
-    for k, d in acc.items():
-        cents = 100 * d["moves"] / d["n"]
-        if d["n"] >= need and cents <= floor and d["pnl"] < 0:
-            out[k] = {"n": d["n"], "cents": cents, "pnl": d["pnl"], "won": d["won"],
-                      "name": SERIES_WORDS.get(k[0], k[0])}
+    for k, d in _smaller_type_stats(db).items():
+        s = _summary(k, d)
+        if d["n"] >= need and s["cents"] <= floor and d["pnl"] < 0:
+            out[k] = s
+    return out
+
+
+def proven_types(db, cfg, now_iso=None):
+    """Smaller-bet prop types that have earned more shares: {(series, side): stats}.
+
+    The mirror of paused_types: over at least `min_picks` settled smaller bets, Kalshi's
+    price moved toward the pick by at least `min_move_cents` on average before the game
+    (the sign the app is seeing something real, not luck) AND the type has made money.
+    Both have to hold, so a lucky streak alone doesn't count. A type drops back to the
+    normal share count by itself as soon as either slips."""
+    pc = ((cfg.get("picks") or {}).get("step_up") or {})
+    if not pc.get("enabled", False):
+        return {}
+    need = int(pc.get("min_picks", 20))
+    floor = float(pc.get("min_move_cents", 0.25))
+    out = {}
+    for k, d in _smaller_type_stats(db).items():
+        s = _summary(k, d)
+        if d["n"] >= need and s["cents"] >= floor and d["pnl"] > 0:
+            out[k] = s
     return out

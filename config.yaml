@@ -252,6 +252,12 @@ picks:
     min_move_cents: 0          # paused if Kalshi's price moved toward the app this much or less on average...
                                # ...and the type has lost money. Comes back by itself when either recovers.
                                # (Nov 29: NFL receiving yards No 53 bets, 0.0c, -$1.67; NBA assists No 15, -0.4c, -$10)
+  step_up:                     # smaller-bet prop types that have earned more shares (the mirror of pause)
+    enabled: true
+    min_picks: 20              # settled smaller bets of that type with a closing price, at least
+    min_move_cents: 0.25       # Kalshi's price moved toward the app at least this much on average...
+                               # ...and the type has made money. Drops back by itself when either slips.
+    shares: 2                  # (Nov 30: NBA points No 31 bets, +1.7c, +$10.76; NBA rebounds No 34, +0.4c, +$16.70)
 
 # Tennis comeback test (practice only, never shown as a pick). When the
 # favorite (60%+ before the match) loses the first set, log a pretend bet on
