@@ -148,50 +148,7 @@ def brier_rows(db, cfg=None):
                              WHERE e.category='weather' AND e.side='yes' AND t.result IN ('yes','no')""")]
 
 
-def _probe_today(db, cfg, out):
-    """TEMPORARY read-only probe: why the latest run has few full picks."""
-    from collections import Counter
-    from .closing import paused_types, proven_types
-    run = db.q("SELECT * FROM runs ORDER BY id DESC LIMIT 1")[0]
-    rid = run["id"]
-    out(f"PROBE run {rid} {run['started_at']}")
-    out(f"PROBE paused {paused_types(db, cfg)}")
-    out(f"PROBE proven {proven_types(db, cfg)}")
-    rows = db.q("SELECT * FROM evaluations WHERE run_id=?", (rid,))
-    c = Counter()
-    for r in rows:
-        why = (r["skip_reason"] or "").split(";")[0]
-        why = why.split(" is under")[0][:48] if why.startswith("expected gain") else why[:48]
-        if why.startswith("expected gain"):
-            why = "expected gain under bar"
-        c[(r["market_date"], r["category"], r["side"], r["flagged"], why)] += 1
-    for k, n in sorted(c.items(), key=lambda kv: (kv[0][0] or "", -kv[1])):
-        if n >= 2 or k[3]:
-            out(f"PROBE ev {k} {n}")
-    for r in db.q("""SELECT market_date, category, tier, COUNT(*) n FROM picks WHERE market_date>=?
-                     GROUP BY 1,2,3 ORDER BY 1,2,3""", (run["started_at"][:10],)):
-        out(f"PROBE picks {dict(r)}")
-    vs = Counter()
-    for r in rows:
-        if r["category"] == "props":
-            vs[(r["model_version"], r["flagged"])] += 1
-    out(f"PROBE versions {dict(vs)}")
-    alt = db.q("SELECT COUNT(*) n, SUM(alt) a FROM props_lines WHERE fetched_at=(SELECT MAX(fetched_at) FROM props_lines)")
-    out(f"PROBE alt lines latest fetch {dict(alt[0])}")
-    for r in db.q("SELECT league, MAX(fetched_at) f, COUNT(*) n, SUM(alt) a FROM props_lines GROUP BY league"):
-        out(f"PROBE lines {dict(r)}")
-    top = db.q("""SELECT ticker, side, prob, price, ev_cents, skip_reason, model_version FROM evaluations
-                  WHERE run_id=? AND category IN ('props','sports') ORDER BY ev_cents DESC LIMIT 25""", (rid,))
-    for r in top:
-        out(f"PROBE top {r['ticker']} {r['side']} p={r['prob']:.3f} px={r['price']} ev={r['ev_cents']:.1f} "
-            f"{(r['skip_reason'] or 'FLAGGED')[:60]} {r['model_version']}")
-
-
 def run_review(db, cfg, out=print):
-    try:
-        _probe_today(db, cfg, out)
-    except Exception as e:
-        out(f"PROBE failed {e!r}")
     out("=== Scorecard ===")
     truth = weather_truth(db)
     out(f"Weather days with a known high: {len(truth)}")
