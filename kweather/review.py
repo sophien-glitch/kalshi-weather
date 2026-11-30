@@ -148,76 +148,7 @@ def brier_rows(db, cfg=None):
                              WHERE e.category='weather' AND e.side='yes' AND t.result IN ('yes','no')""")]
 
 
-def _probe_today(db, cfg, out):
-    """TEMPORARY read-only probe: pick counts by day and by hour, and how each kind did."""
-    from collections import Counter, defaultdict
-    from datetime import datetime, timedelta, timezone
-    et = timezone(timedelta(hours=-5))
-    def kind(v):
-        v = v or ""
-        if "alt" in v: return "alt"
-        if "estimate" in v: return "stretch"
-        if "form" in v or "stats" in v or "recent" in v: return "recent-games"
-        if "props-v1" in v: return "exact"
-        return v
-    out("PROBE versions " + str(Counter(r["model_version"] for r in db.q(
-        "SELECT model_version FROM picks WHERE category='props'"))))
-    rows = db.q("SELECT * FROM picks WHERE market_date>='2026-11-18' ORDER BY market_date")
-    by = defaultdict(lambda: [0, 0, 0, 0.0])
-    for r in rows:
-        k = (r["market_date"], r["category"], r["tier"] or "edge", kind(r["model_version"]) if r["category"] == "props" else "")
-        d = by[k]; d[0] += 1
-        if r["result"] in ("won", "lost"):
-            d[1] += 1; d[2] += r["result"] == "won"; d[3] += r["pnl_dollars"] or 0
-    for k, d in sorted(by.items()):
-        out(f"PROBE day {k} n={d[0]} settled={d[1]} won={d[2]} pnl={d[3]:.2f}")
-    allk = defaultdict(lambda: [0, 0, 0.0])
-    from .closing import closing_price
-    for r in db.q("SELECT * FROM picks WHERE category='props' AND result IN ('won','lost')"):
-        k = (kind(r["model_version"]), r["tier"] or "edge", r["side"])
-        d = allk[k]; d[0] += 1; d[1] += r["result"] == "won"; d[2] += r["pnl_dollars"] or 0
-        c = closing_price(db, r["ticker"], r["side"])
-        if c is not None and r["price"] is not None:
-            d.append(c - r["price"])
-    for k, d in sorted(allk.items()):
-        mv = d[3:]
-        out(f"PROBE kind {k} n={d[0]} won={d[1]} pnl={d[2]:.2f} closes={len(mv)} move={100*sum(mv)/len(mv) if mv else 0:.2f}c")
-    out("PROBE grade " + str(__import__('kweather.closing', fromlist=['grade']).grade(db, None)))
-    hrs = Counter()
-    for r in db.q("SELECT created_at, market_date FROM picks WHERE category IN ('props','sports') AND market_date>='2026-11-20'"):
-        t = datetime.fromisoformat(r["created_at"].replace("Z", "+00:00")).astimezone(et)
-        hrs[(r["market_date"], t.strftime("%m-%d %H"))] += 1
-    for k, n in sorted(hrs.items()):
-        out(f"PROBE created {k} {n}")
-    runs = []
-    for run in runs:
-        c = db.q("""SELECT category, COUNT(*) n FROM evaluations WHERE run_id=? AND flagged=1
-                    AND category IN ('props','sports') GROUP BY 1""", (run["id"],))
-        lines = db.q("SELECT COUNT(*) n FROM props_lines WHERE fetched_at=?", (run["started_at"],))
-        out(f"PROBE run {run['id']} {run['started_at']} {[dict(x) for x in c]}")
-    rid = db.q("SELECT MAX(id) m FROM runs")[0]["m"]
-    best = {}
-    for r in db.q("SELECT ticker, side, ev_cents, model_version FROM evaluations WHERE run_id=? AND category='props'", (rid,)):
-        if r["ev_cents"] is None: continue
-        if r["ticker"] not in best or r["ev_cents"] > best[r["ticker"]][0]:
-            best[r["ticker"]] = (r["ev_cents"], kind(r["model_version"]))
-    b = Counter()
-    for ev, k in best.values():
-        bucket = ">=8" if ev >= 8 else "6-8" if ev >= 6 else "4-6" if ev >= 4 else "2-4" if ev >= 2 else "0-2" if ev >= 0 else "<0"
-        b[(k, bucket)] += 1
-    for k, n in sorted(b.items()):
-        out(f"PROBE latest ev {k} {n}")
-    for r in db.q("""SELECT label, side, prob, price, ev_cents, model_version, flagged FROM evaluations
-                     WHERE run_id=? AND category IN ('props','sports','weather') ORDER BY ev_cents DESC LIMIT 12""", (rid,)):
-        out(f"PROBE top {r['label'][:70]} {r['side']} p={r['prob']:.2f} px={r['price']} ev={r['ev_cents']:.1f} {r['flagged']} {r['model_version']}")
-
-
 def run_review(db, cfg, out=print):
-    try:
-        _probe_today(db, cfg, out)
-    except Exception as e:
-        import traceback
-        out(f"PROBE failed {e!r} {traceback.format_exc()[-600:]}")
     out("=== Scorecard ===")
     truth = weather_truth(db)
     out(f"Weather days with a known high: {len(truth)}")
