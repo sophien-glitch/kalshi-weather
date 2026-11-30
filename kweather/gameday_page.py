@@ -26,13 +26,17 @@ GD_CSS = """
 #gameday .ghead{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 #gameday .gchip{display:inline-flex;background:var(--accentbg);color:var(--accent);border-radius:999px;padding:3px 10px;font-size:13px;font-weight:650}
 #gameday .gclock{font-size:14px;font-weight:700;color:var(--bad)}#gameday .gclock.later{color:var(--mute);font-weight:600}
-#gameday .gscore{display:grid;grid-template-columns:1fr auto;gap:2px 12px;margin:10px 0 4px;font-size:17px}
-#gameday .gscore .t{font-weight:600}#gameday .gscore .p{font-weight:800;text-align:right}#gameday .gscore .trail{color:var(--mute)}
+#gameday .ghead .gline{flex:1;min-width:0;font-size:15px;font-weight:650}
+#gameday .ghead .gline b{font-weight:800;margin:0 3px}#gameday .ghead .gline .trail{color:var(--mute)}
+#gameday .glive{color:var(--bad);font-size:12px;font-weight:800;letter-spacing:.06em;white-space:nowrap}
+#gameday .glive::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--bad);margin-right:5px;vertical-align:1px}
 #gameday .gball{font-size:13px;font-weight:650;color:var(--warn);margin:4px 0 0}
 #gameday .glast{font-size:13px;color:var(--mute);margin:4px 0 0}
-#gameday .gyours{font-size:12px;font-weight:750;letter-spacing:.04em;text-transform:uppercase;color:var(--mute);margin:12px 0 0;border-top:1px solid var(--line);padding-top:10px}
-#gameday .gbet{padding:10px 0}#gameday .gbet+.gbet{border-top:1px dashed var(--line)}
-#gameday .gbl{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+#gameday .gbet{padding:12px 0 6px;border-top:1px solid var(--line);margin-top:10px}#gameday .gbet+.gbet{margin-top:0}
+#gameday .gbl{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+#gameday .gval{flex:none;text-align:right;line-height:1.25}#gameday .gval .ls{display:block;font-size:15px}
+#gameday .gval .lgain{display:block;font-size:15px}#gameday .gval .lgain .won,#gameday .gval .lgain .lost{font-weight:750}
+#gameday .gsub{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;font-size:13px;color:var(--mute);margin:3px 0 0}
 #gameday .gname{font-weight:650;font-size:15px;min-width:0}
 #gameday .gside{display:inline-block;border-radius:7px;padding:1px 7px;font-size:12px;font-weight:800;margin-right:6px}
 #gameday .gside.yes{background:var(--goodbg);color:var(--good)}#gameday .gside.no{background:var(--badbg);color:var(--bad)}
@@ -40,22 +44,23 @@ GD_CSS = """
 #gameday .gst.ok{background:var(--goodbg);color:var(--good)}#gameday .gst.close{background:var(--warnbg);color:var(--warn)}
 #gameday .gst.bad{background:var(--badbg);color:var(--bad)}#gameday .gst.won{background:var(--good);color:var(--card)}
 #gameday .gst.lost{background:var(--bad);color:var(--card)}#gameday .gst.wait{background:var(--bg);color:var(--mute)}
-#gameday .ghave{font-size:14px;margin:4px 0 0}
-#gameday .gmeter{position:relative;height:10px;background:var(--line);border-radius:5px;margin:8px 0 4px}
-#gameday .gmeter .f{position:absolute;left:0;top:0;bottom:0;border-radius:5px;background:var(--accent)}
+#gameday .gmeter{position:relative;height:8px;background:var(--line);border-radius:4px;margin:12px 0 2px}
+#gameday .gmeter .f{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--mute)}
 #gameday .gmeter .f.ok,#gameday .gmeter .f.won{background:var(--good)}#gameday .gmeter .f.close{background:var(--warn)}
 #gameday .gmeter .f.bad,#gameday .gmeter .f.lost{background:var(--bad)}
-#gameday .gmeter .ln{position:absolute;top:-4px;bottom:-4px;width:3px;border-radius:2px;background:var(--ink)}
+#gameday .gmeter .pace{position:absolute;top:-4px;bottom:-4px;width:2px;margin-left:-1px;background:var(--ink);opacity:.55}
+#gameday .gscale{position:relative;height:18px;font-size:12px;color:var(--mute)}
+#gameday .gscale span{position:absolute;top:0;white-space:nowrap}#gameday .gscale .z{left:0}#gameday .gscale .end{right:0}
+#gameday .gscale .now{transform:translateX(-50%);color:var(--ink);font-weight:700}
+#gameday .gscale .now.atz{transform:none}#gameday .gscale .now.ate{transform:translateX(-100%)}
 #gameday .gplain{font-size:14px;color:var(--mute);margin:4px 0 0}
 #gameday .gp{font-size:13px;font-weight:650;color:var(--warn);margin:6px 0 0}
-#gameday .gmoney{display:flex;gap:12px;flex-wrap:wrap;font-size:13px;color:var(--mute);margin:4px 0 0}
 #gameday .glegs{list-style:none;margin:8px 0 0;padding:0;font-size:14px}
 #gameday .glegs li{display:flex;justify-content:space-between;gap:8px;padding:5px 0}#gameday .glegs li+li{border-top:1px dashed var(--line)}
 #gameday .glegend{display:grid;gap:6px;font-size:13px;color:var(--mute);margin:8px 0 4px}
 #gameday .glegend div{display:flex;gap:8px;align-items:baseline}#gameday .glegend .gst{min-width:84px;text-align:center}
 #gameday details.ghow summary{cursor:pointer;color:var(--accent);font-weight:600;min-height:44px;display:flex;align-items:center;font-size:14px}
-#gameday .gtag{font-size:11px;font-weight:750;color:var(--mute);margin-left:6px}
-@media (max-width:380px){#gameday .gsum b{font-size:18px}#gameday .gscore{font-size:16px}}
+@media (max-width:380px){#gameday .gsum b{font-size:18px}#gameday .ghead .gline{font-size:14px}}
 """
 
 LEGEND = (("ok", "Looking good", "On track to win if the game keeps going like this."),
@@ -144,7 +149,7 @@ function propStatus(b,G,L){
   var yes=b.side==='yes',Lx=b.line,st=state(G,L),p=player(L,b.player),inj=injury(L,b.player),out={};
   var foot=G&&G.sport.startsWith('football/');
   if(inj&&st==='pre')out.pstat='Injury report: '+inj.s;
-  if(st!=='in'&&st!=='post'){out.cls='wait';out.plain=st==='pre'?'Starts '+hhmm(G.start)+'.':'Waiting for the score.';return out;}
+  if(st!=='in'&&st!=='post'){out.cls='wait';out.plain=st==='pre'?'':'Waiting for the score.';return out;}
   var x=p?(p[b.stat]||0):0,f=frac(G,L),rem=1-f;
   if(!p&&!foot&&L.players&&L.players.length){out.pstat='Not in the box score yet.';}
   var done=st==='post',why='';
@@ -160,13 +165,14 @@ function propStatus(b,G,L){
   if(x>=Lx){out.cls=yes?'won':'lost';out.plain=cnt(x)+' '+b.stat_words+', the line was '+cnt(Lx)+'.';return out;}
   if(done){out.cls=yes?'lost':'won';out.plain='Finished with '+cnt(x)+' '+b.stat_words+', the line was '+cnt(Lx)+'.';return out;}
   var proj=x+rem*(x+rem*Lx),m=(proj-Lx)/Math.max(Lx,1);
-  out.plain=cnt(x)+' '+b.stat_words+' so far, '+need+'. On pace for about '+Math.round(proj)+'.';
+  out.meter.pace=proj;out.meter.none=!p;
+  out.plain='On pace for about '+Math.round(proj)+', '+(yes?'needs '+cnt(Lx):'wins if under '+cnt(Lx))+'.';
   if(f<0.2){out.cls='early';return out;}
   var s=yes?m:-m;out.cls=s>=0.15?'ok':s<=-0.15?'bad':'close';return out;
 }
 function winStatus(b,G,L){
   var yes=b.side==='yes',st=state(G,L),out={};
-  if(st!=='in'&&st!=='post'){out.cls='wait';out.plain=st==='pre'?'Starts '+hhmm(G.start)+'.':'Waiting for the score.';return out;}
+  if(st!=='in'&&st!=='post'){out.cls='wait';out.plain=st==='pre'?'':'Waiting for the score.';return out;}
   var hs=(L.home||{}).score||0,as=(L.away||{}).score||0,mine=b.mine||'home';
   var lead=mine==='home'?hs-as:as-hs,team=teamName(G,mine);
   var pm;
@@ -214,16 +220,30 @@ function comboStatus(cb){
 }
 function stPill(cls){return mk('span','gst '+cls,WORDS[cls]);}
 function sideTag(s){return mk('span','gside '+s,s.toUpperCase());}
-function haveLine(b,win){
-  var t='';
-  if(b.n>0)t='You have '+cnt(b.n)+' '+b.side.toUpperCase()+' at '+(b.paid!=null?c(b.paid):'?')+'. Pays $'+(b.n).toFixed(2)+' if '+win+'.';
-  if(b.wait>0)t+=(t?' Plus ':'')+cnt(b.wait)+' waiting to fill.';
-  return t;
+function haveLine(b){
+  var t=[];
+  if(b.n>0)t.push(cnt(b.n)+' at '+(b.paid!=null?c(b.paid):'?')+' · pays $'+(Math.abs(b.n-Math.round(b.n))<0.01?String(Math.round(b.n)):b.n.toFixed(2)));
+  if(b.wait>0)t.push(cnt(b.wait)+(b.n>0?' more':'')+' waiting to fill');
+  return t.join(' · ');
 }
-function winText(b){
-  if(b.kind==='prop')return b.side==='yes'?b.player+' gets '+cnt(b.line)+' or more '+b.stat_words:b.player+' ends under '+cnt(b.line)+' '+b.stat_words;
-  if(b.kind==='winner')return b.side==='yes'?(b.team||'your team')+' wins':(b.team||'that team')+' loses';
-  return 'it wins';
+// Second line of a bet: what you hold, where it came from, and how it's going.
+function subLine(b,cls,tag){var d=mk('div','gsub'),h=haveLine(b);
+  if(h)d.appendChild(mk('span',null,h));if(tag)d.appendChild(mk('span',null,(h?'· ':'')+tag));
+  d.appendChild(stPill(cls));return d;}
+// Top line of a bet: its name on the left, what it's worth now and your gain or loss on the right.
+function topLine(nm,b){var top=mk('div','gbl');top.appendChild(nm);if(b.n>0)top.appendChild(moneyRow(b));return top;}
+// The bar runs from 0 to the line, with the player's number where they are now and a mark at their pace.
+function meterRow(row,mt,cls){
+  var pct=function(v){return Math.max(0,Math.min(1,v/mt.L))*100;},me=mk('div','gmeter'),f=mk('div','f '+cls);
+  f.style.width=(mt.none?0:pct(mt.x))+'%';me.appendChild(f);
+  if(mt.pace!=null&&!mt.none){var pc=mk('div','pace');pc.style.left=pct(mt.pace)+'%';pc.title='On pace for about '+Math.round(mt.pace);me.appendChild(pc);}
+  row.appendChild(me);
+  var sc=mk('div','gscale'),at=mt.none?null:pct(mt.x);
+  if(at==null||at>12)sc.appendChild(mk('span','z','0'));
+  if(at==null||at<88)sc.appendChild(mk('span','end',cnt(mt.L)));
+  if(at!=null){var nw=mk('span','now'+(at<=12?' atz':at>=88?' ate':''),at>=88?cnt(mt.x)+' of '+cnt(mt.L):cnt(mt.x));
+    nw.style.left=(at<=12?0:at)+'%';sc.appendChild(nw);}
+  row.appendChild(sc);
 }
 // The player's team: from the app's box scores, or from today's live box score or injury list.
 function propTeam(b){var G=game(b.game);if(!G)return '';
@@ -236,21 +256,18 @@ function betName(b){
   return b.label||b.tk;
 }
 function moneyRow(b){
-  var m=mk('div','gmoney');m.dataset.live='bet';m.dataset.tk=b.tk;m.dataset.side=b.side;
+  var m=mk('div','gval');m.dataset.live='bet';m.dataset.tk=b.tk;m.dataset.side=b.side;m.dataset.compact='1';
   m.dataset.n=String(b.n||0);m.dataset.paid=b.paid==null?'':String(b.paid);
   m.appendChild(mk('span','ls',''));m.appendChild(mk('span','lgain',''));return m;
 }
 function betRow(b,s){
-  var row=mk('div','gbet'),top=mk('div','gbl'),nm=mk('div','gname');
+  var row=mk('div','gbet'),nm=mk('div','gname');
   nm.appendChild(sideTag(b.side));nm.appendChild(document.createTextNode(betName(b)));
-  nm.appendChild(mk('span','gtag',b.pick?'From app pick':'Your own'));
-  top.appendChild(nm);top.appendChild(stPill(s.cls));row.appendChild(top);
-  var hv=haveLine(b,winText(b));if(hv)row.appendChild(mk('p','ghave',hv));
-  if(s.meter&&s.meter.L>0){var me=mk('div','gmeter'),sc=s.meter.L*1.25,f=mk('div','f '+s.cls),ln=mk('div','ln');
-    f.style.width=Math.min(100,s.meter.x/sc*100)+'%';ln.style.left=(100/1.25)+'%';me.appendChild(f);me.appendChild(ln);row.appendChild(me);}
+  row.appendChild(topLine(nm,b));
+  row.appendChild(subLine(b,s.cls,b.pick?'From app pick':'Your own'));
+  if(s.meter&&s.meter.L>0)meterRow(row,s.meter,s.cls);
   if(s.plain)row.appendChild(mk('p','gplain',s.plain));
   if(s.pstat)row.appendChild(mk('p','gp',s.pstat));
-  if(b.n>0)row.appendChild(moneyRow(b));
   return row;
 }
 function clockText(G,L,st){
@@ -259,20 +276,23 @@ function clockText(G,L,st){
 }
 function gameCard(G,bets,st){
   var L=LIVE[G.key],card=mk('div','gcard'),head=mk('div','ghead');
-  head.appendChild(mk('span','gchip',G.league));head.appendChild(mk('span','gclock'+(st==='in'?'':' later'),clockText(G,L,st)));
+  head.appendChild(st==='in'?mk('span','glive','LIVE'):mk('span','gchip',G.league));
+  var hs=L&&L.home?L.home.score:null,as=L&&L.away?L.away.score:null,line=mk('span','gline'),scored=st!=='pre'&&hs!=null&&as!=null;
+  line.title=(G.away.name||G.away.abbr)+' at '+(G.home.name||G.home.abbr);
+  [['away',as,hs],['home',hs,as]].forEach(function(r,i){var t=mk('span',scored&&r[1]<r[2]?'trail':null);
+    if(i===0)t.appendChild(document.createTextNode(teamName(G,'away')));
+    if(scored){if(i===1)line.appendChild(document.createTextNode(' · '));t.appendChild(mk('b',null,String(r[1])));}
+    else if(i===1)line.appendChild(document.createTextNode(' vs '));
+    if(i===1)t.appendChild(document.createTextNode(teamName(G,'home')));
+    line.appendChild(t);});
+  head.appendChild(line);head.appendChild(mk('span','gclock'+(st==='in'?'':' later'),clockText(G,L,st)));
   card.appendChild(head);
-  var sc=mk('div','gscore'),hs=L&&L.home?L.home.score:null,as=L&&L.away?L.away.score:null;
-  [['away',as,hs],['home',hs,as]].forEach(function(r){var cls=r[1]!=null&&r[2]!=null&&r[1]<r[2]?' trail':'';
-    sc.appendChild(mk('span','t'+cls,(G[r[0]].name||G[r[0]].abbr)+(r[0]==='home'?' (home)':'')));
-    sc.appendChild(mk('span','p'+cls,r[1]==null||st==='pre'?'':String(r[1])));});
-  card.appendChild(sc);
   if(L&&st==='in'){
     if(L.poss){var who=L.poss===G.home.id?G.home:L.poss===G.away.id?G.away:null;
       if(who)card.appendChild(mk('p','gball','🏈 '+(who.short||who.abbr)+' has the ball'+(L.dd?' · '+L.dd:'')+(L.rz?' · red zone':'')));}
     if(L.last&&L.last.text){var tm=L.last.team===G.home.id?G.home:L.last.team===G.away.id?G.away:null;
       card.appendChild(mk('p','glast','Last play'+(tm?' ('+(tm.short||tm.abbr)+')':'')+': '+L.last.text));}
   }
-  card.appendChild(mk('div','gyours','Your bets in this game · '+bets.length));
   var hot=false;
   bets.forEach(function(x){card.appendChild(betRow(x.b,x.s));if(x.s.cls==='close')hot=true;});
   if(hot&&st==='in')card.classList.add('hot');
@@ -304,20 +324,17 @@ function draw(){
     watch.forEach(function(x){ul.appendChild(mk('li',null,x.t+' · '+x.w));});wb.appendChild(ul);root.appendChild(wb);}
   if(live.length){root.appendChild(section('Live now',live.length));live.forEach(function(x){root.appendChild(gameCard(x.G,x.bets,x.st));});}
   if(combos.length){root.appendChild(section('Your combos',combos.length));
-    combos.forEach(function(x){var card=mk('div','gcard'),top=mk('div','gbl'),nm=mk('div','gname');
+    combos.forEach(function(x){var card=mk('div','gcard'),nm=mk('div','gname');
       nm.appendChild(sideTag(x.cb.side));nm.appendChild(document.createTextNode(x.cb.legs.length+'-leg combo'));
-      top.appendChild(nm);top.appendChild(stPill(x.s.cls));card.appendChild(top);
-      var hv=haveLine(x.cb,'every leg hits');if(hv)card.appendChild(mk('p','ghave',hv));
+      card.appendChild(topLine(nm,x.cb));card.appendChild(subLine(x.cb,x.s.cls,'every leg has to hit'));
       var ul=mk('ul','glegs');x.s.legs.forEach(function(l){var li=mk('li'),t=mk('span',null,(l.l.side==='no'?'No · ':'')+betName(l.l)+(l.s.plain?' · '+l.s.plain:''));
         li.appendChild(t);li.appendChild(stPill(l.s.cls));ul.appendChild(li);});
-      card.appendChild(ul);if(x.cb.n>0)card.appendChild(moneyRow(x.cb));root.appendChild(card);});}
+      card.appendChild(ul);root.appendChild(card);});}
   if(weather.length){root.appendChild(section('Weather',weather.length));
-    weather.forEach(function(x){var card=mk('div','gcard'),top=mk('div','gbl'),nm=mk('div','gname');
+    weather.forEach(function(x){var card=mk('div','gcard'),nm=mk('div','gname');
       nm.appendChild(sideTag(x.w.side));nm.appendChild(document.createTextNode(x.w.city+' high '+x.w.label));
-      nm.appendChild(mk('span','gtag',x.w.pick?'From app pick':'Your own'));
-      top.appendChild(nm);top.appendChild(stPill(x.s.cls));card.appendChild(top);
-      var hv=haveLine(x.w,(x.w.side==='yes'?'the high is ':'the high isn’t ')+x.w.label);if(hv)card.appendChild(mk('p','ghave',hv));
-      card.appendChild(mk('p','gplain',x.s.plain));if(x.w.n>0)card.appendChild(moneyRow(x.w));root.appendChild(card);});}
+      card.appendChild(topLine(nm,x.w));card.appendChild(subLine(x.w,x.s.cls,x.w.pick?'From app pick':'Your own'));
+      card.appendChild(mk('p','gplain',x.s.plain));root.appendChild(card);});}
   if(up.length){root.appendChild(section('Coming up',up.length));up.forEach(function(x){root.appendChild(gameCard(x.G,x.bets,x.st));});}
   if(done.length){root.appendChild(section('Finished',done.length));done.forEach(function(x){root.appendChild(gameCard(x.G,x.bets,x.st));});
     root.appendChild(mk('p','gplain','Finished bets show Locked in or Can’t win from the final score. Kalshi settles them a little later, and My bets has the result then.'));}
