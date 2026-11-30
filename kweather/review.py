@@ -167,23 +167,29 @@ def _probe_today(db, cfg, out):
     for r in rows:
         k = (r["market_date"], r["category"], r["tier"] or "edge", kind(r["model_version"]) if r["category"] == "props" else "")
         d = by[k]; d[0] += 1
-        if r["result"] in ("yes", "no"):
-            d[1] += 1; d[2] += r["result"] == r["side"]; d[3] += r["pnl_dollars"] or 0
+        if r["result"] in ("won", "lost"):
+            d[1] += 1; d[2] += r["result"] == "won"; d[3] += r["pnl_dollars"] or 0
     for k, d in sorted(by.items()):
         out(f"PROBE day {k} n={d[0]} settled={d[1]} won={d[2]} pnl={d[3]:.2f}")
     allk = defaultdict(lambda: [0, 0, 0.0])
-    for r in db.q("SELECT * FROM picks WHERE category='props' AND result IN ('yes','no')"):
+    from .closing import closing_price
+    for r in db.q("SELECT * FROM picks WHERE category='props' AND result IN ('won','lost')"):
         k = (kind(r["model_version"]), r["tier"] or "edge", r["side"])
-        d = allk[k]; d[0] += 1; d[1] += r["result"] == r["side"]; d[2] += r["pnl_dollars"] or 0
+        d = allk[k]; d[0] += 1; d[1] += r["result"] == "won"; d[2] += r["pnl_dollars"] or 0
+        c = closing_price(db, r["ticker"], r["side"])
+        if c is not None and r["price"] is not None:
+            d.append(c - r["price"])
     for k, d in sorted(allk.items()):
-        out(f"PROBE kind {k} n={d[0]} won={d[1]} pnl={d[2]:.2f}")
+        mv = d[3:]
+        out(f"PROBE kind {k} n={d[0]} won={d[1]} pnl={d[2]:.2f} closes={len(mv)} move={100*sum(mv)/len(mv) if mv else 0:.2f}c")
+    out("PROBE grade " + str(__import__('kweather.closing', fromlist=['grade']).grade(db, None)))
     hrs = Counter()
     for r in db.q("SELECT created_at, market_date FROM picks WHERE category IN ('props','sports') AND market_date>='2026-11-20'"):
         t = datetime.fromisoformat(r["created_at"].replace("Z", "+00:00")).astimezone(et)
         hrs[(r["market_date"], t.strftime("%m-%d %H"))] += 1
     for k, n in sorted(hrs.items()):
         out(f"PROBE created {k} {n}")
-    runs = db.q("SELECT id, started_at FROM runs WHERE started_at>='2026-11-22' ORDER BY id")
+    runs = []
     for run in runs:
         c = db.q("""SELECT category, COUNT(*) n FROM evaluations WHERE run_id=? AND flagged=1
                     AND category IN ('props','sports') GROUP BY 1""", (run["id"],))
