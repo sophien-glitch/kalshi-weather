@@ -151,6 +151,10 @@ def gather(db, cfg):
     except Exception:
         paused = {}
     try:
+        proven = closing.proven_types(db, cfg, run["started_at"])
+    except Exception:
+        proven = {}
+    try:
         tennis = db.q("SELECT * FROM tennis_trials ORDER BY logged_at DESC")
     except Exception:
         tennis = []
@@ -166,7 +170,7 @@ def gather(db, cfg):
         sure = sure_things(db, rid, cfg, hidden_kinds(cfg))
     except Exception:
         sure = []
-    return {"closing": closing_grade, "paused": paused, "likely_winners": lwin, "sure_things": sure, "orders": orders, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
+    return {"closing": closing_grade, "paused": paused, "proven": proven, "likely_winners": lwin, "sure_things": sure, "orders": orders, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
             "results": results, "totals": totals, "open": open_n, "calibration": calibration(db),
             "bets": bets, "by_cat": by_cat, "by_kind": by_kind, "by_band": by_band, "my_combos": my_combos, "odds_meta": odds_meta,
             "closest": closest, "mine": mine, "waiting": waiting, "earlier": earlier, "starts": starts,
@@ -1378,6 +1382,9 @@ def order_plan(p, cfg, kind, warn=False):
     if p["category"] == "props" and p["side"] == "no" and not warn and kind in ("pick", "small"):
         n = int(oc.get("no_props_smaller_shares", 2)) if kind == "small" else int(oc.get("no_props_shares", 3))
         series = ((p["ticker"] if "ticker" in p.keys() else "") or "").split("-")[0]
+        if kind == "small" and (series, "no") in (oc.get("_proven") or ()):
+            # A smaller-bet type with a proven record (see closing.proven_types) gets more.
+            n = max(n, int(((cfg.get("picks") or {}).get("step_up") or {}).get("shares", 2)))
         if kind == "pick" and series in (oc.get("series_shares") or {}):
             n = min(n, int(oc["series_shares"][series]))
     else:
@@ -2276,7 +2283,8 @@ def render_picks(g, cfg, today):
              + (f" ({int(oc['series_shares']['KXNFLRECYDS'])} on NFL receiving yards, which have won less "
                 "often than the app expected)" if 'KXNFLRECYDS' in (oc.get('series_shares') or {}) else "")
              + ", "
-             f"{int(oc.get('no_props_smaller_shares', 2))} on smaller No props, "
+             f"{int(oc.get('no_props_smaller_shares', 2))} on smaller No props"
+             + (" (more on the proven kinds listed below)" if oc.get("_proven") else "") + ", "
              f"{int(oc.get('shares', 1))} on everything else or anything with a warning, including a price that "
              f"fell {int(oc.get('price_drop_cents', 3))}¢ or more since the app first showed it. "
              f"<b>Limit</b>: Kalshi's price, or {int(oc.get('under_cents', 1))}¢ under it when the edge is under "
@@ -2297,6 +2305,16 @@ def render_picks(g, cfg, today):
                  "Before games start, Kalshi's price hasn't moved toward the app on these, and they've lost "
                  f"money ({E(stats)}). The app keeps tracking them as practice and brings them back "
                  "once that changes.</p>")
+    if g.get("proven"):
+        ps = sorted(g["proven"].values(), key=lambda d: d["name"])
+        names = " and ".join(f"{d['name']} No" for d in ps)
+        stats = "; ".join(f"{d['name']}: {d['n']} bets, price moved {d['cents']:+.1f}¢ on average, "
+                          f"${d['pnl']:+.2f}" for d in ps)
+        n_up = int(((cfg.get("picks") or {}).get("step_up") or {}).get("shares", 2))
+        h.append(f"<p class='muted' data-pane='picks:now'><b>Stepped up to {n_up} shares</b>: smaller bets on "
+                 f"{E(names)}. Before games start, Kalshi's price has tended to move toward the app on these, "
+                 f"and they've made money ({E(stats)}). They drop back to 1 share by themselves if either "
+                 "slips.</p>")
     h.append("<p class='muted' data-pane='picks:have' hidden>Picks already in your Kalshi account. "
              "<b>Still a pick</b>: still on the list at Kalshi's price now. <b>Don't buy more</b>: it dropped "
              "off the list, so don't add to it; keeping or selling is your call.</p>")
@@ -2766,6 +2784,10 @@ def write_digest(db, cfg, out_path, demo=False):
     folder = os.path.dirname(os.path.abspath(out_path))
     os.makedirs(folder, exist_ok=True)
     write_icons(folder)
+    if g.get("proven"):
+        # The share counts read which smaller-bet types have proven themselves from here.
+        pk = cfg.get("picks") or {}
+        cfg = dict(cfg, picks=dict(pk, order=dict(pk.get("order") or {}, _proven=set(g["proven"]))))
     with open(out_path, "w") as f:
         f.write(render_html(g, cfg, demo))
     return out_path, g

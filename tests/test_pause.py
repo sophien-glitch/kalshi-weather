@@ -3,7 +3,7 @@ import os
 import tempfile
 import unittest
 
-from kweather.closing import paused_types, save_start
+from kweather.closing import paused_types, proven_types, save_start
 from kweather.config import load_config
 from kweather.storage import DB
 from kweather.topup import top_up
@@ -73,6 +73,56 @@ class Pause(unittest.TestCase):
         self.assertEqual(rows["KXNBAREB"]["tier"], "smaller")
         shown = [r["ticker"] for r in self.db.q("SELECT ticker FROM evaluations WHERE flagged=1")]
         self.assertEqual(shown, ["KXNBAREB-26NOV24SASSAC-SACSABONIS10-12"])
+
+
+
+class StepUp(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.TemporaryDirectory()
+        self.db = DB(os.path.join(self.d.name, "t.db"))
+        cfg = load_config()
+        self.cfg = dict(cfg, picks=dict(cfg["picks"], step_up={"enabled": True, "min_picks": 4,
+                                                               "min_move_cents": 0.25, "shares": 2}))
+
+    def tearDown(self):
+        self.d.cleanup()
+
+    def fill(self, series, n, close, result="won", pnl=0.19):
+        for i in range(n):
+            settled(self.db, f"{series}-26NOV20AAABBB-AAAP{i}-40", close=close, result=result, pnl=pnl)
+
+    def test_price_moving_our_way_and_winning_steps_up(self):
+        self.fill("KXNBAREB", 4, close=0.82)
+        got = proven_types(self.db, self.cfg)
+        self.assertEqual(list(got), [("KXNBAREB", "no")])
+        self.assertEqual(got[("KXNBAREB", "no")]["name"], "NBA rebounds")
+
+    def test_lucky_streak_without_price_moving_doesnt(self):
+        self.fill("KXNBA3PT", 4, close=0.80)          # won, but Kalshi's price didn't move our way
+        self.assertEqual(proven_types(self.db, self.cfg), {})
+
+    def test_price_moving_but_losing_doesnt(self):
+        self.fill("KXNBAPTS", 4, close=0.83, result="lost", pnl=-0.81)
+        self.assertEqual(proven_types(self.db, self.cfg), {})
+
+    def test_too_few_and_off_by_default(self):
+        self.fill("KXNBAREB", 3, close=0.82)
+        self.assertEqual(proven_types(self.db, self.cfg), {})
+        self.fill("KXNBAAST", 4, close=0.82)
+        self.assertEqual(proven_types(self.db, dict(self.cfg, picks={})), {})
+
+    def test_share_count_on_the_page(self):
+        from kweather.digest import order_plan
+        cfg = load_config()
+        pk = cfg["picks"]
+        cfg = dict(cfg, picks=dict(pk, step_up={"shares": 2},
+                                   order=dict(pk["order"], _proven={("KXNBAREB", "no")})))
+        p = {"category": "props", "side": "no", "price": 0.84, "ev_cents": 3.0,
+             "ticker": "KXNBAREB-26NOV20AAABBB-AAAP1-10"}
+        self.assertEqual(order_plan(p, cfg, "small")[0], 2)
+        self.assertEqual(order_plan(p, cfg, "small", warn=True)[0], 1)    # a warning still means 1
+        other = dict(p, ticker="KXNBAAST-26NOV20AAABBB-AAAP1-6")
+        self.assertEqual(order_plan(other, cfg, "small")[0], 1)
 
 
 if __name__ == "__main__":
