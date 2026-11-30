@@ -17,8 +17,13 @@ class OrderPlan(unittest.TestCase):
     def test_no_prop_full_pick(self):
         self.assertEqual(order_plan(pick(), self.cfg, "pick"), (3, 84, "At the event start"))
 
-    def test_no_prop_smaller_thin_edge_asks_a_cent_less(self):
-        self.assertEqual(order_plan(pick(ev_cents=3.2), self.cfg, "small"), (1, 83, "At the event start"))
+    def test_thin_edge_pays_kalshis_price(self):
+        # Nov 30: limits sit at Kalshi's price, so an order fills right away.
+        self.assertEqual(order_plan(pick(ev_cents=3.2), self.cfg, "small")[1], 84)
+
+    def test_under_cents_still_works_when_set(self):
+        cfg = dict(self.cfg, picks=dict(self.cfg["picks"], order=dict(self.cfg["picks"]["order"], under_cents=1)))
+        self.assertEqual(order_plan(pick(ev_cents=3.2), cfg, "small")[1], 83)
 
     def test_warning_means_one_share(self):
         self.assertEqual(order_plan(pick(), self.cfg, "pick", warn=True)[0], 1)

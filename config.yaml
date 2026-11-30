@@ -236,7 +236,9 @@ picks:
       KXNFLRECYDS: 2           # NFL receiving yards: won 53 of 71 to Nov 28, about 62 expected
     shares: 1                  # everything else, and any pick with a warning
     thin_edge_cents: 5         # an edge under this...
-    under_cents: 1             # ...asks this much under Kalshi's price
+    under_cents: 0             # ...asks this much under Kalshi's price. 0 since Nov 30: replaying 479
+                               # practice picks, 1c under filled only 2 in 5, about even; the ones whose
+                               # price never came down won 76% at 69c and held most of the profit
     price_drop_cents: 3        # price fell this much since first shown: warning and 1 share
                                # (those won 7 of 14 to Nov 28, about 11 expected)
   smaller:

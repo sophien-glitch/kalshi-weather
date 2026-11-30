@@ -2333,8 +2333,9 @@ def render_picks(g, cfg, today):
              + (" (more on the proven kinds listed below)" if oc.get("_proven") else "") + ", "
              f"{int(oc.get('shares', 1))} on everything else or anything with a warning, including a price that "
              f"fell {int(oc.get('price_drop_cents', 3))}¢ or more since the app first showed it. "
-             f"<b>Limit</b>: Kalshi's price, or {int(oc.get('under_cents', 1))}¢ under it when the edge is under "
-             f"{float(oc.get('thin_edge_cents', 5)):g}¢ (that order may fill later or not at all). "
+             + ("<b>Limit</b>: Kalshi's price, so the order fills right away. " if int(oc.get('under_cents', 1)) <= 0 else
+                f"<b>Limit</b>: Kalshi's price, or {int(oc.get('under_cents', 1))}¢ under it when the edge is under "
+                f"{float(oc.get('thin_edge_cents', 5)):g}¢ (that order may fill later or not at all). ") +
              "<b>Expires</b>: pick At the event start for games and props, so an order that hasn't filled "
              "cancels when the game starts. "
              "<b>No longer worth it</b>: if Kalshi's price moves so a pick no longer beats it, the pick moves "

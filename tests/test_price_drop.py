@@ -34,7 +34,7 @@ class PriceDrop(unittest.TestCase):
     def test_card_warns_and_drops_to_one_share(self):
         h = self.page(prop())
         self.assertIn("Price fell 4¢", h)
-        self.assertIn("Shares 1 · Limit 82¢", h)
+        self.assertIn("Shares 1 · Limit 83¢", h)
         self.assertIn("fell 4¢ since the app first showed it at 87¢", h)
         self.assertIn("data-n='3'", h)          # live prices can lift the warning if the price recovers
         self.assertIn("data-first='0.8700'", h)
@@ -49,7 +49,7 @@ class PriceDrop(unittest.TestCase):
         h = self.page(prop(logged_prob=0.91))       # app fell 91% -> 88% with the price
         self.assertIn("the app's own chance fell too, from 91% to 88%", h)
         self.assertIn("nothing looks hidden", h)
-        self.assertIn("Shares 1 · Limit 82¢", h)    # still 1 share for now
+        self.assertIn("Shares 1 · Limit 83¢", h)    # still 1 share for now
 
     def test_no_drop_no_warning(self):
         h = self.page(prop(price=0.86))
