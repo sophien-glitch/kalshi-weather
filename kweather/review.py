@@ -174,6 +174,11 @@ def _probe_today(db, cfg, out):
         out(f"PROBE earlier {p['market_date']} {p['category']} tier={p['tier'] if 'tier' in k else ''} {p['label'][:60]} {p['side']} px={p['price']} held={p['held'] if 'held' in k else ''} why={(p['why'] if 'why' in k else '')}")
     for r in db.q("SELECT category, tier, model_version, COUNT(*) n, MIN(created_at) a, MAX(last_flagged_at) b FROM picks WHERE market_date='2026-11-30' GROUP BY 1,2,3"):
         out(f"PROBE today {dict(r)}")
+    for p in (g.get("earlier") or []):
+        if p["category"] == "weather":
+            continue
+        e = db.q("SELECT run_id, price, prob, ev_cents, flagged, skip_reason, substr(reason,1,90) r FROM evaluations WHERE ticker=? AND side=? ORDER BY run_id DESC LIMIT 2", (p["ticker"], p["side"]))
+        out(f"PROBE why {p['label'][:40]} {p['side']} pickpx={p['price']} pickp={p['prob']} now={[dict(x) for x in e]}")
     for r in db.q("SELECT id, started_at FROM runs ORDER BY id DESC LIMIT 6"):
         c = db.q("SELECT category, flagged, COUNT(*) n FROM evaluations WHERE run_id=? AND flagged>0 GROUP BY 1,2", (r["id"],))
         out(f"PROBE runflag {r['id']} {r['started_at']} {[dict(x) for x in c]}")
