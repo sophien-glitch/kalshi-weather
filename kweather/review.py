@@ -148,7 +148,35 @@ def brier_rows(db, cfg=None):
                              WHERE e.category='weather' AND e.side='yes' AND t.result IN ('yes','no')""")]
 
 
+def _probe_today(db, cfg, out):
+    """TEMPORARY read-only probe: where each of the latest picks lands on the page."""
+    import json, urllib.request
+    from . import digest as D
+    g = D.gather(db, cfg)
+    weak = D.weak_categories(g)
+    mine = g.get("mine") or {}
+    out(f"PROBE weak {weak} likely={len(g.get('likely') or [])} earlier={len(g.get('earlier') or [])}")
+    for p in g["picks"]:
+        live = None
+        try:
+            with urllib.request.urlopen(f"https://api.elections.kalshi.com/trade-api/v2/markets/{p['ticker']}", timeout=10) as r:
+                m = json.load(r)["market"]
+            live = (m.get("status"), m.get("yes_ask_dollars") or m.get("yes_ask"), m.get("no_ask_dollars") or m.get("no_ask"))
+        except Exception as e:
+            live = repr(e)[:60]
+        out(f"PROBE pick {p['market_date']} {p['category']} tier={p['tier']} {p['label'][:60]} {p['side']} "
+            f"px={p['price']} prob={p['prob']:.2f} ev={p['ev_cents']:.1f} hidden={D.is_hidden(p, cfg)} "
+            f"weak={p['category'] in weak} smaller={D.is_smaller(p)} have={D._bet_on(mine, p)} live={live}")
+    for n in (g.get("likely") or [])[:30]:
+        out(f"PROBE likely {n['market_date']} {n['category']} {n['label'][:60]} {n['side']} px={n['price']} have={D._bet_on(mine, n)} hidden={D.is_hidden(n, cfg)}")
+
+
 def run_review(db, cfg, out=print):
+    try:
+        _probe_today(db, cfg, out)
+    except Exception as e:
+        import traceback
+        out(f"PROBE failed {e!r} {traceback.format_exc()[-600:]}")
     out("=== Scorecard ===")
     truth = weather_truth(db)
     out(f"Weather days with a known high: {len(truth)}")
