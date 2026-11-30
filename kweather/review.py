@@ -176,7 +176,7 @@ def _probe_clv(db, cfg, out):
     now = datetime.now(timezone.utc)
     for lg in ("NFL", "NBA"):
         try:
-            http = Http()
+            http = Http("kalshi-weather")
             data = http.get_json("https://api.sportsgameodds.com/v2/events",
                                  params={"leagueID": lg, "oddsAvailable": "true", "started": "false",
                                          "startsAfter": now.isoformat(), "startsBefore": (now + timedelta(days=2)).isoformat(),
