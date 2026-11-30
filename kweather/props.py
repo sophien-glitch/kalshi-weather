@@ -181,6 +181,52 @@ def record_per_player(up, run_id, league, pending, c, most=1):
         n += up.record(run_id, "props", league, m, date, e, version)
     return n
 
+CUT_SCHEMA = """CREATE TABLE IF NOT EXISTS cut_practice (
+  id INTEGER PRIMARY KEY, created_at TEXT, ticker TEXT, event_ticker TEXT, market_date TEXT,
+  label TEXT, side TEXT, prob REAL, price REAL, fee REAL, ev_cents REAL, kind TEXT,
+  result TEXT, settled_at TEXT, pnl_dollars REAL, UNIQUE (ticker, side))"""
+
+
+def cut_pick(sev, real, cfg):
+    """True when stretching the books' main line would have made this No a pick or a smaller
+    bet, but the books' own price for the line doesn't: one of the picks the real prices cut."""
+    pc = cfg.get("picks") or {}
+    sc = pc.get("smaller") or {}
+    min_ev = float(sc.get("min_ev_cents", 1))
+    p, price, fee = sev["prob"], sev["price"], sev["fee"]
+    if price is None or fee is None or sev["ev_cents"] is None:
+        return False
+    top = float((pc.get("likely") or {}).get("max_trusted_prob", 0.97))
+    ok = (sev["ev_cents"] >= min_ev and p >= float(sc.get("min_prob", 0.5)) and p > price
+          and float(pc.get("min_price_cents", 10)) / 100 <= price <= float(sc.get("max_price_cents", 95)) / 100
+          and (sev["contracts_available"] or 0) >= int(pc.get("min_contracts_available", 20))
+          and min(p, top) - price - fee > 0)
+    return ok and (real["ev_cents"] is None or real["ev_cents"] < min_ev)
+
+
+def record_cut_practice(up, cands):
+    """Logs cut picks as practice only (never on Bet now), one per player per game, at the
+    first price the app saw: what you'd have paid. Graded with the other picks (settle.py)."""
+    up.db.x(CUT_SCHEMA)
+    best = {}
+    for m, date, e in cands:
+        k = player_key(m["ticker"])
+        if k not in best or e["ev_cents"] > best[k][2]["ev_cents"]:
+            best[k] = (m, date, e)
+    taken = {player_key(r["ticker"]) for r in up.db.q("SELECT ticker FROM cut_practice")}
+    n = 0
+    bar = float(((up.cfg.get("props") or {}).get("estimate_min_ev_cents", 8)))
+    for k, (m, date, e) in best.items():
+        if k in taken:
+            continue
+        up.db.x("""INSERT OR IGNORE INTO cut_practice (created_at, ticker, event_ticker, market_date, label,
+                   side, prob, price, fee, ev_cents, kind) VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+                (up.now_iso, m["ticker"], m["event_ticker"], date, m["label"], e["side"], e["prob"],
+                 e["price"], e["fee"], e["ev_cents"], "pick" if e["ev_cents"] >= bar else "smaller"))
+        n += 1
+    return n
+
+
 def run_props(up, run_id, environ=None):
     pc = up.cfg.get("props") or {}
     out = {"leagues": {}, "key": False}
@@ -196,6 +242,15 @@ def run_props(up, run_id, environ=None):
     min_books = int(pc.get("min_books", 2))
     min_alt_books = int(pc.get("min_alt_books", 1))
     since = (up.now - timedelta(hours=every)).isoformat(timespec="seconds")
+    # Picks the books' own far-line prices cut (Nov 30) are tracked as practice, and a kind
+    # that beats its price for long enough is priced the old way again (closing.cut_ready).
+    cpc = (up.cfg.get("picks") or {}).get("cut_practice") or {}
+    cut_on = bool(cpc.get("enabled", False)) and bool(pc.get("use_alt_lines", True))
+    try:
+        from .closing import cut_ready
+        cut_back = set(cut_ready(up.db, up.cfg)) if cut_on else set()
+    except Exception:
+        cut_back = set()
 
     for lg in [x for x in (pc.get("leagues") or []) if x.get("enabled")]:
         name = lg["name"]
@@ -286,6 +341,7 @@ def run_props(up, run_id, environ=None):
         starts = {r["player"]: r["start"] for r in rows}
 
         pending = []   # picks wait here so each player gets only one (see record_one_per_player)
+        cut_cands = []  # practice-only: what stretching the books' main line would have picked
         for kseries, stat_key in (lg.get("kalshi_series") or {}).items():
             stat = STATS.get(stat_key)
             for suf in sorted(suffixes):
@@ -338,6 +394,22 @@ def run_props(up, run_id, environ=None):
                                                         ks.get(stat_key, 1.0))
                             if dist > est_max:
                                 near = None
+                    shadow = None
+                    if hit and from_alt and cut_on and est_on and by_player.get((who, stat)):
+                        # A book's own price for this far line beats stretching its main line, but
+                        # the stretch is still worked out: as practice, or as the price itself for a
+                        # kind that has earned its way back.
+                        nr = nearby_line(by_player[(who, stat)], m["floor"], min_books, est_min_line)
+                        if nr is not None:
+                            p_s, dist = estimate_over(nr["line"], nr["p_over"], m["floor"], ks.get(stat_key, 1.0))
+                            if dist <= est_max:
+                                if (m["ticker"].split("-")[0], "no") in cut_back:
+                                    hit, from_alt, near, p_est = None, False, nr, p_s
+                                else:
+                                    if tn and tn["late"] != 1.0:
+                                        p_s = shift_for_news(p_s, m["floor"], m["floor"], ks.get(stat_key, 1.0),
+                                                             tn["late"], news_cap)
+                                    shadow = nudge(p_s, form, sw, scap) if form else p_s
                     if hit:
                         p_over, line, nbooks, start_s = hit["p_over"], hit["line"], hit["books"], hit["start"]
                         if tn and tn["late"] != 1.0:
@@ -474,7 +546,15 @@ def run_props(up, run_id, environ=None):
                             pending.append((m2, date, e, version, player, estimated))
                         else:
                             c["picks"] += up.record(run_id, "props", name, m2, date, e, version)
+                    if shadow is not None and ctx["fresh"] and not too_far_from_kalshi(shadow, m, est_max_gap):
+                        real = next((e for e in evs if e["side"] == "no"), None)
+                        sev = next((e for e in evaluate(m2, shadow, ctx, up.cfg["picks"], min_ev_cents=est_bar,
+                                                        likely=False, no_trust=no_trust) if e["side"] == "no"), None)
+                        if sev and real and cut_pick(sev, real, up.cfg):
+                            cut_cands.append((m2, date, sev))
         c["picks"] += record_per_player(up, run_id, name, pending, c, int(pc.get("max_picks_per_player", 1)))
+        if cut_cands:
+            c["cut_practice"] = record_cut_practice(up, cut_cands)
         up.db.commit()
     return out
 

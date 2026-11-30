@@ -238,6 +238,58 @@ class Pipeline(unittest.TestCase):
         finally:
             FakeHttp._sgo = orig
 
+    def test_cut_pick_is_logged_as_practice_only(self):
+        """A No the stretched main line likes but the book's own far-line price doesn't is kept
+        off the picks and logged in cut_practice, at the price it would have cost."""
+        orig = FakeHttp._sgo
+
+        def with_alt(self, params, headers):
+            out = orig(self, params, headers)
+            for ev in out["data"]:
+                for oid, o in ev["odds"].items():
+                    if oid.startswith("rebounds-") and oid.endswith("-over"):
+                        o["byBookmaker"]["fanduel"]["altLines"] = [
+                            {"odds": "+240", "overUnder": "11.5", "available": True}]
+            return out
+        FakeHttp._sgo = with_alt
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                cfg = load_config()
+                cfg = dict(cfg, props=dict(cfg["props"], stats={"enabled": False}),
+                           cities=[dict(c, enabled=c["name"] == "New York") for c in cfg["cities"]],
+                           picks=dict(cfg["picks"], smaller=dict(cfg["picks"]["smaller"], min_ev_cents=0.3,
+                                                                  enabled=False)))
+                db = DB(os.path.join(d, "t.db"))
+                up = Updater(cfg, FakeHttp(NOW, cfg["cities"]), db, now_utc=NOW, environ=KEYS)
+                up.run()
+                cut = db.q("SELECT * FROM cut_practice")
+                self.assertEqual([(r["ticker"].split("-")[-1], r["side"], r["kind"]) for r in cut],
+                                 [("12", "no", "smaller")])
+                self.assertAlmostEqual(cut[0]["price"], 0.72)
+                self.assertFalse(db.q("SELECT 1 FROM picks WHERE ticker=?", (cut[0]["ticker"],)))
+                ev = db.q("SELECT model_version FROM evaluations WHERE ticker=?", (cut[0]["ticker"],))
+                self.assertEqual({r["model_version"] for r in ev}, {"sportsbook-props-alt-v1"})
+                # Once that kind has beaten its price for two weeks, it's priced the old way again.
+                db3 = DB(os.path.join(d, "t3.db"))
+                from kweather.props import CUT_SCHEMA
+                db3.x(CUT_SCHEMA)
+                for i in range(30):
+                    db3.x("""INSERT INTO cut_practice (ticker, side, market_date, price, fee, result, pnl_dollars)
+                               VALUES (?,?,?,?,?,?,?)""", (f"KXNBAREB-26NOV01AAABBB-AAAP{i}-10", "no",
+                                                              f"2026-11-{1 + i % 15:02d}", 0.8, 0.01, "won", 0.19))
+                Updater(cfg, FakeHttp(NOW, cfg["cities"]), db3, now_utc=NOW, environ=KEYS).run()
+                ev3 = db3.q("SELECT model_version FROM evaluations WHERE ticker=?", (cut[0]["ticker"],))
+                self.assertEqual({r["model_version"] for r in ev3}, {"sportsbook-props-estimate-v1"})
+                self.assertFalse(db3.q("SELECT 1 FROM cut_practice WHERE ticker=?", (cut[0]["ticker"],)))
+                # Turned off, nothing is logged.
+                cfg2 = dict(cfg, picks=dict(cfg["picks"], cut_practice={"enabled": False}))
+                db2 = DB(os.path.join(d, "t2.db"))
+                Updater(cfg2, FakeHttp(NOW, cfg["cities"]), db2, now_utc=NOW, environ=KEYS).run()
+                self.assertFalse(db2.q("SELECT name FROM sqlite_master WHERE name='cut_practice'")
+                                 and db2.q("SELECT * FROM cut_practice"))
+        finally:
+            FakeHttp._sgo = orig
+
     def test_every_league_gets_the_real_odds_key(self):
         """Nov 30: a loop variable named `key` replaced the odds key, so the second league's read failed."""
         orig = FakeHttp._sgo

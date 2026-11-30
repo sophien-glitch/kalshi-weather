@@ -258,6 +258,11 @@ picks:
     min_move_cents: 0.25       # Kalshi's price moved toward the app at least this much on average...
                                # ...and the type has made money. Drops back by itself when either slips.
     shares: 2                  # (Nov 30: NBA points No 31 bets, +1.7c, +$10.76; NBA rebounds No 34, +0.4c, +$16.70)
+  cut_practice:                # No props the books' own far-line prices cut (Nov 30): practice only, 1 share each
+    enabled: true
+    min_days: 14               # tracked this many game days...
+    min_picks: 30              # ...with this many finished bets, winning more often than price + fee
+                               # and ahead after fees, before the kind is priced the old way again
 
 # Tennis comeback test (practice only, never shown as a pick). When the
 # favorite (60%+ before the match) loses the first set, log a pretend bet on
