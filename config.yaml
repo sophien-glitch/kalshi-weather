@@ -230,7 +230,8 @@ picks:
   # What each pick tells you to enter on Kalshi (Nov 27): shares, limit price and expiration.
   order:
     no_props_shares: 3         # No player props that are full picks (the app's best record)
-    no_props_smaller_shares: 2 # No player props in Smaller bets
+    no_props_smaller_shares: 1 # No player props in Smaller bets (2 until Nov 29; that day they won
+                               # 35 of 47 settled, about 39 expected, so back to 1 until they prove out)
     series_shares:             # full No picks in these markets get fewer shares
       KXNFLRECYDS: 2           # NFL receiving yards: won 53 of 71 to Nov 28, about 62 expected
     shares: 1                  # everything else, and any pick with a warning
