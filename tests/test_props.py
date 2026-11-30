@@ -238,6 +238,24 @@ class Pipeline(unittest.TestCase):
         finally:
             FakeHttp._sgo = orig
 
+    def test_every_league_gets_the_real_odds_key(self):
+        """Nov 30: a loop variable named `key` replaced the odds key, so the second league's read failed."""
+        orig = FakeHttp._sgo
+        seen = []
+
+        def record(self, params, headers):
+            seen.append((params.get("leagueID"), headers.get("x-api-key")))
+            return orig(self, params, headers)
+        FakeHttp._sgo = record
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                cfg, db, up = run(d, KEYS)
+        finally:
+            FakeHttp._sgo = orig
+        self.assertGreater(len({lg for lg, _ in seen}), 1)
+        self.assertTrue(all(isinstance(k, str) for _, k in seen), seen)
+        self.assertFalse([p for p in up.problems if "props: sportsbook odds unavailable" in p])
+
     def test_more_than_one_per_player_when_set(self):
         with tempfile.TemporaryDirectory() as d:
             cfg, db, up = run(d, KEYS, per_player=3)
