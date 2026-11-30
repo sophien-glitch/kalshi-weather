@@ -73,6 +73,48 @@ class Reading(unittest.TestCase):
         ev["odds"].update(odd("points", pid, "under", {"a": ("-110", "23.5")}))
         self.assertEqual(prop_lines(ev)[0], {})
 
+    def test_alternate_lines_priced_at_their_own_number(self):
+        from kweather.sources.sgo import power_k
+        pid = "MARCUS_HALE_1_NFL"
+        ev = {"players": {pid: {"name": "Marcus Hale"}}, "odds": {}}
+        ev["odds"].update(odd("receiving_yards", pid, "over", {"a": ("-110", "52.5"), "b": ("-115", "52.5")}))
+        ev["odds"].update(odd("receiving_yards", pid, "under", {"a": ("-110", "52.5"), "b": ("-105", "52.5")}))
+        over = ev["odds"]["receiving_yards-MARCUS_HALE_1_NFL-game-ou-over"]["byBookmaker"]
+        under = ev["odds"]["receiving_yards-MARCUS_HALE_1_NFL-game-ou-under"]["byBookmaker"]
+        over["a"]["altLines"] = [{"odds": "+250", "overUnder": "79.5", "available": True},
+                                 {"odds": "-400", "overUnder": "29.5", "available": True},
+                                 {"odds": "+900", "overUnder": "99.5", "available": False},   # off the board
+                                 {"odds": "-140", "overUnder": "52.5", "available": True}]   # same as main: ignored
+        over["b"]["altLines"] = [{"odds": "-150", "overUnder": "39.5", "available": True}]
+        under["b"]["altLines"] = [{"odds": "+120", "overUnder": "39.5", "available": True}]
+        # Without asking for them, nothing changes.
+        self.assertEqual(len(prop_lines(ev)), 2)
+        lines, _, alt = prop_lines(ev, alts=True)
+        key = ("marcus hale", "receiving yards", 79.5)
+        if key not in lines:   # stat names are normalized; find the one that came back
+            key = next(k for k in lines if k[2] == 79.5)
+        stat = key[1]
+        self.assertEqual(alt, {(key[0], stat, 79.5), (key[0], stat, 29.5), (key[0], stat, 39.5)})
+        self.assertNotIn((key[0], stat, 99.5), lines)
+        # Over only: the cut comes off with the power that clears book a's main line.
+        k = power_k(110 / 210, 110 / 210)
+        self.assertAlmostEqual(lines[key][0], (100 / 350) ** k)
+        self.assertLess(lines[key][0], 100 / 350)                     # some of the cut is gone
+        self.assertEqual(lines[key][1], 1)
+        # Both sides priced: scaled to 100% like a main line.
+        po, pu = 150 / 250, 100 / 220
+        self.assertAlmostEqual(lines[(key[0], stat, 39.5)][0], po / (po + pu))
+        # The main line is untouched and isn't marked as alternate.
+        self.assertNotIn((key[0], stat, 52.5), alt)
+        self.assertEqual(lines[(key[0], stat, 52.5)][1], 2)
+
+    def test_power_cut(self):
+        from kweather.sources.sgo import power_k
+        k = power_k(0.55, 0.50)
+        self.assertGreater(k, 1)
+        self.assertAlmostEqual(0.55 ** k + 0.50 ** k, 1, places=6)
+        self.assertEqual(power_k(0.5, 0.5), 1.0)
+
     def test_key_goes_in_a_header_only(self):
         class S:
             def get_json(self, url, params=None, headers=None):
@@ -81,6 +123,7 @@ class Reading(unittest.TestCase):
         s = S()
         fetch_events(s, "secret-abc", "NBA", "a", "b")
         self.assertEqual(s.headers, {"x-api-key": "secret-abc"})
+        self.assertEqual(s.params["includeAltLines"], "true")
         self.assertNotIn("secret-abc", s.url + str(s.params))
 
 
@@ -164,6 +207,36 @@ class Pipeline(unittest.TestCase):
             self.assertNotIn("Closest player bets", page)   # cut from the page; still logged
             self.assertIn("Marcus Hale (New York): 25+ points", page)
             self.assertNotIn("props-secret-456", page)
+
+    def test_alternate_line_used_at_kalshis_exact_rung(self):
+        """One book's own 30+ points price beats stretching the 24.5 line with a bell curve."""
+        orig = FakeHttp._sgo
+
+        def with_alt(self, params, headers):
+            out = orig(self, params, headers)
+            for ev in out["data"]:
+                for oid, o in ev["odds"].items():
+                    if oid.startswith("points-MARCUS_HALE") and oid.endswith("-over"):
+                        o["byBookmaker"]["fanduel"]["altLines"] = [
+                            {"odds": "+300", "overUnder": "29.5", "available": True}]
+            return out
+        FakeHttp._sgo = with_alt
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                cfg, db, up = run(d, KEYS)
+                row = db.q("SELECT * FROM props_lines WHERE line=29.5")
+                self.assertEqual([(r["books"], r["alt"]) for r in row], [(1, 1)])
+                self.assertEqual(db.q("SELECT alt FROM props_lines WHERE line=24.5")[0]["alt"], 0)
+                ev = db.q("SELECT * FROM evaluations WHERE ticker LIKE '%HALE-30'")
+                self.assertTrue(ev)
+                self.assertEqual({e["model_version"] for e in ev}, {"sportsbook-props-alt-v1"})
+                self.assertTrue(all(abs(e["prob"] - (0.25 if e["side"] == "yes" else 0.75)) < 0.1
+                                    for e in ev))
+                # The 20+ rung has no alternate price, so it's still stretched from 24.5.
+                low = db.q("SELECT model_version FROM evaluations WHERE ticker LIKE '%HALE-20'")
+                self.assertTrue(low and all("estimate" in r["model_version"] for r in low))
+        finally:
+            FakeHttp._sgo = orig
 
     def test_more_than_one_per_player_when_set(self):
         with tempfile.TemporaryDirectory() as d:

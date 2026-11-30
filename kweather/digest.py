@@ -147,6 +147,10 @@ def gather(db, cfg):
     except Exception:
         closing_grade = {}
     try:
+        paused = closing.paused_types(db, cfg, run["started_at"])
+    except Exception:
+        paused = {}
+    try:
         tennis = db.q("SELECT * FROM tennis_trials ORDER BY logged_at DESC")
     except Exception:
         tennis = []
@@ -162,7 +166,7 @@ def gather(db, cfg):
         sure = sure_things(db, rid, cfg, hidden_kinds(cfg))
     except Exception:
         sure = []
-    return {"closing": closing_grade, "likely_winners": lwin, "sure_things": sure, "orders": orders, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
+    return {"closing": closing_grade, "paused": paused, "likely_winners": lwin, "sure_things": sure, "orders": orders, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
             "results": results, "totals": totals, "open": open_n, "calibration": calibration(db),
             "bets": bets, "by_cat": by_cat, "by_kind": by_kind, "by_band": by_band, "my_combos": my_combos, "odds_meta": odds_meta,
             "closest": closest, "mine": mine, "waiting": waiting, "earlier": earlier, "starts": starts,
@@ -209,8 +213,8 @@ def earlier_picks(db, rid, picks, pick_sql):
         mine = {}
     out = []
     for r in rows:
-        if (r["ticker"], r["side"]) in shown:
-            continue
+        if (r["ticker"], r["side"]) in shown or r["tier"] == "paused":
+            continue  # a paused smaller bet was never on show, so it can't have dropped off
         m = mine.get((r["ticker"], r["side"])) or {}
         d = dict(r)
         d["held"] = bool(m.get("open") or m.get("waiting"))
@@ -1762,7 +1766,7 @@ def render_closing(g):
     cg = g.get("closing") or {}
     if not cg:
         return ""
-    order = ["book", "stretched", "recent", "other"]
+    order = ["book", "alt", "stretched", "recent", "other"]
     h = ["<h3 id='closing'>Closing price check</h3><p class='sub'>Player props by how they were priced. "
          "For each pick, Kalshi's price on the pick's side the last time the app looked before the game "
          "started, next to the price when it was picked. Pros grade themselves this way because it shows "
@@ -2284,6 +2288,15 @@ def render_picks(g, cfg, today):
              f"<b>How many</b>: full picks always show. When a day has fewer than "
              f"{int(((cfg.get('picks') or {}).get('smaller') or {}).get('aim', 12))}, smaller bets fill it up to "
              "that many, and ones you already bet count. Each day has its own count.</p>")
+    if g.get("paused"):
+        ps = sorted(g["paused"].values(), key=lambda d: d["name"])
+        names = " and ".join(f"{d['name']} No" for d in ps)
+        stats = "; ".join(f"{d['name']}: {d['n']} bets, price moved {d['cents']:+.1f}¢ on average, "
+                          f"${d['pnl']:+.2f}" for d in ps)
+        h.append(f"<p class='warnline' data-pane='picks:now'><b>Paused for now</b>: smaller bets on {E(names)}. "
+                 "Before games start, Kalshi's price hasn't moved toward the app on these, and they've lost "
+                 f"money ({E(stats)}). The app keeps tracking them as practice and brings them back "
+                 "once that changes.</p>")
     h.append("<p class='muted' data-pane='picks:have' hidden>Picks already in your Kalshi account. "
              "<b>Still a pick</b>: still on the list at Kalshi's price now. <b>Don't buy more</b>: it dropped "
              "off the list, so don't add to it; keeping or selling is your call.</p>")

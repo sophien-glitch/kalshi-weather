@@ -148,39 +148,6 @@ def brier_rows(db, cfg=None):
                              WHERE e.category='weather' AND e.side='yes' AND t.result IN ('yes','no')""")]
 
 
-
-def _probe_alt(db, cfg, out):
-    """Temporary read-only probe: the shape of the odds site's alt lines."""
-    import os, json
-    from datetime import datetime, timezone, timedelta
-    from .http import Http
-    key = (os.environ.get("SPORTSGAMEODDS_API_KEY") or "").strip()
-    if not key:
-        out("ALT no key"); return
-    now = datetime.now(timezone.utc)
-    data = Http("kalshi-weather").get_json("https://api.sportsgameodds.com/v2/events",
-        params={"leagueID": "NFL", "oddsAvailable": "true", "started": "false",
-                "startsAfter": now.isoformat(), "startsBefore": (now + timedelta(days=2)).isoformat(),
-                "limit": 1, "includeAltLines": "true"}, headers={"x-api-key": key})
-    ev = ((data or {}).get("data") or [None])[0]
-    if not ev:
-        out("ALT none"); return
-    odds = ev.get("odds") or {}
-    shown = 0
-    for oid, o in odds.items():
-        if o.get("statID") != "receiving_yards" or o.get("betTypeID") != "ou":
-            continue
-        for b, bb in (o.get("byBookmaker") or {}).items():
-            if bb.get("altLines"):
-                slim = {k: v for k, v in bb.items() if k != "altLines"}
-                out("ALT " + oid + " " + b + " main=" + json.dumps(slim)[:300])
-                out("ALT alts=" + json.dumps(bb["altLines"][:4])[:900] + f" count={len(bb['altLines'])}")
-                shown += 1
-                break
-        if shown >= 2:
-            break
-
-
 def run_review(db, cfg, out=print):
     out("=== Scorecard ===")
     truth = weather_truth(db)
@@ -276,10 +243,6 @@ def run_review(db, cfg, out=print):
             f"{' (app pick)' if r['followed_pick'] else ''}")
     _big_gaps(db, out)
     _vs_market(db, out)
-    try:
-        _probe_alt(db, cfg, out)
-    except Exception as e:
-        out(f"PROBE error {e!r}")
     out("=== End of scorecard ===")
 
 

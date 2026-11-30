@@ -16,7 +16,8 @@ for any market that carries a 'starts_at'), and closing_price / grade read it ba
 from collections import defaultdict
 from datetime import datetime, timezone
 
-KIND_WORDS = {"book": "Sportsbook line", "stretched": "Stretched sportsbook line",
+KIND_WORDS = {"book": "Sportsbook line", "alt": "Sportsbook alternate line",
+              "stretched": "Stretched sportsbook line",
               "recent": "Recent games only", "game": "Games", "other": "Other"}
 
 
@@ -70,6 +71,8 @@ def prop_kind(model_version):
         return "recent"
     if "estimate" in v:
         return "stretched"
+    if "props-alt" in v:
+        return "alt"
     if v.startswith("sportsbook-props") or "props-books" in v:
         return "book"
     return "other"
@@ -99,3 +102,45 @@ def grade(db, now_iso, category="props", kind_fn=prop_kind):
         res[k] = {"name": KIND_WORDS.get(k, k), "n": d["n"], "beat": d["beat"],
                   "cents": 100 * sum(d["moves"]) / len(d["moves"])}
     return res
+
+
+SERIES_WORDS = {"KXNFLRECYDS": "NFL receiving yards", "KXNFLRSHYDS": "NFL rushing yards",
+                "KXNFLPASSYDS": "NFL passing yards", "KXNFLREC": "NFL catches",
+                "KXNBAPTS": "NBA points", "KXNBAREB": "NBA rebounds", "KXNBAAST": "NBA assists",
+                "KXNBA3PT": "NBA threes"}
+
+
+def paused_types(db, cfg, now_iso=None):
+    """Smaller-bet prop types to keep off the page for now: {(series, side): stats}.
+
+    Sharp bettors judge a kind of bet by whether the price moves their way before the
+    game starts, because wins and losses take hundreds of bets to settle down. A type
+    is paused when, over at least `min_picks` settled smaller bets with a closing price,
+    Kalshi's price moved toward the pick by `min_move_cents` or less on average AND the
+    type has lost money. Paused bets are still logged and graded as practice, so a type
+    comes back on its own once its record recovers."""
+    pc = ((cfg.get("picks") or {}).get("pause") or {})
+    if not pc.get("enabled", False):
+        return {}
+    need = int(pc.get("min_picks", 15))
+    floor = float(pc.get("min_move_cents", 0))
+    now = _norm(now_iso) if now_iso else None
+    acc = defaultdict(lambda: {"n": 0, "moves": 0.0, "pnl": 0.0, "won": 0})
+    for p in db.q("""SELECT ticker, side, price, result, pnl_dollars FROM picks
+                     WHERE category='props' AND tier IN ('smaller','paused') AND price IS NOT NULL
+                     AND result IN ('won','lost')"""):
+        c = closing_price(db, p["ticker"], p["side"])
+        if c is None:
+            continue
+        d = acc[(p["ticker"].split("-")[0], p["side"])]
+        d["n"] += 1
+        d["moves"] += c - p["price"]
+        d["pnl"] += p["pnl_dollars"] or 0
+        d["won"] += p["result"] == "won"
+    out = {}
+    for k, d in acc.items():
+        cents = 100 * d["moves"] / d["n"]
+        if d["n"] >= need and cents <= floor and d["pnl"] < 0:
+            out[k] = {"n": d["n"], "cents": cents, "pnl": d["pnl"], "won": d["won"],
+                      "name": SERIES_WORDS.get(k[0], k[0])}
+    return out

@@ -1,0 +1,79 @@
+"""Paused smaller-bet types: kept off the page while Kalshi's price moves against them."""
+import os
+import tempfile
+import unittest
+
+from kweather.closing import paused_types, save_start
+from kweather.config import load_config
+from kweather.storage import DB
+from kweather.topup import top_up
+from tests.test_smaller import DAY, NOW, Up, ev
+
+START = "2026-11-24T23:00:00+00:00"
+BEFORE = "2026-11-24T22:30:00+00:00"
+
+
+def settled(db, ticker, tier="smaller", price=0.80, close=0.80, result="lost", pnl=-0.81):
+    db.x("""INSERT INTO picks (created_at, run_id, category, ticker, event_ticker, side, price, prob,
+             result, pnl_dollars, tier) VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+         (NOW.isoformat(), 0, "props", ticker, ticker.rsplit("-", 1)[0], "no", price, 0.85, result, pnl, tier))
+    save_start(db, ticker, START)
+    db.x("INSERT INTO evaluations (run_id, evaluated_at, category, ticker, side, price) VALUES (?,?,?,?,?,?)",
+         (0, BEFORE, "props", ticker, "no", close))
+
+
+class Pause(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.TemporaryDirectory()
+        self.db = DB(os.path.join(self.d.name, "t.db"))
+        cfg = load_config()
+        pk = cfg["picks"]
+        self.cfg = dict(cfg, picks=dict(pk, smaller=dict(pk["smaller"], aim=3),
+                                        pause={"enabled": True, "min_picks": 4, "min_move_cents": 0}))
+        self.up = Up(self.db, self.cfg)
+
+    def tearDown(self):
+        self.d.cleanup()
+
+    def fill(self, series, n, close, result="lost", pnl=-0.81):
+        for i in range(n):
+            settled(self.db, f"{series}-26NOV20AAABBB-AAAP{i}-40", close=close, result=result, pnl=pnl)
+
+    def test_flat_price_and_losing_is_paused(self):
+        self.fill("KXNFLRECYDS", 4, close=0.80)
+        got = paused_types(self.db, self.cfg)
+        self.assertIn(("KXNFLRECYDS", "no"), got)
+        self.assertEqual(got[("KXNFLRECYDS", "no")]["name"], "NFL receiving yards")
+
+    def test_price_moving_our_way_is_not_paused_even_when_losing(self):
+        self.fill("KXNBAPTS", 4, close=0.83)
+        self.assertEqual(paused_types(self.db, self.cfg), {})
+
+    def test_winning_type_is_not_paused(self):
+        self.fill("KXNBAREB", 4, close=0.79, result="won", pnl=0.19)
+        self.assertEqual(paused_types(self.db, self.cfg), {})
+
+    def test_too_few_bets_is_not_paused(self):
+        self.fill("KXNBAAST", 3, close=0.78)
+        self.assertEqual(paused_types(self.db, self.cfg), {})
+
+    def test_off_by_default(self):
+        self.fill("KXNFLRECYDS", 4, close=0.80)
+        self.assertEqual(paused_types(self.db, dict(self.cfg, picks={})), {})
+
+    def test_top_up_logs_paused_type_as_practice_and_fills_with_others(self):
+        self.fill("KXNFLRECYDS", 4, close=0.80)
+        ev(self.db, "KXNFLRECYDS-26NOV24SASSAC-SASCASTLE5-40", ev_c=4.0)
+        ev(self.db, "KXNBAREB-26NOV24SASSAC-SACSABONIS10-12", ev_c=3.0)
+        out = top_up(self.up, 1, set())
+        self.assertEqual((out["added"], out["paused"]), (1, 1))
+        rows = {r["ticker"].split("-")[0]: r for r in
+                self.db.q("SELECT ticker, tier FROM picks WHERE market_date=?", (DAY,))}
+        self.assertEqual(rows["KXNFLRECYDS"]["tier"], "paused")
+        self.assertEqual(rows["KXNBAREB"]["tier"], "smaller")
+        shown = [r["ticker"] for r in self.db.q("SELECT ticker FROM evaluations WHERE flagged=1")]
+        self.assertEqual(shown, ["KXNBAREB-26NOV24SASSAC-SACSABONIS10-12"])
+
+
+if __name__ == "__main__":
+    unittest.main()
