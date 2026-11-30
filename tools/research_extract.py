@@ -28,6 +28,11 @@ PARTS = {
     "odds": ("select * from sports_odds", None),
     "meta": ("select * from sports_meta", None),
     "runs": ("select id, started_at, kind from runs", None),
+    "combos": ("select * from combo_checks", None),
+    "clegs": ("select * from combo_legs", None),
+    "snapsports": ("""select run_id, fetched_at, series, ticker, event_ticker, market_date, label, yes_bid, yes_ask, no_bid, no_ask, volume, status
+                     from market_snapshots where category!='weather'""", None),
+    "series": ("select * from series_info", None),
 }
 only = sys.argv[2].split(",") if len(sys.argv) > 2 else list(PARTS)
 for name in only:

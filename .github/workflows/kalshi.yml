@@ -57,7 +57,7 @@ jobs:
 
       - name: Scorecard (reads the database, changes nothing)
         if: inputs.scorecard_only
-        run: python -I tools/research_extract.py data/weather.db
+        run: python -I tools/research_extract.py data/weather.db combos,clegs,snapsports,series,settle
 
 
       - name: Check the live data sources (manual runs only)
