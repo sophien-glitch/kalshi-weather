@@ -244,7 +244,7 @@ def run_review(db, cfg, out=print):
     _big_gaps(db, out)
     _vs_market(db, out)
     try:
-        _probe_day(db, cfg, out)
+        _probe_tail(db, cfg, out)
     except Exception as e:  # probe only
         import traceback
         out(f"DAYPROBE failed: {e} {traceback.format_exc()[-600:]}")
@@ -303,6 +303,74 @@ def _vs_market(db, out):
     for k, d in sorted(my_bets_vs_price(db).items()):
         out(f"  {k}: {d['n']} held, won {d['win_rate']:.0%}, paid {d['paid']:.0%} on average")
 
+
+def _probe_tail(db, cfg, out):
+    """How often players beat a far rung, vs the bell curve's guess."""
+    import json as _j, math
+    from statistics import NormalDist
+    from .props import estimate_over, SPREAD_K
+    from .gameday import name_key
+    N = NormalDist()
+    acts = {}
+    for r in db.q("SELECT league, norm, game_date, played, stats FROM player_games WHERE played=1"):
+        acts[(r["league"].upper(), r["norm"], r["game_date"])] = _j.loads(r["stats"] or "{}")
+    out(f"TAIL acts={len(acts)} leagues={sorted({k[0] for k in acts})}")
+    last = {}
+    for r in db.q("""SELECT fetched_at, league, player, stat, line, p_over, books, start FROM props_lines
+                     WHERE books>=2 AND line>=2.5 AND start IS NOT NULL ORDER BY fetched_at"""):
+        if r["fetched_at"] > r["start"]:
+            continue
+        last[(r["league"], name_key(r["player"]), r["stat"], r["start"], r["line"])] = r
+    out(f"TAIL lines={len(last)}")
+    # one line per player-game: the line closest to 50%
+    best = {}
+    for k, r in last.items():
+        kk = k[:4]
+        if kk not in best or abs(r["p_over"] - 0.5) < abs(best[kk]["p_over"] - 0.5):
+            best[kk] = r
+    sig = (0.5, 0.65, 0.8, 1.0)
+    agg = defaultdict(lambda: [0, 0, 0.0] + [0.0] * len(sig))
+    for (lg, nk, stat, start), r in best.items():
+        try:
+            st = datetime.fromisoformat(start.replace("Z", "+00:00")) - timedelta(hours=5)
+        except Exception:
+            continue
+        a = acts.get((lg.upper(), nk, st.strftime("%Y-%m-%d")))
+        if a is None or stat not in a:
+            continue
+        x = a[stat]
+        L, p = r["line"], min(max(r["p_over"], 0.02), 0.98)
+        k = SPREAD_K.get(stat, 1.0)
+        sd = max(0.5, k * max(L, 0.5) ** 0.5)
+        step = 5 if "yards" in stat else 1
+        f = math.floor(L) + 1
+        while f <= L + 1.6 * sd:
+            if f % step == 0 or step == 1:
+                pb, spreads = estimate_over(L, p, f - 0.5, k)
+                if spreads >= 0.5:
+                    b = "0.5-1.0" if spreads < 1.0 else "1.0-1.25" if spreads < 1.25 else "1.25-1.6"
+                    g = agg[(lg, stat, b)]
+                    g[0] += 1; g[1] += x >= f; g[2] += pb
+                    for i, s_ in enumerate(sig):
+                        med = L * math.exp(-s_ * N.inv_cdf(p))
+                        g[3 + i] += 1 - N.cdf((math.log(f - 0.5) - math.log(max(med, 0.1))) / s_)
+            f += 1
+    for k, g in sorted(agg.items()):
+        out(f"TAILBIN {k[0]} {k[1]} {k[2]} n={g[0]} actual_over={g[1]/g[0]:.3f} bell={g[2]/g[0]:.3f} "
+            + " ".join(f"logn{s_}={g[3+i]/g[0]:.3f}" for i, s_ in enumerate(sig)))
+    # Settled No prop picks, NFL and NBA: by how far the rung was stretched.
+    pa = defaultdict(lambda: [0, 0, 0.0, 0.0, 0.0])
+    for r in db.q("""SELECT ticker, label, prob, price, result, pnl_dollars, created_at, reason, tier FROM picks
+                     WHERE category='props' AND side='no' AND result IN ('won','lost')"""):
+        ser = r["ticker"].split("-")[0]
+        stretched = "stretch" in (r["reason"] or "").lower() or "nearest" in (r["reason"] or "").lower()
+        g = pa[(ser, "stretched" if stretched else "exact/other")]
+        g[0] += 1; g[1] += r["result"] == "won"; g[2] += r["prob"]; g[3] += r["price"]; g[4] += r["pnl_dollars"] or 0
+    for k, g in sorted(pa.items()):
+        out(f"PICKSTRETCH {k} n={g[0]} won={g[1]/g[0]:.3f} app={g[2]/g[0]:.3f} price={g[3]/g[0]:.3f} pnl={g[4]:.2f}")
+    rs = db.q("""SELECT reason FROM picks WHERE category='props' AND ticker LIKE 'KXNFLRECYDS%' AND side='no' LIMIT 3""")
+    for r in rs:
+        out(f"REASON {(r['reason'] or '')[:700]}")
 
 def _probe_day(db, cfg, out):
     import json as _j
