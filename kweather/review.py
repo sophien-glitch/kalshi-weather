@@ -312,14 +312,9 @@ def _probe_backtest(db, cfg, out):
     newk = {"points": 1.8, "rebounds": 1.35, "assists": 1.2, "receiving_yards": 5.2, "rushing_yards": 5.4}
     lines = defaultdict(list)
     for r in db.q("SELECT fetched_at, player, stat, line, p_over, books FROM props_lines WHERE books>=2 AND line>=2.5"):
-        lines[(name_key(r["player"]), r["stat"])].append(r)
+        lines[(r["player"], r["stat"])].append(r)
     agg = defaultdict(lambda: [0, 0, 0.0, 0.0])
     today = []
-    out("BTCKEYS " + str(list(lines.keys())[:5]) + " n=" + str(len(lines)))
-    for r in db.q("SELECT label, created_at, ticker FROM picks WHERE category='props' LIMIT 3"):
-        out(f"BTCPICK {dict(r)}")
-    for r in db.q("SELECT fetched_at, player, stat FROM props_lines ORDER BY fetched_at DESC LIMIT 3"):
-        out(f"BTCLINE {dict(r)}")
     for r in db.q("""SELECT ticker, label, prob, price, fee, result, pnl_dollars, created_at, tier FROM picks
                      WHERE category='props' AND side='no' AND result IN ('won','lost')"""):
         ser = r["ticker"].split("-")[0]
@@ -327,7 +322,10 @@ def _probe_backtest(db, cfg, out):
             continue
         stat = PROP_SERIES[ser][1]
         F = float(r["ticker"].rsplit("-", 1)[-1])
-        nk = name_key((r["label"] or "").split(":")[0])
+        import re as _re
+        from .sources.sgo import norm_name
+        nm = _re.split(r" \(| \d+\+|:", r["label"] or "")[0]
+        nk = norm_name(nm)
         rows = [x for x in lines.get((nk, stat), []) if x["fetched_at"] <= (r["created_at"] or "")]
         if not rows:
             kind = "nolines"; shift = 0.0
