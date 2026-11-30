@@ -231,10 +231,10 @@ def run_props(up, run_id, environ=None):
                 for ev in events:
                     got = prop_lines(ev, alts=use_alts)
                     lines, start, alt_keys = got if use_alts else (got[0], got[1], set())
-                    for key, (p, n) in lines.items():
-                        who, stat, line = key
+                    for lk, (p, n) in lines.items():   # not `key`: that name holds the odds key for the next league
+                        who, stat, line = lk
                         batch.append((up.now_iso, name, who, stat, line, p, n,
-                                      start.isoformat() if start else None, 1 if key in alt_keys else 0))
+                                      start.isoformat() if start else None, 1 if lk in alt_keys else 0))
                 up.db.many("""INSERT INTO props_lines (fetched_at, league, player, stat, line, p_over, books,
                               start, alt) VALUES (?,?,?,?,?,?,?,?,?)""", batch)
                 up.db.x("INSERT OR REPLACE INTO sports_meta VALUES (?,?,?,?)",
