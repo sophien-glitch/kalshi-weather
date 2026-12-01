@@ -1383,8 +1383,8 @@ def risk_line(p):
 def order_plan(p, cfg, kind, warn=False):
     """What to type into Kalshi for a pick: (shares, limit price in cents, expiration or None).
     No player props have the app's best record, so full picks get 3 shares and smaller ones 2
-    (full picks in a series listed under series_shares get that many instead, e.g. 2 for NFL
-    receiving yards);
+    (any No prop in a series listed under series_shares gets at most that many, e.g. 2 for NFL
+    receiving yards and 1 for NBA rebounds);
     everything else, and any pick with a warning, gets 1. A thin edge (under thin_edge_cents)
     is worth asking a cent less for; a bigger one pays Kalshi's price so it fills. Games and
     props expire at the event start, so an order that never fills cancels itself."""
@@ -1395,7 +1395,7 @@ def order_plan(p, cfg, kind, warn=False):
         if kind == "small" and (series, "no") in (oc.get("_proven") or ()):
             # A smaller-bet type with a proven record (see closing.proven_types) gets more.
             n = max(n, int(((cfg.get("picks") or {}).get("step_up") or {}).get("shares", 2)))
-        if kind == "pick" and series in (oc.get("series_shares") or {}):
+        if series in (oc.get("series_shares") or {}):
             n = min(n, int(oc["series_shares"][series]))
     else:
         n = int(oc.get("shares", 1))
@@ -1404,6 +1404,19 @@ def order_plan(p, cfg, kind, warn=False):
     limit = max(1, price - under)
     expires = "At the event start" if p["category"] in ("sports", "props", "tennis") else None
     return n, limit, expires
+
+
+SERIES_SHARE_NAMES = {"KXNFLRECYDS": "NFL receiving yards", "KXNBAREB": "NBA rebounds"}
+
+
+def _series_shares_note(oc):
+    """' (2 on NFL receiving yards, 1 on NBA rebounds, which have lost money or won less often
+    than expected)' for the markets listed under picks.order.series_shares, or ''."""
+    ss = oc.get("series_shares") or {}
+    bits = [f"{int(n)} on {SERIES_SHARE_NAMES.get(k, k)}" for k, n in ss.items()]
+    if not bits:
+        return ""
+    return f" ({', '.join(bits)}, which have done worse than the app expected)"
 
 
 def price_fall_cents(p, cfg):
@@ -2370,8 +2383,7 @@ def render_picks(g, cfg, today):
     oc = (cfg.get("picks") or {}).get("order") or {}
     h.append("<p class='muted' data-pane='picks:now'>Each pick shows what to enter on Kalshi. "
              f"<b>Shares</b>: {int(oc.get('no_props_shares', 3))} on No player props"
-             + (f" ({int(oc['series_shares']['KXNFLRECYDS'])} on NFL receiving yards, which have won less "
-                "often than the app expected)" if 'KXNFLRECYDS' in (oc.get('series_shares') or {}) else "")
+             + _series_shares_note(oc)
              + ", "
              f"{int(oc.get('no_props_smaller_shares', 2))} on smaller No props"
              + (" (more on the proven kinds listed below)" if oc.get("_proven") else "") + ", "

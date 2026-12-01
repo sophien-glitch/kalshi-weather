@@ -200,7 +200,9 @@ picks:
   fee_rate: 0.07               # Kalshi taker fee rate (0.07 x C x P x (1-P), rounded up)
   near_misses_to_show: 4       # closest non-picks shown on quiet days
   hide_weak_types: false       # true tucks away picks of a type (weather, games, props) whose record isn't beating Kalshi; false shows them with a warning
-  hidden_kinds: [props-yes]   # kept off the picks list, still logged and graded as practice (weather shown again Nov 26)
+  hidden_kinds: [props-yes, weather]  # kept off the picks list, still logged and graded as practice
+                               # (weather shown again Nov 26, hidden again Dec 1: her real weather bets on
+                               # app picks won 1 of 9 finished, -$2.20)
   # Thin-market warning on a pick: buy and sell prices this far apart (cents),
   # or fewer contracts than this traded so far.
   thin:
@@ -234,6 +236,7 @@ picks:
                                # 35 of 47 settled, about 39 expected, so back to 1 until they prove out)
     series_shares:             # full No picks in these markets get fewer shares
       KXNFLRECYDS: 2           # NFL receiving yards: won 53 of 71 to Nov 28, about 62 expected
+      KXNBAREB: 1              # NBA rebounds (Dec 1): her real bets on these lost $2.27 over 18
     shares: 1                  # everything else, and any pick with a warning
     thin_edge_cents: 5         # an edge under this...
     under_cents: 0             # ...asks this much under Kalshi's price. 0 since Nov 30: replaying 479
@@ -260,6 +263,8 @@ picks:
     min_move_cents: 0.25       # Kalshi's price moved toward the app at least this much on average...
                                # ...and the type has made money. Drops back by itself when either slips.
     shares: 2                  # (Nov 30: NBA points No 31 bets, +1.7c, +$10.76; NBA rebounds No 34, +0.4c, +$16.70)
+    held_back: [KXNBAREB]      # kept at the normal share count whatever the practice record says
+                               # (Dec 1: NBA rebounds No lost $2.27 over 18 of her real bets)
   cut_practice:                # No props the books' own far-line prices cut (Nov 30): practice only, 1 share each
     enabled: true
     min_days: 14               # tracked this many game days...

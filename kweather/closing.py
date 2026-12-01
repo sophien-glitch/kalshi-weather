@@ -168,8 +168,11 @@ def proven_types(db, cfg, now_iso=None):
         return {}
     need = int(pc.get("min_picks", 20))
     floor = float(pc.get("min_move_cents", 0.25))
+    held_back = set(pc.get("held_back") or [])
     out = {}
     for k, d in _smaller_type_stats(db).items():
+        if k[0] in held_back:
+            continue
         s = _summary(k, d)
         if d["n"] >= need and s["cents"] >= floor and d["pnl"] > 0:
             out[k] = s

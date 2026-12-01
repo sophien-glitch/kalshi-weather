@@ -116,13 +116,38 @@ class StepUp(unittest.TestCase):
         cfg = load_config()
         pk = cfg["picks"]
         cfg = dict(cfg, picks=dict(pk, step_up={"shares": 2},
-                                   order=dict(pk["order"], _proven={("KXNBAREB", "no")})))
+                                   order=dict(pk["order"], _proven={("KXNBAPTS", "no")})))
         p = {"category": "props", "side": "no", "price": 0.84, "ev_cents": 3.0,
-             "ticker": "KXNBAREB-26NOV20AAABBB-AAAP1-10"}
+             "ticker": "KXNBAPTS-26NOV20AAABBB-AAAP1-10"}
         self.assertEqual(order_plan(p, cfg, "small")[0], 2)
         self.assertEqual(order_plan(p, cfg, "small", warn=True)[0], 1)    # a warning still means 1
         other = dict(p, ticker="KXNBAAST-26NOV20AAABBB-AAAP1-6")
         self.assertEqual(order_plan(other, cfg, "small")[0], 1)
+
+    def test_held_back_series_never_steps_up(self):
+        self.fill("KXNBAREB", 4, close=0.82)
+        self.fill("KXNBAPTS", 4, close=0.82)
+        cfg = dict(self.cfg, picks=dict(self.cfg["picks"], step_up=dict(self.cfg["picks"]["step_up"],
+                                                                         held_back=["KXNBAREB"])))
+        self.assertEqual(set(proven_types(self.db, cfg)), {("KXNBAPTS", "no")})
+
+    def test_rebounds_no_get_one_share(self):
+        from kweather.digest import order_plan
+        cfg = load_config()
+        pk = cfg["picks"]
+        cfg = dict(cfg, picks=dict(pk, order=dict(pk["order"], _proven={("KXNBAREB", "no")})))
+        p = {"category": "props", "side": "no", "price": 0.60, "ev_cents": 9.0,
+             "ticker": "KXNBAREB-26DEC01AAABBB-AAAP1-10"}
+        self.assertEqual(order_plan(p, cfg, "pick")[0], 1)
+        self.assertEqual(order_plan(p, cfg, "small")[0], 1)
+        pts = dict(p, ticker="KXNBAPTS-26DEC01AAABBB-AAAP1-15")
+        self.assertEqual(order_plan(pts, cfg, "pick")[0], 3)
+
+    def test_weather_kept_off_bet_now(self):
+        from kweather.digest import is_hidden
+        cfg = load_config()
+        self.assertTrue(is_hidden({"category": "weather", "side": "no", "tier": "edge"}, cfg))
+        self.assertFalse(is_hidden({"category": "props", "side": "no", "tier": "edge"}, cfg))
 
 
 if __name__ == "__main__":
