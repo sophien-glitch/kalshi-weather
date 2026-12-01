@@ -252,7 +252,7 @@ class MyBets(unittest.TestCase):
         from kweather.pipeline import Updater
         cfg = load_config()
         cities = [dict(c, enabled=c["name"] in ("New York", "Chicago")) for c in cfg["cities"]]
-        cfg = dict(cfg, cities=cities)
+        cfg = dict(cfg, cities=cities, picks=dict(cfg["picks"], hidden_kinds=["props-yes"]))  # demo picks are weather
         with tempfile.TemporaryDirectory() as d:
             db = DB(os.path.join(d, "t.db"))
             now = datetime(2026, 11, 20, 14, 0, tzinfo=timezone.utc)
