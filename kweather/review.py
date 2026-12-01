@@ -165,6 +165,14 @@ def _probe_money(db, out):
     for r in db.q("""SELECT label, title, side, price, contracts, status, pnl, followed_pick f FROM bet_results
                      WHERE day='2026-11-30' ORDER BY pnl"""):
         out(f"PROBE bet {dict(r)}")
+    for r in db.q("""SELECT followed_pick f, status, COUNT(*) n, ROUND(SUM(pnl),2) pnl FROM bet_results
+                     WHERE status IN ('won','lost','sold') GROUP BY 1,2"""):
+        out(f"PROBE bystatus {dict(r)}")
+    for r in db.q(base + " FROM bet_results WHERE day >= '2026-11-20' GROUP BY 1"):
+        out(f"PROBE since20 {dict(r)}")
+    for r in db.q("""SELECT day, at, title, side, price, contracts, status, pnl, followed_pick f FROM bet_results
+                     WHERE at >= '2026-11-30T05:00' OR day >= '2026-11-30' ORDER BY at"""):
+        out(f"PROBE night {dict(r)}")
     hid = db.q("""SELECT COUNT(*) n, ROUND(SUM(b.pnl),2) pnl FROM bet_results b JOIN picks p ON p.ticker=b.ticker AND p.side=b.side
                   WHERE b.status IN ('won','lost','sold') AND p.category='props' AND p.side='yes'""")
     out(f"PROBE appyesprops {[dict(x) for x in hid]}")
