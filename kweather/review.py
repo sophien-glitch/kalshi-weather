@@ -148,30 +148,7 @@ def brier_rows(db, cfg=None):
                              WHERE e.category='weather' AND e.side='yes' AND t.result IN ('yes','no')""")]
 
 
-def _probe_money(db, out):
-    K = """CASE WHEN ticker LIKE 'KXHIGH%' OR ticker LIKE 'KXLOW%' OR ticker LIKE 'KXRAIN%' OR ticker LIKE 'KXTEMP%'
-             OR ticker LIKE 'KXHOURLY%' THEN 'weather' WHEN ticker LIKE 'KXMVE%' THEN 'combo' ELSE 'sports' END"""
-    for r in db.q("SELECT * FROM bet_meta"):
-        out(f"PROBE meta {dict(r)}")
-    for r in db.q(f"""SELECT day, {K} k, followed_pick f, COUNT(*) n, SUM(status='won') w, SUM(status='lost') l,
-                      SUM(status='sold') s, SUM(status NOT IN ('won','lost','sold')) open,
-                      ROUND(SUM(CASE WHEN status IN ('won','lost','sold') THEN pnl END),2) pnl,
-                      ROUND(SUM(price*contracts),2) staked, ROUND(SUM(fees),2) fees
-                      FROM bet_results WHERE day >= '2026-11-26' GROUP BY 1,2,3 ORDER BY 1,2,3"""):
-        out(f"PROBE day {dict(r)}")
-    for r in db.q(f"""SELECT day, COUNT(*) n, ROUND(SUM(CASE WHEN status IN ('won','lost','sold') THEN pnl END),2) pnl,
-                      SUM(status NOT IN ('won','lost','sold')) open FROM bet_results GROUP BY 1 ORDER BY 1"""):
-        out(f"PROBE alldays {dict(r)}")
-    for r in db.q(f"""SELECT {K} k, followed_pick f, COUNT(*) n, ROUND(SUM(pnl),2) pnl, ROUND(SUM(price*contracts),2) staked,
-                      MIN(day) a FROM bet_results WHERE status IN ('won','lost','sold') GROUP BY 1,2"""):
-        out(f"PROBE total {dict(r)}")
-    for r in db.q("""SELECT day, at, label, title, side, price, contracts, fees, status, pnl, followed_pick, bid_now, sold_price
-                     FROM bet_results WHERE day >= '2026-11-30' ORDER BY day, pnl"""):
-        out(f"PROBE bet {dict(r)}")
-
-
 def run_review(db, cfg, out=print):
-    _probe_money(db, out)
     out("=== Scorecard ===")
     truth = weather_truth(db)
     out(f"Weather days with a known high: {len(truth)}")
