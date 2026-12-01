@@ -148,38 +148,7 @@ def brier_rows(db, cfg=None):
                              WHERE e.category='weather' AND e.side='yes' AND t.result IN ('yes','no')""")]
 
 
-def _probe_money(db, out):
-    for r in db.q("SELECT * FROM bet_meta"):
-        out(f"PROBE meta {dict(r)}")
-    base = """SELECT followed_pick f, COUNT(*) n, SUM(status='won') w, SUM(status='lost') l, SUM(status='sold') s,
-              SUM(status NOT IN ('won','lost','sold')) open,
-              ROUND(SUM(CASE WHEN status IN ('won','lost','sold') THEN pnl END),2) pnl,
-              ROUND(SUM(CASE WHEN status IN ('won','lost','sold') THEN price*contracts END),2) staked"""
-    for r in db.q(base + " FROM bet_results WHERE day='2026-11-30' GROUP BY 1"):
-        out(f"PROBE nov30 {dict(r)}")
-    for r in db.q(base + " FROM bet_results GROUP BY 1"):
-        out(f"PROBE all {dict(r)}")
-    for r in db.q(base.replace("SELECT followed_pick f,", "SELECT followed_pick f, substr(ticker,1,instr(ticker,'-')-1) ser, side,")
-                  + " FROM bet_results WHERE status IN ('won','lost','sold') GROUP BY 1,2,3 ORDER BY pnl"):
-        out(f"PROBE ser {dict(r)}")
-    for r in db.q("""SELECT label, title, side, price, contracts, status, pnl, followed_pick f FROM bet_results
-                     WHERE day='2026-11-30' ORDER BY pnl"""):
-        out(f"PROBE bet {dict(r)}")
-    for r in db.q("""SELECT followed_pick f, status, COUNT(*) n, ROUND(SUM(pnl),2) pnl FROM bet_results
-                     WHERE status IN ('won','lost','sold') GROUP BY 1,2"""):
-        out(f"PROBE bystatus {dict(r)}")
-    for r in db.q(base + " FROM bet_results WHERE day >= '2026-11-20' GROUP BY 1"):
-        out(f"PROBE since20 {dict(r)}")
-    for r in db.q("""SELECT day, at, title, side, price, contracts, status, pnl, followed_pick f FROM bet_results
-                     WHERE at >= '2026-11-30T05:00' OR day >= '2026-11-30' ORDER BY at"""):
-        out(f"PROBE night {dict(r)}")
-    hid = db.q("""SELECT COUNT(*) n, ROUND(SUM(b.pnl),2) pnl FROM bet_results b JOIN picks p ON p.ticker=b.ticker AND p.side=b.side
-                  WHERE b.status IN ('won','lost','sold') AND p.category='props' AND p.side='yes'""")
-    out(f"PROBE appyesprops {[dict(x) for x in hid]}")
-
-
 def run_review(db, cfg, out=print):
-    _probe_money(db, out)
     out("=== Scorecard ===")
     truth = weather_truth(db)
     out(f"Weather days with a known high: {len(truth)}")
