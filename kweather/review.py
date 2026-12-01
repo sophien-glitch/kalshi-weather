@@ -148,7 +148,30 @@ def brier_rows(db, cfg=None):
                              WHERE e.category='weather' AND e.side='yes' AND t.result IN ('yes','no')""")]
 
 
+def _probe_overlap(db, out):
+    # Temporary: today's picks that overlap a bet you hold at another line.
+    from kweather.digest import my_positions, _held_other_line
+    mine = my_positions(db)
+    out("=== Overlap probe ===")
+    out("bets meta: " + str([dict(r) for r in db.q("SELECT * FROM bet_meta")]))
+    rows = db.q("""SELECT ticker, side, label, market_date, tier, last_flagged_at, prob, price FROM picks
+                   WHERE market_date >= date('now','-5 hours') ORDER BY last_flagged_at DESC""")
+    out(f"picks today/tomorrow: {len(rows)}")
+    for r in rows:
+        p = dict(r)
+        t = _held_other_line(mine, p)
+        if t:
+            m = mine[(t, p['side'])]
+            out(f"OVERLAP pick {p['side'].upper()} {p['ticker']} | {p['label']} | last shown {p['last_flagged_at']} "
+                f"| tier {p['tier']} || held {t} open {m['open']} waiting {m.get('waiting')} at {m['price']}")
+    held = [(t, s, m) for (t, s), m in mine.items() if m["open"] or m.get("waiting")]
+    out(f"open/waiting bets: {len(held)}")
+    for t, s, m in sorted(held):
+        out(f"HELD {s.upper()} {t} open {m['open']} waiting {m.get('waiting')}")
+
+
 def run_review(db, cfg, out=print):
+    _probe_overlap(db, out)
     out("=== Scorecard ===")
     truth = weather_truth(db)
     out(f"Weather days with a known high: {len(truth)}")
