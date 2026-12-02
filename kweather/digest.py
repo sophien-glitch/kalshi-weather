@@ -1247,6 +1247,22 @@ function markPick(tk,side,waiting){
       if(bet){delete el.dataset.parked;bet.appendChild(el);if(window.kwSort)window.kwSort();if(window.kwSeg)window.kwSeg();}}
   });
 }
+// A bet you just placed on the same player, stat and side at another line (No on 5+ threes
+// when the pick is No on 3+) covers the pick too, so it moves to You have as well.
+function baseOf(tk){var i=tk.lastIndexOf('-');return i>0&&/^\d+(\.\d+)?$/.test(tk.slice(i+1))?tk.slice(0,i):null;}
+function markNear(tk,side){
+  var b=baseOf(tk);if(!b)return;
+  document.querySelectorAll('.pick[data-live="pick"]').forEach(function(el){
+    if(el.dataset.tk===tk||el.dataset.side!==side||baseOf(el.dataset.tk)!==b||el.dataset.near)return;
+    var box=el.parentElement,day=el.closest('.day');
+    if(!box||!day||!(box.classList.contains('notbet')||box.classList.contains('skip')))return;
+    var m=q(el,'.prm'),old=q(el,'.prmine'),row=mk('span','prmine');
+    row.appendChild(mk('span','mine other','You bet '+side.toUpperCase()+' on this player at another line (just now)'));
+    if(old)old.remove();if(m)m.insertBefore(row,q(m,'.livenote'));
+    var bet=q(day,'.sortable.bet');
+    if(bet){el.dataset.near='1';delete el.dataset.parked;bet.appendChild(el);if(window.kwSort)window.kwSort();if(window.kwSeg)window.kwSeg();}
+  });
+}
 function isPick(tk,side){
   var hit=false;document.querySelectorAll('.pick[data-live="pick"]').forEach(function(el){
     if(el.dataset.tk===tk&&el.dataset.side===side)hit=true;});return hit;
@@ -1271,7 +1287,7 @@ function showNew(d){
     l.appendChild(mk('div','bh',b.title||b.tk));
     l.appendChild(mk('div','muted','Bet '+b.side.toUpperCase()+' · '+cnt(b.n)+' at '+(paid==null?'?':c(paid))+' · '+hhmm(b.at)));
     var r=mk('div','br');r.appendChild(mk('div','muted ls',''));r.appendChild(mk('div','lgain',''));
-    row.appendChild(l);row.appendChild(r);nb.appendChild(row);markPick(b.tk,b.side);
+    row.appendChild(l);row.appendChild(r);nb.appendChild(row);markPick(b.tk,b.side);markNear(b.tk,b.side);
   });
   sells.forEach(function(f){any=true;
     var row=mk('div','betrow'),l=mk('div','bl');l.appendChild(mk('div','bh',f.title||f.tk));
@@ -1280,7 +1296,7 @@ function showNew(d){
   (d.orders||[]).forEach(function(o){any=true;
     var row=mk('div','betrow'),l=mk('div','bl');l.appendChild(mk('div','bh',o.title||o.tk));
     l.appendChild(mk('div','muted','⏳ Waiting to fill: '+(o.action==='sell'?'sell ':'')+cnt(o.n)+' '+o.side.toUpperCase()+(o.price!=null?' at '+c(o.price):'')));
-    row.appendChild(l);nb.appendChild(row);if(o.action!=='sell')markPick(o.tk,o.side,true);});
+    row.appendChild(l);nb.appendChild(row);if(o.action!=='sell'){markPick(o.tk,o.side,true);markNear(o.tk,o.side);}});
   nb.appendChild(mk('p','muted',any?'Checked '+hhmm(Date.parse(d.at))+'. The sell-or-hold call and results come with the next update.'
     :'No new bets since the last update. Checked '+hhmm(Date.parse(d.at))+'; this checks your account every minute while the page is open.'));
   nb.hidden=false;
@@ -1519,6 +1535,8 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
         flags.append(("stop", earlier_status(p, cfg, held)[0]))
     elif held and kind in ("pick", "small"):
         flags.append(("have", "Still a pick"))
+    elif kind in ("pick", "small", "likely") and _held_other_line(mine, p):
+        flags.append(("have", "You have this at another line"))
     if kind in ("small", "likely"):
         flags.append(("small", "Go small"))
     if long_shot:
@@ -2250,6 +2268,28 @@ def _bet_on(mine, p):
     return bool(m and (m.get("open") or m.get("done") or m.get("waiting")))
 
 
+def _held_other_line(mine, p):
+    """Your still-open bet (or waiting order) on the same player, stat and side at
+    another line, like No on 5+ threes when the pick is No on 3+. You don't need
+    both, so the pick moves to You have. Player props only: another weather range
+    or another team is a different bet, not the same one at a safer line.
+    Returns that bet's ticker, or None."""
+    base, _, suf = (p["ticker"] or "").rpartition("-")
+    if not base or not re.fullmatch(r"\d+(\.\d+)?", suf):
+        return None
+    for (t, s), m in sorted((mine or {}).items()):
+        b2, _, s2 = t.rpartition("-")
+        if (s == p["side"] and t != p["ticker"] and b2 == base and re.fullmatch(r"\d+(\.\d+)?", s2)
+                and (m.get("open") or m.get("waiting"))):
+            return t
+    return None
+
+
+def _have(mine, p):
+    """Goes under You have: you bet this pick, or the same player, stat and side at another line."""
+    return _bet_on(mine, p) or bool(_held_other_line(mine, p))
+
+
 def _start_ms(starts, p):
     """When the pick's game starts, as milliseconds since 1970 (what the page script uses), or None."""
     s = (starts or {}).get(p["ticker"])
@@ -2371,9 +2411,9 @@ def render_picks(g, cfg, today):
         lk = [n for n in lk if not is_hidden(n, cfg)]
         cards = ([(p, "pick") for p in ps] + [(p, "small") for p in small] + [(n, "likely") for n in lk]
                  + [(p, "was") for p in was])
-        groups = {"now": [c for c in cards if c[1] != "was" and not _bet_on(mine, c[0])],
-                  "have": [c for c in cards if _bet_on(mine, c[0])],
-                  "skip": [c for c in cards if c[1] == "was" and not _bet_on(mine, c[0])]}
+        groups = {"now": [c for c in cards if c[1] != "was" and not _have(mine, c[0])],
+                  "have": [c for c in cards if _have(mine, c[0])],
+                  "skip": [c for c in cards if c[1] == "was" and not _have(mine, c[0])]}
         for k in tot:
             tot[k] += len(groups[k])
         if any(groups.values()):
