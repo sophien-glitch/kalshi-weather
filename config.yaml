@@ -270,6 +270,11 @@ picks:
     min_days: 14               # tracked this many game days...
     min_picks: 30              # ...with this many finished bets, winning more often than price + fee
                                # and ahead after fees, before the kind is priced the old way again
+  coin_flip:                   # No player props priced in this range stay off Bet now (practice only).
+    low_cents: 40              # Dec 2: since Nov 20 these won 28 of 62 when their prices implied 31,
+    high_cents: 60             # -$4.27 a share, the only losing range (80c+ +$9.37 over 219, 60-80c +$1.78 over 188)
+  safer_practice:              # Practice only: each No prop pick also logged at the next safer line on the
+    enabled: true              # same player and stat (No on 5+ threes for a No on 3+), 1 share, to see which wins more
 
 # Tennis comeback test (practice only, never shown as a pick). When the
 # favorite (60%+ before the match) loses the first set, log a pretend bet on

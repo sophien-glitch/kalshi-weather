@@ -227,6 +227,76 @@ def record_cut_practice(up, cands):
     return n
 
 
+SAFER_SCHEMA = """CREATE TABLE IF NOT EXISTS safer_practice (
+  id INTEGER PRIMARY KEY, created_at TEXT, pick_ticker TEXT, pick_price REAL, pick_fee REAL,
+  ticker TEXT, event_ticker TEXT, market_date TEXT, label TEXT, side TEXT, price REAL, fee REAL,
+  result TEXT, settled_at TEXT, pnl_dollars REAL, UNIQUE (pick_ticker, side))"""
+
+
+def _line_of(ticker):
+    """KXNBA3PT-26DEC01ATLMIA-ATLJJOHNSON1-3 -> ('KXNBA3PT-26DEC01ATLMIA-ATLJJOHNSON1', 3.0), or
+    (ticker, None) when the last part isn't a number."""
+    base, _, suf = ticker.rpartition("-")
+    try:
+        return base, float(suf)
+    except ValueError:
+        return ticker, None
+
+
+def safer_line(pick_ticker, markets):
+    """The next safer line for a No pick: the same player and stat at the next higher number
+    Kalshi lists (No on 5+ threes for a No on 3+), from {ticker: market}, priced for No. None
+    when there isn't one."""
+    base, n = _line_of(pick_ticker)
+    if n is None:
+        return None
+    best = None
+    for t, m in markets.items():
+        b2, n2 = _line_of(t)
+        if b2 != base or n2 is None or n2 <= n:
+            continue
+        price = m.get("no_ask")
+        if price is None or not 0 < price < 1:
+            continue
+        if best is None or n2 < best[0]:
+            best = (n2, m)
+    return best[1] if best else None
+
+
+def record_safer_lines(up):
+    """Practice only: logs each open No prop pick's next safer line once, at its No price now
+    (what you'd have paid for the safer bet instead), 1 share, graded like the picks (settle.py).
+    Never on Bet now. Returns how many were logged."""
+    pc = (up.cfg.get("picks") or {}).get("safer_practice") or {}
+    markets = getattr(up, "prop_markets", None) or {}
+    if not pc.get("enabled") or not markets:
+        return 0
+    from .fees import fee_per_contract
+    up.db.x(SAFER_SCHEMA)
+    rate = float(up.cfg["picks"].get("fee_rate", 0.07))
+    stake = int(up.cfg["picks"].get("paper_stake", 10))
+    done = {r["pick_ticker"] for r in up.db.q("SELECT pick_ticker FROM safer_practice")}
+    n = 0
+    for p in up.db.q("""SELECT ticker, price, fee, label FROM picks
+                        WHERE category='props' AND side='no' AND result IS NULL"""):
+        if p["ticker"] in done:
+            continue
+        m = safer_line(p["ticker"], markets)
+        if not m:
+            continue
+        _, was = _line_of(p["ticker"])
+        _, now = _line_of(m["ticker"])
+        label = (p["label"] or "").replace(f" {was:g}+ ", f" {now:g}+ ", 1) or m["label"]
+        price = m["no_ask"]
+        up.db.x("""INSERT OR IGNORE INTO safer_practice (created_at, pick_ticker, pick_price, pick_fee, ticker,
+                   event_ticker, market_date, label, side, price, fee) VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+                (up.now_iso, p["ticker"], p["price"], p["fee"], m["ticker"], m["event_ticker"],
+                 m["market_date"].isoformat() if hasattr(m["market_date"], "isoformat") else m["market_date"],
+                 label, "no", price, fee_per_contract(price, stake, rate)))
+        n += 1
+    return n
+
+
 def run_props(up, run_id, environ=None):
     pc = up.cfg.get("props") or {}
     out = {"leagues": {}, "key": False}
@@ -245,6 +315,11 @@ def run_props(up, run_id, environ=None):
     # Picks the books' own far-line prices cut (Nov 30) are tracked as practice, and a kind
     # that beats its price for long enough is priced the old way again (closing.cut_ready).
     cpc = (up.cfg.get("picks") or {}).get("cut_practice") or {}
+    # Every open prop market seen this run, for the safer-line test (record_safer_lines).
+    seen = getattr(up, "prop_markets", None)
+    if seen is None:
+        seen = {}
+        up.prop_markets = seen
     cut_on = bool(cpc.get("enabled", False)) and bool(pc.get("use_alt_lines", True))
     try:
         from .closing import cut_ready
@@ -358,6 +433,7 @@ def run_props(up, run_id, environ=None):
                         continue
                     if m["strike_type"] not in (None, "greater"):
                         continue
+                    seen[m["ticker"]] = m
                     c["markets"] += 1
                     player = kalshi_player(x)
                     who = norm_name(player)

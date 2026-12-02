@@ -160,6 +160,10 @@ def gather(db, cfg):
     except Exception:
         cut, cut_back = {}, {}
     try:
+        safer = closing.safer_stats(db)
+    except Exception:
+        safer = {}
+    try:
         from . import pinnacle
         pin = pinnacle.stats(db)
     except Exception:
@@ -180,7 +184,7 @@ def gather(db, cfg):
         sure = sure_things(db, rid, cfg, hidden_kinds(cfg))
     except Exception:
         sure = []
-    return {"closing": closing_grade, "paused": paused, "proven": proven, "cut": cut, "cut_back": cut_back, "pinnacle": pin, "likely_winners": lwin, "sure_things": sure, "orders": orders, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
+    return {"closing": closing_grade, "safer": safer, "paused": paused, "proven": proven, "cut": cut, "cut_back": cut_back, "pinnacle": pin, "likely_winners": lwin, "sure_things": sure, "orders": orders, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
             "results": results, "totals": totals, "open": open_n, "calibration": calibration(db),
             "bets": bets, "by_cat": by_cat, "by_kind": by_kind, "by_band": by_band, "my_combos": my_combos, "odds_meta": odds_meta,
             "closest": closest, "mine": mine, "waiting": waiting, "earlier": earlier, "starts": starts,
@@ -1435,6 +1439,16 @@ def _series_shares_note(oc):
     return f" ({', '.join(bits)}, which have done worse than the app expected)"
 
 
+def _coin_flip_note(cfg):
+    """'<b>Not shown</b>: No player props priced 40 to 60¢ ...' when picks.coin_flip is set, or ''."""
+    cc = (cfg.get("picks") or {}).get("coin_flip")
+    if not cc:
+        return ""
+    lo, hi = int(cc.get("low_cents", 40)), int(cc.get("high_cents", 60))
+    return (f"<b>Not shown</b>: No player props priced {lo} to {hi}¢. They're close to coin flips and have "
+            "lost money, so they're practice only (still tracked on Record). ")
+
+
 def price_fall_cents(p, cfg):
     """How many cents Kalshi's price for this side has fallen since the app first showed the
     pick, when that's at least picks.order.price_drop_cents (3); else 0. A drop like that often
@@ -1897,6 +1911,37 @@ def render_cut_practice(g, cfg):
     return "".join(out)
 
 
+def render_safer_practice(g, cfg):
+    """Record: the safer-line test. Each No prop pick is also logged at the next safer line on
+    the same player and stat, 1 share each after the fee, so the two can be compared."""
+    if not ((cfg.get("picks") or {}).get("safer_practice") or {}).get("enabled"):
+        return ""
+    d = g.get("safer") or {}
+    out = ["<div class='lbl'>Safer line test, practice only</div><div class='card'>",
+           "<p class='plain'>Since Dec 2, each No player prop pick is also logged at the next safer line on "
+           "the same player and stat (No on 5+ threes next to a No on 3+), at the price you'd have paid, "
+           "1 share each, graded after Kalshi's fee. The safer line wins more often but pays less, so the "
+           "money line is what tells you which is better. Give it about 100 finished pairs.</p>"]
+    n = d.get("n") or 0
+    if not n:
+        waiting = d.get("open") or 0
+        out.append(f"<p class='plain'>Nothing finished yet. {waiting} waiting.</p></div>"
+                   if waiting else "<p class='plain'>Nothing logged yet.</p></div>")
+        return "".join(out)
+    span = (datetime.fromisoformat(d["last"]) - datetime.fromisoformat(d["first"])).days + 1
+    out.append("<div class='list'>")
+    for name, won, pnl in (("App's line", d["pick_won"], d["pick_pnl"]),
+                           ("Next safer line", d["safer_won"], d["safer_pnl"])):
+        out.append(f"<div class='vrow'><span class='prm'><span class='prt'>{name}</span>"
+                   f"<span class='prsub'>Won {won} of {n} ({won / n * 100:.0f}%)</span></span>"
+                   f"<span class='prr'><b class='{'won' if pnl >= 0 else 'lost'}'>{_money(pnl)}</b>"
+                   "<span class='prsub'>a share in all</span></span></div>")
+    out.append(f"</div><p class='muted'>{n} finished pair{'s' if n != 1 else ''} over {span} "
+               f"day{'s' if span != 1 else ''}" + (f" · {d['open']} waiting" if d.get("open") else "")
+               + ".</p></div>")
+    return "".join(out)
+
+
 def render_pinnacle_practice(g, cfg):
     """Record: game winners where Pinnacle's price beat Kalshi's, tracked as practice, by league,
     with the win rate next to the rate needed to break even (price plus fee)."""
@@ -1967,6 +2012,9 @@ def render_practice(g, cfg):
     cutb = render_cut_practice(g, cfg)
     if cutb:
         out.append(cutb)
+    saferb = render_safer_practice(g, cfg)
+    if saferb:
+        out.append(saferb)
     pinb = render_pinnacle_practice(g, cfg)
     if pinb:
         out.append(pinb)
@@ -2383,7 +2431,8 @@ def render_picks(g, cfg, today):
     weak = weak_categories(g)
     hide_weak = bool(cfg["picks"].get("hide_weak_types", True))
     held = [p for p in g.get("earlier") or []
-            if p["held"] or not (is_hidden(p, cfg) or (hide_weak and p["category"] in weak))]
+            if p["held"] or not (is_hidden(p, cfg) or closing.coin_flip(p, cfg)
+                                 or (hide_weak and p["category"] in weak))]
     g["hidden_today"] = []
     if not picks and not likely and not held:
         h.append("<div class='card'>No picks right now. Nothing clears the bar after fees "
@@ -2404,11 +2453,13 @@ def render_picks(g, cfg, today):
         ps = [p for k, p in items if k == "pick"]
         lk = [n for k, n in items if k == "likely"]
         was = [n for k, n in items if k == "held"]
-        hide = [p for p in ps if not is_smaller(p) and (is_hidden(p, cfg) or (hide_weak and p["category"] in weak))]
+        # Coin-flip No props (40 to 60¢) are practice only, unless you already hold them.
+        hide = [p for p in ps if (closing.coin_flip(p, cfg) and not _have(mine, p))
+                or (not is_smaller(p) and (is_hidden(p, cfg) or (hide_weak and p["category"] in weak)))]
         g["hidden_today"] += hide
-        small = [p for p in ps if is_smaller(p)]
+        small = [p for p in ps if is_smaller(p) and p not in hide]
         ps = [p for p in ps if p not in hide and p not in small]
-        lk = [n for n in lk if not is_hidden(n, cfg)]
+        lk = [n for n in lk if not is_hidden(n, cfg) and not (closing.coin_flip(n, cfg) and not _have(mine, n))]
         cards = ([(p, "pick") for p in ps] + [(p, "small") for p in small] + [(n, "likely") for n in lk]
                  + [(p, "was") for p in was])
         groups = {"now": [c for c in cards if c[1] != "was" and not _have(mine, c[0])],
@@ -2429,6 +2480,7 @@ def render_picks(g, cfg, today):
              + (" (more on the proven kinds listed below)" if oc.get("_proven") else "") + ", "
              f"{int(oc.get('shares', 1))} on everything else or anything with a warning, including a price that "
              f"fell {int(oc.get('price_drop_cents', 3))}¢ or more since the app first showed it. "
+             + _coin_flip_note(cfg)
              + ("<b>Limit</b>: Kalshi's price, so the order fills right away. " if int(oc.get('under_cents', 1)) <= 0 else
                 f"<b>Limit</b>: Kalshi's price, or {int(oc.get('under_cents', 1))}¢ under it when the edge is under "
                 f"{float(oc.get('thin_edge_cents', 5)):g}¢ (that order may fill later or not at all). ") +
@@ -2525,9 +2577,9 @@ def _combo_legs(g, cfg):
     likely small-gain bets ("small") and likely winners ("sure")."""
     cut = float(cfg["picks"].get("long_shot_below", 0.5))
     legs = [dict(p, kind="pick") for p in g["picks"] if p["category"] in ("props", "sports")
-            and p["prob"] >= cut and (is_smaller(p) or not is_hidden(p, cfg))]
+            and p["prob"] >= cut and (is_smaller(p) or not is_hidden(p, cfg)) and not closing.coin_flip(p, cfg)]
     legs += [dict(n, kind="small") for n in (g.get("likely") or [])
-             if n["category"] in ("props", "sports") and not is_hidden(n, cfg)]
+             if n["category"] in ("props", "sports") and not is_hidden(n, cfg) and not closing.coin_flip(n, cfg)]
     legs += [dict(n, kind="sure") for n in (g.get("likely_winners") or [])]
     legs += [dict(n, kind="sure") for n in (g.get("sure_things") or [])]
     return legs

@@ -226,3 +226,41 @@ def cut_ready(db, cfg):
         if s["n"] >= need and span >= days and s["win_rate"] > s["break_even"] and s["pnl"] > 0:
             out[k] = s
     return out
+
+
+def coin_flip(row, cfg):
+    """True for a No player prop whose price sits in picks.coin_flip's range (40 to 60¢): close
+    to a coin flip, where a small miss in the odds flips the result and Kalshi's fee is at its
+    biggest. Since Dec 2 these stay off Bet now; they're still logged and graded as practice."""
+    cc = (cfg.get("picks") or {}).get("coin_flip")
+    if not cc or row["category"] != "props" or row["side"] != "no" or row["price"] is None:
+        return False
+    cents = round(float(row["price"]) * 100)
+    return int(cc.get("low_cents", 40)) <= cents < int(cc.get("high_cents", 60))
+
+
+def safer_stats(db):
+    """Practice record of the safer-line test (props.record_safer_lines): for each No prop
+    pick that also got its next safer line logged, both finished, one share each after the fee.
+    {"n", "pick_won", "pick_pnl", "safer_won", "safer_pnl", "open", "first", "last"}."""
+    from .props import SAFER_SCHEMA
+    db.x(SAFER_SCHEMA)
+    out = {"n": 0, "pick_won": 0, "pick_pnl": 0.0, "safer_won": 0, "safer_pnl": 0.0, "open": 0,
+           "first": None, "last": None}
+    for r in db.q("""SELECT s.result, s.price, s.fee, s.market_date, s.pick_price, s.pick_fee,
+                            p.result AS pick_result
+                     FROM safer_practice s
+                     LEFT JOIN picks p ON p.ticker=s.pick_ticker AND p.side=s.side"""):
+        if r["result"] not in ("won", "lost") or r["pick_result"] not in ("won", "lost"):
+            out["open"] += 1
+            continue
+        out["n"] += 1
+        for who, res, price, fee in (("pick", r["pick_result"], r["pick_price"], r["pick_fee"]),
+                                     ("safer", r["result"], r["price"], r["fee"])):
+            cost = (price or 0) + (fee or 0)
+            out[f"{who}_won"] += res == "won"
+            out[f"{who}_pnl"] += (1 - cost) if res == "won" else -cost
+        day = r["market_date"]
+        out["first"] = day if not out["first"] or day < out["first"] else out["first"]
+        out["last"] = day if not out["last"] or day > out["last"] else out["last"]
+    return out
