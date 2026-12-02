@@ -148,32 +148,7 @@ def brier_rows(db, cfg=None):
                              WHERE e.category='weather' AND e.side='yes' AND t.result IN ('yes','no')""")]
 
 
-def _probe_tonight(db, out):
-    # Temporary: overall record, real bets and app practice picks.
-    out("=== Record probe ===")
-    out("bets meta: " + str([dict(r) for r in db.q("SELECT * FROM bet_meta")]))
-    out("kinds: " + str([dict(r) for r in db.q("SELECT kind, COUNT(*) n FROM bet_results GROUP BY kind")]))
-    for r in db.q("""SELECT followed_pick fp, substr(ticker,1,instr(ticker,'-')-1) series, side, kind,
-                            substr(COALESCE(at, day),1,10) d,
-                            COUNT(*) n, SUM(CASE WHEN status='won' THEN 1 ELSE 0 END) w,
-                            SUM(CASE WHEN status='lost' THEN 1 ELSE 0 END) l,
-                            SUM(CASE WHEN status='sold' THEN 1 ELSE 0 END) sd,
-                            SUM(price*contracts+COALESCE(fees,0)) cost, SUM(pnl) pnl,
-                            SUM(price*contracts) pc, SUM(contracts) c
-                     FROM bet_results WHERE status IN ('won','lost','sold')
-                     GROUP BY fp, series, side, kind, d"""):
-        out("RB|" + "|".join(str(v) for v in dict(r).values()))
-    for r in db.q("""SELECT category, side, tier, market_date d, substr(ticker,1,instr(ticker,'-')-1) series,
-                            COUNT(*) n, SUM(CASE WHEN result='won' THEN 1 ELSE 0 END) w,
-                            SUM(CASE WHEN result='won' THEN 1-price-COALESCE(fee,0) ELSE -(price+COALESCE(fee,0)) END) pnl1,
-                            SUM(price) exp
-                     FROM picks WHERE result IN ('won','lost')
-                     GROUP BY category, side, tier, d, series"""):
-        out("PP|" + "|".join(str(v) for v in dict(r).values()))
-
-
 def run_review(db, cfg, out=print):
-    _probe_tonight(db, out)
     out("=== Scorecard ===")
     truth = weather_truth(db)
     out(f"Weather days with a known high: {len(truth)}")
