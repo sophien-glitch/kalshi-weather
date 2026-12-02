@@ -15,7 +15,7 @@ The app only reads: nothing here places or changes a bet.
 """
 from datetime import timedelta
 
-from .closing import paused_types
+from .closing import coin_flip, paused_types
 from .flag import pct
 from .props import player_key
 from .sports import SECOND_SCHEMA, schedule_day
@@ -103,7 +103,8 @@ def top_up(up, run_id, hidden=()):
         shown = [r for r in up.db.q("""SELECT * FROM evaluations WHERE run_id=? AND market_date=?
                                         AND flagged IN (1,2)""", (run_id, ds)) if on_show(r)]
         used = {_who(r) for r in shown}
-        room = aim - len(shown)
+        # Coin-flip No props (closing.coin_flip) are kept off Bet now, so they leave room.
+        room = aim - sum(1 for r in shown if not coin_flip(r, up.cfg))
         cands = up.db.q(f"""SELECT * FROM evaluations WHERE run_id=? AND market_date=? AND flagged=0
                             AND category IN ({','.join('?' * len(SHOWN))})
                             AND skip_reason LIKE 'expected gain%'
@@ -137,7 +138,7 @@ def top_up(up, run_id, hidden=()):
             if adj(r) < regular_from or not free(r, used):
                 continue
             used.add(_who(r))
-            room -= 1
+            room -= 0 if coin_flip(r, up.cfg) else 1
             mark(r, "eight", with_note(r, reason_eight(r["prob"], r["price"], r["fee"], r["ev_cents"],
                                                         regular_from)))
             out["regular"] += 1
@@ -163,7 +164,7 @@ def top_up(up, run_id, hidden=()):
                      "Paused smaller bet (practice only).", "paused"))
                 out["paused"] += 1
                 continue
-            room -= 1
+            room -= 0 if coin_flip(r, up.cfg) else 1   # logged as practice, kept off Bet now
             mark(r, "smaller", with_note(r, reason(r["prob"], r["price"], r["fee"], r["ev_cents"])))
             out["added"] += 1
     return out

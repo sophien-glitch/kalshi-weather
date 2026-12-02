@@ -51,6 +51,15 @@ def settle_pending(db, kalshi, now_utc, cfg):
         db.x("UPDATE cut_practice SET result=?, settled_at=?, pnl_dollars=? WHERE id=?",
              ("won" if won else "lost", now_utc.isoformat(timespec="seconds"), round(pnl, 4), p["id"]))
         graded += 1
+    # Practice-only safer lines (props.record_safer_lines): one share each, after the fee.
+    from .props import SAFER_SCHEMA
+    db.x(SAFER_SCHEMA)
+    for p in db.q("""SELECT c.id, c.side, c.price, s.result FROM safer_practice c
+                     JOIN settlements s ON s.ticker = c.ticker WHERE c.result IS NULL"""):
+        won, pnl = pick_pnl(p["side"], p["price"], 1, p["result"], rate)
+        db.x("UPDATE safer_practice SET result=?, settled_at=?, pnl_dollars=? WHERE id=?",
+             ("won" if won else "lost", now_utc.isoformat(timespec="seconds"), round(pnl, 4), p["id"]))
+        graded += 1
     # Practice-only Pinnacle game bets (pinnacle.py): one share each, after the fee.
     from .pinnacle import PRACTICE_SCHEMA
     db.x(PRACTICE_SCHEMA)
