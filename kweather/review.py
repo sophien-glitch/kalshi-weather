@@ -148,66 +148,7 @@ def brier_rows(db, cfg=None):
                              WHERE e.category='weather' AND e.side='yes' AND t.result IN ('yes','no')""")]
 
 
-
-
-def _probe_x(db, out):
-    import re as _re
-    from kweather import digest as _d, closing as _c
-    from kweather.config import load_config as _lc
-    cfg = _lc()
-    try:
-        g = _d.gather(db, cfg)
-        run = g["run"]
-        out(f"PROBE run {run['id']} {run['kind']} started {run['started_at']}")
-        today = datetime.fromisoformat(run["started_at"]).astimezone(_d.EASTERN).date()
-        h = _d.render_picks(g, cfg, today)
-        lab = {}
-        for p in list(g["picks"]) + list(g.get("likely") or []) + list(g.get("earlier") or []):
-            lab[p["ticker"]] = p
-        boxes = list(_re.finditer(r"class='sortable (notbet|bet|skip)'", h))
-        for m in _re.finditer(r"data-tk='([^']+)'", h):
-            b = [x for x in boxes if x.start() < m.start()]
-            grp = b[-1].group(1) if b else "?"
-            p = lab.get(m.group(1)) or {}
-            ks = p.keys() if hasattr(p, "keys") else []
-            out(f"PROBE card {grp} {p['market_date'] if 'market_date' in ks else ''} {p['category'] if 'category' in ks else ''} "
-                f"{p['side'] if 'side' in ks else ''} {round((p['price'] or 0)*100) if 'price' in ks else ''}c "
-                f"tier={p['tier'] if 'tier' in ks else ''} prob={round(p['prob']*100) if 'prob' in ks and p['prob'] else ''} "
-                f"{p['label'] if 'label' in ks else m.group(1)}")
-        for p in g["hidden_today"]:
-            why = "coinflip" if _c.coin_flip(p, cfg) else ("hidden " + _d.pick_kind(p))
-            out(f"PROBE hidden {why} {p['market_date']} {p['side']} {round(p['price']*100)}c {p['label']}")
-        out(f"PROBE flagged={len(g['picks'])} likely={len(g.get('likely') or [])} earlier={len(g.get('earlier') or [])}")
-        for p in g.get("earlier") or []:
-            out(f"PROBE earlier held={p['held']} {p['market_date']} {p['category']} {p['side']} "
-                f"logged={round((p['logged_price'] or 0)*100)}c now={round((p['price'] or 0)*100)}c ev={p['ev_cents']} {p['label']}")
-        rid = run["id"]
-        for r in db.q("""SELECT category, side, flagged, COUNT(*) n FROM evaluations WHERE run_id=? AND ev_cents IS NOT NULL
-                         GROUP BY 1,2,3""", (rid,)):
-            out(f"PROBE evals {dict(r)}")
-        for r in db.q("""SELECT category, side, label, price, ev_cents, skip_reason, market_date FROM evaluations
-                         WHERE run_id=? AND flagged=0 AND category IN ('props','sports','combo') AND ev_cents IS NOT NULL
-                         ORDER BY ev_cents DESC LIMIT 15""", (rid,)):
-            out(f"PROBE nearmiss {r['market_date']} {r['category']} {r['side']} {round(r['price']*100)}c ev={r['ev_cents']:.1f} skip={r['skip_reason']} {r['label']}")
-        try:
-            for r in db.q("SELECT MAX(fetched_at) f, COUNT(*) n FROM props_lines"):
-                out(f"PROBE props_lines {dict(r)}")
-        except Exception as e:
-            out(f"PROBE props_lines err {e}")
-        try:
-            for r in db.q("SELECT * FROM sports_meta"):
-                out(f"PROBE meta {dict(r)}")
-        except Exception as e:
-            out(f"PROBE meta err {e}")
-        notes = __import__("json").loads(run["notes"] or "{}")
-        out("PROBE notes " + __import__("json").dumps({k: v for k, v in notes.items() if k.startswith("_") or "prop" in k or "top" in k})[:3000])
-    except Exception as e:
-        import traceback
-        out("PROBE error " + traceback.format_exc())
-
-
 def run_review(db, cfg, out=print):
-    _probe_x(db, out)
     out("=== Scorecard ===")
     truth = weather_truth(db)
     out(f"Weather days with a known high: {len(truth)}")
