@@ -148,33 +148,7 @@ def brier_rows(db, cfg=None):
                              WHERE e.category='weather' AND e.side='yes' AND t.result IN ('yes','no')""")]
 
 
-def _probe_morning(db, out):
-    # Temporary: what the latest update showed and why.
-    out("=== Morning probe ===")
-    r = db.q("SELECT id, started_at, notes FROM runs WHERE kind='update' ORDER BY id DESC LIMIT 1")[0]
-    out(f"RUN|{r['id']}|{r['started_at']}")
-    out("NOTES|" + (r["notes"] or "")[:4000])
-    for e in db.q("""SELECT e.category, e.side, e.flagged, e.price, e.market_date, e.ticker, p.tier
-                     FROM evaluations e LEFT JOIN picks p ON p.ticker=e.ticker AND p.side=e.side
-                     WHERE e.run_id=? AND e.flagged IN (1,2) ORDER BY e.market_date, e.category""", (r["id"],)):
-        out("FL|" + "|".join(str(v) for v in dict(e).values()))
-    for e in db.q("""SELECT category, market_date, COUNT(*) n, SUM(ev_cents IS NOT NULL) priced
-                     FROM evaluations WHERE run_id=? GROUP BY category, market_date""", (r["id"],)):
-        out("EV|" + "|".join(str(v) for v in dict(e).values()))
-    for e in db.q("""SELECT league, MAX(fetched_at) f, COUNT(*) n, MIN(start) s0, MAX(start) s1 FROM props_lines
-                     WHERE fetched_at >= '2026-12-01T20:00' GROUP BY league, fetched_at ORDER BY fetched_at"""):
-        out("PL|" + "|".join(str(v) for v in dict(e).values()))
-    try:
-        out("SAFER|" + str(db.q("SELECT COUNT(*) n FROM safer_practice")[0]["n"]))
-    except Exception as ex:
-        out(f"SAFER|err {ex}")
-    for e in db.q("""SELECT run_id, COUNT(*) n FROM evaluations WHERE flagged=1 AND market_date>='2026-12-02'
-                     GROUP BY run_id ORDER BY run_id DESC LIMIT 8"""):
-        out("RF|" + "|".join(str(v) for v in dict(e).values()))
-
-
 def run_review(db, cfg, out=print):
-    _probe_morning(db, out)
     out("=== Scorecard ===")
     truth = weather_truth(db)
     out(f"Weather days with a known high: {len(truth)}")
