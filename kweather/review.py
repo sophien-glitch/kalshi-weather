@@ -148,7 +148,25 @@ def brier_rows(db, cfg=None):
                              WHERE e.category='weather' AND e.side='yes' AND t.result IN ('yes','no')""")]
 
 
+def _probe_kinds(db, out):
+    # Temporary: practice No props by stat kind and price, since Nov 20.
+    out("=== Kind probe ===")
+    for r in db.q("""SELECT substr(ticker,1,instr(ticker,'-')-1) k, CAST(price*5 AS INT) b, COUNT(*) n,
+                            SUM(result='won') w, SUM(price) exp,
+                            SUM(CASE WHEN result='won' THEN 1-price-COALESCE(fee,0) ELSE -(price+COALESCE(fee,0)) END) pnl1,
+                            MIN(market_date) d0
+                     FROM picks WHERE category='props' AND side='no' AND result IN ('won','lost')
+                       AND market_date>='2026-11-20' GROUP BY k, b"""):
+        out("KB|" + "|".join(str(v) for v in dict(r).values()))
+    for r in db.q("""SELECT substr(ticker,1,instr(ticker,'-')-1) k, market_date d, COUNT(*) n, SUM(result='won') w,
+                            SUM(price) exp
+                     FROM picks WHERE category='props' AND side='no' AND result IN ('won','lost')
+                       AND market_date>='2026-11-20' AND ticker LIKE 'KXNBAREB%' GROUP BY k, d"""):
+        out("RD|" + "|".join(str(v) for v in dict(r).values()))
+
+
 def run_review(db, cfg, out=print):
+    _probe_kinds(db, out)
     out("=== Scorecard ===")
     truth = weather_truth(db)
     out(f"Weather days with a known high: {len(truth)}")
