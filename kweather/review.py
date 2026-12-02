@@ -148,7 +148,28 @@ def brier_rows(db, cfg=None):
                              WHERE e.category='weather' AND e.side='yes' AND t.result IN ('yes','no')""")]
 
 
+def _probe_tonight(db, out):
+    # Temporary: every real bet on Dec 1 events, one line each.
+    out("=== Tonight probe ===")
+    out("bets meta: " + str([dict(r) for r in db.q("SELECT * FROM bet_meta")]))
+    cols = [r["name"] for r in db.q("PRAGMA table_info(bet_results)")]
+    out("cols: " + ",".join(cols))
+    rows = db.q("""SELECT * FROM bet_results WHERE ticker LIKE '%26DEC01%' OR day='2026-12-01'
+                   ORDER BY ticker""")
+    for r in rows:
+        d = dict(r)
+        pk = db.q("SELECT prob, price, tier FROM picks WHERE ticker=? AND side=? ORDER BY created_at LIMIT 1",
+                  (d["ticker"], d["side"]))
+        app = f"app {pk[0]['prob']:.2f}/{pk[0]['price']:.2f}/{pk[0]['tier']}" if pk else "app -"
+        out("BET|" + "|".join(str(d.get(c)) for c in ("ticker", "side", "price", "contracts", "fees", "sold_price",
+                                                      "status", "pnl", "settled_value", "followed_pick", "source", "day"))
+            + "|" + app + "|" + str(d.get("title") or d.get("label"))[:70])
+    for r in db.q("SELECT ticker, side, price, remaining FROM waiting_orders WHERE ticker LIKE '%26DEC01%'"):
+        out("WAIT|" + "|".join(str(v) for v in dict(r).values()))
+
+
 def run_review(db, cfg, out=print):
+    _probe_tonight(db, out)
     out("=== Scorecard ===")
     truth = weather_truth(db)
     out(f"Weather days with a known high: {len(truth)}")
