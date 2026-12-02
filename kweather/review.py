@@ -148,29 +148,7 @@ def brier_rows(db, cfg=None):
                              WHERE e.category='weather' AND e.side='yes' AND t.result IN ('yes','no')""")]
 
 
-def _probe_tonight(db, out):
-    # Temporary: Dec 1 app picks (practice) and real bets, with current prices.
-    out("=== Tonight probe ===")
-    out("bets meta: " + str([dict(r) for r in db.q("SELECT * FROM bet_meta")]))
-    for r in db.q("""SELECT p.ticker, p.side, p.category, p.tier, p.prob, p.price, p.fee, p.result, p.pnl_dollars,
-                            p.stake, p.created_at, p.last_flagged_at, m.yes_bid, m.no_bid, m.status, m.result AS mres,
-                            m.fetched_at
-                     FROM picks p LEFT JOIN pick_marks m ON m.ticker=p.ticker
-                     WHERE p.market_date='2026-12-01' ORDER BY p.category, p.ticker"""):
-        out("PICK|" + "|".join(str(v) for v in dict(r).values()))
-    for r in db.q("""SELECT ticker, side, price, contracts, fees, sold_price, status, pnl, followed_pick, bid_now
-                     FROM bet_results WHERE ticker LIKE '%26DEC01%' ORDER BY ticker"""):
-        out("BET|" + "|".join(str(v) for v in dict(r).values()))
-    for t in [r["name"] for r in db.q("SELECT name FROM sqlite_master WHERE type='table'")]:
-        if "cut" in t or "practice" in t or "trial" in t:
-            out(f"TABLE {t}: " + ",".join(c["name"] for c in db.q(f"PRAGMA table_info({t})")))
-            for r in db.q(f"SELECT * FROM {t} WHERE " + ("ticker LIKE '%26DEC01%'" if any(
-                    c["name"] == "ticker" for c in db.q(f"PRAGMA table_info({t})")) else "0")):
-                out(f"ROW {t}|" + "|".join(str(v) for v in dict(r).values()))
-
-
 def run_review(db, cfg, out=print):
-    _probe_tonight(db, out)
     out("=== Scorecard ===")
     truth = weather_truth(db)
     out(f"Weather days with a known high: {len(truth)}")
