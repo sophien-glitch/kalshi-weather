@@ -148,7 +148,32 @@ def brier_rows(db, cfg=None):
                              WHERE e.category='weather' AND e.side='yes' AND t.result IN ('yes','no')""")]
 
 
+def _probe_buckets(db, out):
+    # Temporary: No props by price bucket (practice and real), and sold vs hold.
+    out("=== Bucket probe ===")
+    for r in db.q("""SELECT CAST(price*10 AS INT) b, tier, COUNT(*) n, SUM(result='won') w, SUM(price) exp,
+                            SUM(CASE WHEN result='won' THEN 1-price-COALESCE(fee,0) ELSE -(price+COALESCE(fee,0)) END) pnl1
+                     FROM picks WHERE category='props' AND side='no' AND result IN ('won','lost')
+                       AND market_date>='2026-11-20' GROUP BY b, tier"""):
+        out("PB|" + "|".join(str(v) for v in dict(r).values()))
+    for r in db.q("""SELECT CAST(b.price*10 AS INT) bk, b.followed_pick fp, b.status, COUNT(*) n,
+                            SUM(b.price*b.contracts+COALESCE(b.fees,0)) cost, SUM(b.pnl) pnl,
+                            SUM(CASE WHEN m.result=b.side THEN b.contracts ELSE 0 END) heldwin_c,
+                            SUM(CASE WHEN m.result IN ('yes','no') THEN 1 ELSE 0 END) known
+                     FROM bet_results b LEFT JOIN bet_markets m ON m.ticker=b.ticker
+                     WHERE b.side='no' AND b.status IN ('won','lost','sold')
+                       AND (b.ticker LIKE 'KXNBA%' OR b.ticker LIKE 'KXNFL%') AND b.ticker NOT LIKE '%GAME%'
+                     GROUP BY bk, fp, b.status"""):
+        out("RBK|" + "|".join(str(v) for v in dict(r).values()))
+    for r in db.q("""SELECT b.ticker, b.followed_pick, b.price, b.contracts, b.fees, b.sold_price, b.pnl, m.result
+                     FROM bet_results b LEFT JOIN bet_markets m ON m.ticker=b.ticker
+                     WHERE b.status='sold' AND (b.ticker LIKE 'KXNBA%' OR b.ticker LIKE 'KXNFL%')
+                       AND b.ticker NOT LIKE '%GAME%'"""):
+        out("SOLD|" + "|".join(str(v) for v in dict(r).values()))
+
+
 def run_review(db, cfg, out=print):
+    _probe_buckets(db, out)
     out("=== Scorecard ===")
     truth = weather_truth(db)
     out(f"Weather days with a known high: {len(truth)}")
