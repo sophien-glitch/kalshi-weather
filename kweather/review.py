@@ -162,7 +162,7 @@ def _probe_tonight(db, out):
                   (d["ticker"], d["side"]))
         app = f"app {pk[0]['prob']:.2f}/{pk[0]['price']:.2f}/{pk[0]['tier']}" if pk else "app -"
         out("BET|" + "|".join(str(d.get(c)) for c in ("ticker", "side", "price", "contracts", "fees", "sold_price",
-                                                      "status", "pnl", "settled_value", "followed_pick", "source", "day"))
+                                                      "status", "pnl", "settled_value", "followed_pick", "bid_now", "graded_at"))
             + "|" + app + "|" + str(d.get("title") or d.get("label"))[:70])
     for r in db.q("SELECT ticker, side, price, remaining FROM waiting_orders WHERE ticker LIKE '%26DEC01%'"):
         out("WAIT|" + "|".join(str(v) for v in dict(r).values()))
