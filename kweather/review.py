@@ -148,7 +148,26 @@ def brier_rows(db, cfg=None):
                              WHERE e.category='weather' AND e.side='yes' AND t.result IN ('yes','no')""")]
 
 
+def _probe_t(db, cfg, out):
+    import traceback as _tb
+    try:
+        from .closing import practice_only
+        from .digest import is_hidden, is_smaller
+        rid = db.q("SELECT MAX(id) AS m FROM runs")[0]["m"]
+        for r in db.q("""SELECT e.*, p.created_at AS logged_at, p.tier AS tier FROM evaluations e
+                         JOIN picks p ON p.ticker=e.ticker AND p.side=e.side
+                         WHERE e.run_id=? AND e.flagged=1""", (rid,)):
+            r = dict(r)
+            out(f"PROBE {r['ticker']} {r['side']} shown={r['logged_at']} tier={r['tier']} "
+                f"practice={practice_only(r, cfg)} hidden={is_hidden(r, cfg)} smaller={is_smaller(r)}")
+        for r in db.q("SELECT ticker, side, created_at, tier FROM picks WHERE created_at>='2026-12-03T05' ORDER BY created_at"):
+            out(f"PROBE today {r['ticker']} {r['side']} {r['created_at']} {r['tier']}")
+    except Exception:
+        out("PROBE error " + _tb.format_exc())
+
+
 def run_review(db, cfg, out=print):
+    _probe_t(db, cfg, out)
     out("=== Scorecard ===")
     truth = weather_truth(db)
     out(f"Weather days with a known high: {len(truth)}")
