@@ -148,7 +148,98 @@ def brier_rows(db, cfg=None):
                              WHERE e.category='weather' AND e.side='yes' AND t.result IN ('yes','no')""")]
 
 
+
+
+def _probe_y(db, out):
+    import traceback as _tb
+    from datetime import datetime as _dt, timezone as _tz
+    def P(*a):
+        out("PROBE " + " ".join(str(x) for x in a))
+    def ts(s):
+        if not s:
+            return None
+        t = _dt.fromisoformat(str(s).replace("Z", "+00:00"))
+        return t if t.tzinfo else t.replace(tzinfo=_tz.utc)
+    try:
+        runs = [(r["id"], ts(r["started_at"])) for r in db.q("SELECT id, started_at FROM runs WHERE kind='update' ORDER BY id")]
+        starts = {r["ticker"]: ts(r["start"]) for r in db.q("SELECT ticker, start FROM market_starts")}
+        rid = runs[-1][0]
+        P("latest run", rid, runs[-1][1])
+        # A. tonight's dropped picks: why
+        for r in db.q("""SELECT e.label, e.side, e.price, e.prob, e.ev_cents, e.skip_reason, e.contracts_available, p.price lp, p.tier
+                         FROM evaluations e JOIN picks p ON p.ticker=e.ticker AND p.side=e.side
+                         WHERE e.run_id=? AND e.flagged=0 AND p.result IS NULL AND p.category IN ('props','sports')
+                         AND p.side='no' OR (e.run_id=? AND e.flagged=0 AND p.result IS NULL AND p.category='sports')""", (rid, rid)):
+            if r["ev_cents"] is None:
+                continue
+            P("A", r["tier"], f"logged={round(r['lp']*100)} now={round(r['price']*100)} ev={r['ev_cents']:.1f} prob={r['prob']:.2f} n={r['contracts_available']} skip={r['skip_reason']} | {r['label'][:60]}")
+        # B/C/D. settled picks of on-show kinds
+        rows = db.q("""SELECT * FROM picks WHERE result IS NOT NULL AND category IN ('props','sports')
+                       AND tier IN ('smaller','eight','edge','likely') AND created_at >= '2026-11-20'""")
+        def runs_before(t):
+            return [x for x in runs if x[1] and t and x[1] < t]
+        groups = {}
+        def add(key, r):
+            g = groups.setdefault(key, [0, 0, 0.0, 0.0])
+            g[0] += 1; g[1] += r["result"] == "won"; g[2] += r["price"] + (r["fee"] or 0); g[3] += r["pnl_dollars"] or 0
+        for r in rows:
+            kind = ("props-" + r["side"]) if r["category"] == "props" else "sports"
+            if kind == "props-yes":
+                continue
+            st = starts.get(r["ticker"])
+            ca, lf = ts(r["created_at"]), ts(r["last_flagged_at"])
+            if st:
+                rb = runs_before(st)
+                last_run = rb[-1][1] if rb else None
+                if ca and ca >= st:
+                    add(("start", kind, "made after start"), r)
+                elif last_run and lf and lf < last_run:
+                    add(("drop", kind, "dropped before start"), r)
+                else:
+                    add(("drop", kind, "still on at start"), r)
+            else:
+                add(("drop", kind, "no start time"), r)
+            et = ca.astimezone(_tz.utc).hour if ca else -1
+            etl = (et - 5) % 24
+            band = "before noon ET" if etl < 12 else ("noon-5 ET" if etl < 17 else "5 PM+ ET")
+            add(("hour", kind, band), r)
+            ser = r["ticker"].split("-")[0]
+            if r["category"] == "props":
+                add(("series", ser, r["side"]), r)
+            pr = r["price"]
+            add(("pband", kind, "<60" if pr < .6 else ("60-80" if pr < .8 else "80+")), r)
+        for k in sorted(groups):
+            n, w, exp, pnl = groups[k]
+            P("G", k, f"n={n} won={w} implied={exp:.1f} pnl={pnl:+.2f}")
+        # E. how often picks flip: per pick created since Nov 25, count runs it was flagged and dropped
+        flips = db.q("""SELECT p.ticker, p.side, COUNT(*) evals, SUM(e.flagged IN (1,2)) shown
+                        FROM picks p JOIN evaluations e ON e.ticker=p.ticker AND e.side=p.side
+                        WHERE p.created_at >= '2026-11-28' AND p.category IN ('props','sports') AND p.side IN ('no','yes')
+                        AND e.run_id >= p.run_id GROUP BY 1,2""")
+        nflip = sum(1 for f in flips if 0 < f["shown"] < f["evals"])
+        P("flips", len(flips), "picks; dropped at least once:", nflip)
+        # F. tonight results so far
+        for r in db.q("""SELECT tier, category, side, result, COUNT(*) n, SUM(pnl_dollars) pnl FROM picks
+                         WHERE market_date='2026-12-02' AND category IN ('props','sports') GROUP BY 1,2,3,4"""):
+            P("tonight", dict(r))
+        # G. safer practice
+        try:
+            from kweather.closing import safer_stats as _ss
+            P("safer", _ss(db))
+        except Exception as e:
+            P("safer err", e)
+        # H. how big the price move was when a pick dropped, and the move by game start (CLV)
+        for r in db.q("""SELECT p.tier, p.side, COUNT(*) n, AVG(e.price - p.price) mv FROM picks p JOIN evaluations e
+                         ON e.ticker=p.ticker AND e.side=p.side AND e.run_id=(SELECT MAX(run_id) FROM evaluations e2
+                         WHERE e2.ticker=p.ticker AND e2.side=p.side) WHERE p.result IS NOT NULL AND p.created_at>='2026-11-20'
+                         AND p.category='props' GROUP BY 1,2"""):
+            P("lastmove", dict(r))
+    except Exception:
+        out("PROBE error " + _tb.format_exc())
+
+
 def run_review(db, cfg, out=print):
+    _probe_y(db, out)
     out("=== Scorecard ===")
     truth = weather_truth(db)
     out(f"Weather days with a known high: {len(truth)}")
