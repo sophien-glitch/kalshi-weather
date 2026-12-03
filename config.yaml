@@ -236,7 +236,7 @@ picks:
                                # 35 of 47 settled, about 39 expected, so back to 1 until they prove out)
     series_shares:             # full No picks in these markets get fewer shares
       KXNFLRECYDS: 2           # NFL receiving yards: won 53 of 71 to Nov 28, about 62 expected
-      KXNBAREB: 1              # NBA rebounds (Dec 1): her real bets on these lost $2.27 over 18
+      KXNBAREB: 1              # NBA rebounds (Dec 1): her real bets on these lost $2.27 over 18 (practice only since Dec 3)
     shares: 1                  # everything else, and any pick with a warning
     thin_edge_cents: 5         # an edge under this...
     under_cents: 0             # ...asks this much under Kalshi's price. 0 since Nov 30: replaying 479
@@ -273,6 +273,13 @@ picks:
   coin_flip:                   # No player props priced in this range stay off Bet now (practice only).
     low_cents: 40              # Dec 2: since Nov 20 these won 28 of 62 when their prices implied 31,
     high_cents: 60             # -$4.27 a share, the only losing range (80c+ +$9.37 over 219, 60-80c +$1.78 over 188)
+  practice_only:                # More No player props kept off Bet now (practice only, still on Record).
+    no_series: [KXNBAREB]       # Dec 3: NBA rebounds No won 54 of 78 since Nov 20 when prices implied
+                                # about 57, -$2.64 a share, even at 1 share
+    morning_series: [KXNBA]     # NBA No props first shown before this hour (Eastern). Dec 3: won 56 of 89
+    morning_before_hour: 12     # when prices implied about 65, -$8.75 a share; after noon 153 of 201 vs
+                                # about 145, +$7.96. NFL mornings were about even (-$0.82 over 102), so
+                                # Sunday's early NFL games aren't affected.
   safer_practice:              # Practice only: each No prop pick also logged at the next safer line on the
     enabled: true              # same player and stat (No on 5+ threes for a No on 3+), 1 share, to see which wins more
 

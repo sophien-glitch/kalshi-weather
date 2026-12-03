@@ -239,6 +239,61 @@ def coin_flip(row, cfg):
     return int(cc.get("low_cents", 40)) <= cents < int(cc.get("high_cents", 60))
 
 
+def _eastern_hour(stamp):
+    """The hour (0-23, US Eastern) of an ISO time, or None."""
+    if not stamp:
+        return None
+    try:
+        t = datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if t.tzinfo is None:
+        t = t.replace(tzinfo=timezone.utc)
+    try:
+        from zoneinfo import ZoneInfo
+        return t.astimezone(ZoneInfo("America/New_York")).hour
+    except Exception:
+        return (t.astimezone(timezone.utc).hour - 5) % 24
+
+
+def first_shown(row):
+    """When the app first showed this pick: the pick's own first time when the row has it
+    (logged_at on page rows), else when this evaluation ran."""
+    keys = row.keys() if hasattr(row, "keys") else []
+    for k in ("logged_at", "first_shown", "evaluated_at"):
+        if k in keys and row[k]:
+            return row[k]
+    return None
+
+
+def practice_only(row, cfg, shown_at=None):
+    """True for a pick that stays off Bet now and is only tracked as practice (still logged,
+    graded and shown on Record):
+    - coin flips: No player props priced 40 to 60¢ (coin_flip);
+    - No player props in picks.practice_only.no_series (Dec 3: NBA rebounds No won 54 of 78
+      since Nov 20 when their prices implied about 57, -$2.64 a share);
+    - No player props in picks.practice_only.morning_series (NBA) first shown before
+      picks.practice_only.morning_before_hour, Eastern (Dec 3: NBA ones first shown before noon
+      won 56 of 89 since Nov 20 when prices implied about 65, -$8.75 a share, and the ones still
+      shown after noon did no better; after noon 153 of 201 vs about 145, +$7.96. NFL mornings
+      were about even, -$0.82 over 102, so NFL isn't covered).
+    `shown_at` is when the pick was first shown, if the row doesn't carry it."""
+    if coin_flip(row, cfg):
+        return True
+    po = (cfg.get("picks") or {}).get("practice_only") or {}
+    if not po or row["category"] != "props" or row["side"] != "no":
+        return False
+    if str(row["ticker"]).split("-")[0] in set(po.get("no_series") or []):
+        return True
+    cut = po.get("morning_before_hour")
+    prefixes = tuple(po.get("morning_series") or ())
+    if cut is not None and prefixes and str(row["ticker"]).startswith(prefixes):
+        hour = _eastern_hour(shown_at or first_shown(row))
+        if hour is not None and hour < int(cut):
+            return True
+    return False
+
+
 def safer_stats(db):
     """Practice record of the safer-line test (props.record_safer_lines): for each No prop
     pick that also got its next safer line logged, both finished, one share each after the fee.
