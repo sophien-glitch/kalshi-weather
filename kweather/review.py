@@ -148,7 +148,39 @@ def brier_rows(db, cfg=None):
                              WHERE e.category='weather' AND e.side='yes' AND t.result IN ('yes','no')""")]
 
 
+
+
+def _probe_z(db, out):
+    import traceback as _tb
+    from datetime import datetime as _dt, timezone as _tz, timedelta as _td
+    try:
+        g = {}
+        for r in db.q("""SELECT ticker, created_at, last_flagged_at, price, fee, result, pnl_dollars, tier FROM picks
+                         WHERE result IS NOT NULL AND category='props' AND side='no' AND created_at>='2026-11-20'
+                         AND tier IN ('smaller','eight','edge','likely')"""):
+            t = _dt.fromisoformat(r["created_at"].replace("Z", "+00:00"))
+            lf = _dt.fromisoformat(r["last_flagged_at"].replace("Z", "+00:00"))
+            et = (t - _td(hours=5)); lfe = lf - _td(hours=5)
+            lg = "NFL" if r["ticker"].startswith("KXNFL") else ("NBA" if r["ticker"].startswith("KXNBA") else "other")
+            mor = et.hour < 12
+            later = lfe.hour >= 12 and lfe.date() == et.date()
+            ser = r["ticker"].split("-")[0]
+            dow = et.strftime("%a")
+            for k in ((lg, "morning" if mor else "after noon"),
+                      (lg, "morning, still shown after noon" if mor and later else ("morning, gone by noon" if mor else "x")),
+                      ("hour", lg, et.hour), ("morning-series", ser) if mor else ("aft-series", ser),
+                      ("morning-dow", lg, dow) if mor else ("aft-dow", lg, dow)):
+                v = g.setdefault(k, [0, 0, 0.0, 0.0])
+                v[0] += 1; v[1] += r["result"] == "won"; v[2] += r["price"] + (r["fee"] or 0); v[3] += (r["pnl_dollars"] or 0) / 10
+        for k in sorted(g, key=str):
+            n, w, imp, pnl = g[k]
+            out(f"PROBE {k} n={n} won={w} implied={imp:.1f} pnl/share={pnl:+.2f}")
+    except Exception:
+        out("PROBE error " + _tb.format_exc())
+
+
 def run_review(db, cfg, out=print):
+    _probe_z(db, out)
     out("=== Scorecard ===")
     truth = weather_truth(db)
     out(f"Weather days with a known high: {len(truth)}")
