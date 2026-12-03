@@ -127,6 +127,18 @@ class SaferLine(unittest.TestCase):
         s = safer_stats(self.db)
         self.assertEqual((s["n"], s["pick_won"], s["safer_won"]), (1, 0, 1))
 
+    def test_missing_market_date_doesnt_break_the_page(self):
+        # Dec 3: a safer line logged with no market date crashed every update once it settled.
+        self.add_pick(f"{BASE}-3", result="lost")
+        self.db.x(SAFER_SCHEMA)
+        self.db.x("""INSERT INTO safer_practice (created_at, pick_ticker, pick_price, pick_fee, ticker,
+                     event_ticker, market_date, label, side, price, fee, result)
+                     VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+                  ("x", f"{BASE}-3", 0.55, 0.018, f"{BASE}-4", "e", None, "l", "no", 0.74, 0.014, "won"))
+        s = safer_stats(self.db)
+        self.assertEqual((s["n"], s["first"]), (1, "2026-12-01"))   # falls back to the pick's date
+        self.assertIn("Won 1 of 1", render_safer_practice({"safer": dict(s, first=None, last=None)}, self.cfg))
+
     def test_off_or_nothing_seen(self):
         self.add_pick(f"{BASE}-3")
         up = SimpleNamespace(db=self.db, cfg=self.cfg, now_iso="x", prop_markets={})

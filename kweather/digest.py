@@ -1911,7 +1911,7 @@ def render_cut_practice(g, cfg):
     for k, d in rows:
         if not d["n"]:
             continue
-        span = (datetime.fromisoformat(d["last"]) - datetime.fromisoformat(d["first"])).days + 1
+        span = _day_span(d)
         ahead = d["win_rate"] > d["break_even"]
         tag = ("<span class='won'>Back on Bet now</span>" if k in back
                else f"<span class='{'won' if ahead else 'lost'}'>{'Beating' if ahead else 'Not beating'} its price</span>")
@@ -1922,6 +1922,15 @@ def render_cut_practice(g, cfg):
                    f"<span class='prr'>{tag}<span class='prsub'>{_money(d['pnl'])} a share in all</span></span></div>")
     out.append("</div></div>")
     return "".join(out)
+
+
+def _day_span(d):
+    """Days from d["first"] to d["last"], counting both; 1 when either is missing. Dec 3: a
+    safer line logged with no market date crashed every update from 3:31 AM to past noon ET."""
+    try:
+        return (date.fromisoformat(str(d["last"])[:10]) - date.fromisoformat(str(d["first"])[:10])).days + 1
+    except (TypeError, ValueError, KeyError):
+        return 1
 
 
 def render_safer_practice(g, cfg):
@@ -1941,7 +1950,7 @@ def render_safer_practice(g, cfg):
         out.append(f"<p class='plain'>Nothing finished yet. {waiting} waiting.</p></div>"
                    if waiting else "<p class='plain'>Nothing logged yet.</p></div>")
         return "".join(out)
-    span = (datetime.fromisoformat(d["last"]) - datetime.fromisoformat(d["first"])).days + 1
+    span = _day_span(d)
     out.append("<div class='list'>")
     for name, won, pnl in (("App's line", d["pick_won"], d["pick_pnl"]),
                            ("Next safer line", d["safer_won"], d["safer_pnl"])):

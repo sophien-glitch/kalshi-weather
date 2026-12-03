@@ -302,8 +302,8 @@ def safer_stats(db):
     db.x(SAFER_SCHEMA)
     out = {"n": 0, "pick_won": 0, "pick_pnl": 0.0, "safer_won": 0, "safer_pnl": 0.0, "open": 0,
            "first": None, "last": None}
-    for r in db.q("""SELECT s.result, s.price, s.fee, s.market_date, s.pick_price, s.pick_fee,
-                            p.result AS pick_result
+    for r in db.q("""SELECT s.result, s.price, s.fee, COALESCE(s.market_date, p.market_date) AS market_date,
+                            s.pick_price, s.pick_fee, p.result AS pick_result
                      FROM safer_practice s
                      LEFT JOIN picks p ON p.ticker=s.pick_ticker AND p.side=s.side"""):
         if r["result"] not in ("won", "lost") or r["pick_result"] not in ("won", "lost"):
@@ -315,7 +315,9 @@ def safer_stats(db):
             cost = (price or 0) + (fee or 0)
             out[f"{who}_won"] += res == "won"
             out[f"{who}_pnl"] += (1 - cost) if res == "won" else -cost
-        day = r["market_date"]
+        day = str(r["market_date"])[:10] if r["market_date"] else None
+        if not day:
+            continue
         out["first"] = day if not out["first"] or day < out["first"] else out["first"]
         out["last"] = day if not out["last"] or day > out["last"] else out["last"]
     return out
