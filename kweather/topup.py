@@ -15,7 +15,7 @@ The app only reads: nothing here places or changes a bet.
 """
 from datetime import timedelta
 
-from .closing import coin_flip, paused_types
+from .closing import paused_types, practice_only
 from .flag import pct
 from .props import player_key
 from .sports import SECOND_SCHEMA, schedule_day
@@ -74,15 +74,28 @@ def top_up(up, run_id, hidden=()):
 
     # Who already has a pick (any run, any tier): one bet each. The same pick again
     # is fine (it keeps it current); another line on the same player isn't.
-    owned, smaller_before = {}, set()
-    for r in up.db.q("SELECT ticker, side, event_ticker, category, tier FROM picks WHERE category IN (?,?)", SHOWN):
-        owned.setdefault(_who(r), set()).add((r["ticker"], r["side"]))
+    # Practice-only picks (closing.practice_only) don't claim the player: they're kept off
+    # Bet now, so another line on the same player can still go there.
+    owned, smaller_before, first = {}, set(), {}
+    for r in up.db.q("""SELECT ticker, side, event_ticker, category, tier, created_at, price FROM picks
+                        WHERE category IN (?,?)""", SHOWN):
+        first[(r["ticker"], r["side"])] = r["created_at"]
         if r["tier"] in ("smaller", "eight"):
             smaller_before.add((r["ticker"], r["side"]))
+        if not practice_only(r, up.cfg, r["created_at"]):
+            owned.setdefault(_who(r), set()).add((r["ticker"], r["side"]))
+
+    def off(r):
+        return practice_only(r, up.cfg, first.get((r["ticker"], r["side"])) or up.now_iso)
 
     def free(r, used):
         who = _who(r)
-        return who not in used and (r["ticker"], r["side"]) in owned.get(who, {(r["ticker"], r["side"])})
+        if who in used or (off(r) and ("off",) + who in used):
+            return False
+        return (r["ticker"], r["side"]) in owned.get(who, {(r["ticker"], r["side"])})
+
+    def claim(r, used):
+        used.add(("off",) + _who(r) if off(r) else _who(r))
 
     # NHL back-to-backs and ESPN's college prediction: a game that needed more edge
     # needs it here too, and keeps its note.
@@ -102,9 +115,12 @@ def top_up(up, run_id, hidden=()):
         ds = d.isoformat()
         shown = [r for r in up.db.q("""SELECT * FROM evaluations WHERE run_id=? AND market_date=?
                                         AND flagged IN (1,2)""", (run_id, ds)) if on_show(r)]
-        used = {_who(r) for r in shown}
-        # Coin-flip No props (closing.coin_flip) are kept off Bet now, so they leave room.
-        room = aim - sum(1 for r in shown if not coin_flip(r, up.cfg))
+        used = set()
+        for r in shown:
+            claim(r, used)
+        # Practice-only No props (closing.practice_only: coin flips, NBA mornings, paused series)
+        # are kept off Bet now, so they leave room.
+        room = aim - sum(1 for r in shown if not off(r))
         cands = up.db.q(f"""SELECT * FROM evaluations WHERE run_id=? AND market_date=? AND flagged=0
                             AND category IN ({','.join('?' * len(SHOWN))})
                             AND skip_reason LIKE 'expected gain%'
@@ -137,18 +153,22 @@ def top_up(up, run_id, hidden=()):
         for r in ok:
             if adj(r) < regular_from or not free(r, used):
                 continue
-            used.add(_who(r))
-            room -= 0 if coin_flip(r, up.cfg) else 1
+            claim(r, used)
+            room -= 0 if off(r) else 1
             mark(r, "eight", with_note(r, reason_eight(r["prob"], r["price"], r["fee"], r["ev_cents"],
                                                         regular_from)))
             out["regular"] += 1
-        # Pass 2: smaller bets fill what's left of the day.
+        # Pass 2: smaller bets fill what's left of the day. Practice-only ones don't take a
+        # place on Bet now; they get their own allowance of `aim` so practice doesn't balloon.
+        off_room = aim
         for r in ok:
-            if room <= 0:
+            if room <= 0 and off_room <= 0:
                 break
-            if not free(r, used):
+            if (off_room if off(r) else room) <= 0 or not free(r, used):
                 continue
-            used.add(_who(r))
+            if off(r):
+                off_room -= 1
+            claim(r, used)
             if r["category"] == "props" and (r["ticker"].split("-")[0], r["side"]) in paused:
                 # Kept off the page but still logged and graded, so the type can come back.
                 up.db.x("""UPDATE evaluations SET skip_reason='paused: this kind of smaller bet is behind'
@@ -164,7 +184,7 @@ def top_up(up, run_id, hidden=()):
                      "Paused smaller bet (practice only).", "paused"))
                 out["paused"] += 1
                 continue
-            room -= 0 if coin_flip(r, up.cfg) else 1   # logged as practice, kept off Bet now
+            room -= 0 if off(r) else 1   # logged as practice, kept off Bet now
             mark(r, "smaller", with_note(r, reason(r["prob"], r["price"], r["fee"], r["ev_cents"])))
             out["added"] += 1
     return out

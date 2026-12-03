@@ -45,7 +45,7 @@ class Smaller(unittest.TestCase):
     def test_thin_day_gets_three_best_one_per_player(self):
         ev(self.db, "KXNBAPTS-26NOV24SASSAC-SASCASTLE5-25", ev_c=4.0)
         ev(self.db, "KXNBAPTS-26NOV24SASSAC-SASCASTLE5-30", ev_c=3.5)   # same player: left out
-        ev(self.db, "KXNBAREB-26NOV24SASSAC-SACSABONIS10-12", ev_c=3.0)
+        ev(self.db, "KXNBAAST-26NOV24SASSAC-SACSABONIS10-12", ev_c=3.0)
         ev(self.db, "KXNBAPTS-26NOV24SASSAC-SACFOX5-30", ev_c=2.0)
         ev(self.db, "KXNBAPTS-26NOV24SASSAC-SACLAVINE8-25", ev_c=1.5)   # fourth: room for three
         ev(self.db, "KXNBAPTS-26NOV24SASSAC-SACMONK1-15", side="yes", prob=0.5, price=0.4, ev_c=8)  # Yes props hidden
@@ -61,7 +61,7 @@ class Smaller(unittest.TestCase):
     def test_full_picks_count_toward_the_day(self):
         ev(self.db, "KXNBAPTS-26NOV24SASSAC-SASCASTLE5-25", ev_c=7.0, flagged=1)
         ev(self.db, "KXNBAPTS-26NOV24SASSAC-SACFOX5-30", ev_c=6.0, flagged=1)
-        ev(self.db, "KXNBAREB-26NOV24SASSAC-SACSABONIS10-12", ev_c=3.0)
+        ev(self.db, "KXNBAAST-26NOV24SASSAC-SACSABONIS10-12", ev_c=3.0)
         ev(self.db, "KXNBAPTS-26NOV24SASSAC-SACLAVINE8-25", ev_c=2.0)
         self.assertEqual(top_up(self.up, 1, set())["added"], 1)
 

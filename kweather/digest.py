@@ -1440,13 +1440,26 @@ def _series_shares_note(oc):
 
 
 def _coin_flip_note(cfg):
-    """'<b>Not shown</b>: No player props priced 40 to 60¢ ...' when picks.coin_flip is set, or ''."""
-    cc = (cfg.get("picks") or {}).get("coin_flip")
-    if not cc:
+    """'<b>Not shown</b>: ...' naming the No props kept to practice (closing.practice_only), or ''."""
+    pc = cfg.get("picks") or {}
+    cc = pc.get("coin_flip")
+    po = pc.get("practice_only") or {}
+    bits = []
+    if cc:
+        lo, hi = int(cc.get("low_cents", 40)), int(cc.get("high_cents", 60))
+        bits.append(f"No player props priced {lo} to {hi}¢ (close to coin flips)")
+    series = list(po.get("no_series") or [])
+    if series:
+        bits.append(" and ".join(SERIES_SHARE_NAMES.get(k, k) + " No" for k in series))
+    if po.get("morning_before_hour") is not None and po.get("morning_series"):
+        h = int(po["morning_before_hour"])
+        when = "noon" if h == 12 else (f"{h % 12 or 12} {'AM' if h < 12 else 'PM'}")
+        leagues = " and ".join(s[2:] if s.startswith("KX") else s for s in po["morning_series"])
+        bits.append(f"{leagues} No props first shown before {when} ET")
+    if not bits:
         return ""
-    lo, hi = int(cc.get("low_cents", 40)), int(cc.get("high_cents", 60))
-    return (f"<b>Not shown</b>: No player props priced {lo} to {hi}¢. They're close to coin flips and have "
-            "lost money, so they're practice only (still tracked on Record). ")
+    return ("<b>Not shown</b>: " + "; ".join(bits) + ". These have lost money, so they're practice only "
+            "(still tracked on Record). ")
 
 
 def price_fall_cents(p, cfg):
@@ -2431,7 +2444,7 @@ def render_picks(g, cfg, today):
     weak = weak_categories(g)
     hide_weak = bool(cfg["picks"].get("hide_weak_types", True))
     held = [p for p in g.get("earlier") or []
-            if p["held"] or not (is_hidden(p, cfg) or closing.coin_flip(p, cfg)
+            if p["held"] or not (is_hidden(p, cfg) or closing.practice_only(p, cfg)
                                  or (hide_weak and p["category"] in weak))]
     g["hidden_today"] = []
     if not picks and not likely and not held:
@@ -2453,13 +2466,14 @@ def render_picks(g, cfg, today):
         ps = [p for k, p in items if k == "pick"]
         lk = [n for k, n in items if k == "likely"]
         was = [n for k, n in items if k == "held"]
-        # Coin-flip No props (40 to 60¢) are practice only, unless you already hold them.
-        hide = [p for p in ps if (closing.coin_flip(p, cfg) and not _have(mine, p))
+        # Practice-only No props (closing.practice_only: 40 to 60¢, morning, paused series) stay
+        # off Bet now, unless you already hold them.
+        hide = [p for p in ps if (closing.practice_only(p, cfg) and not _have(mine, p))
                 or (not is_smaller(p) and (is_hidden(p, cfg) or (hide_weak and p["category"] in weak)))]
         g["hidden_today"] += hide
         small = [p for p in ps if is_smaller(p) and p not in hide]
         ps = [p for p in ps if p not in hide and p not in small]
-        lk = [n for n in lk if not is_hidden(n, cfg) and not (closing.coin_flip(n, cfg) and not _have(mine, n))]
+        lk = [n for n in lk if not is_hidden(n, cfg) and not (closing.practice_only(n, cfg) and not _have(mine, n))]
         cards = ([(p, "pick") for p in ps] + [(p, "small") for p in small] + [(n, "likely") for n in lk]
                  + [(p, "was") for p in was])
         groups = {"now": [c for c in cards if c[1] != "was" and not _have(mine, c[0])],
@@ -2577,9 +2591,9 @@ def _combo_legs(g, cfg):
     likely small-gain bets ("small") and likely winners ("sure")."""
     cut = float(cfg["picks"].get("long_shot_below", 0.5))
     legs = [dict(p, kind="pick") for p in g["picks"] if p["category"] in ("props", "sports")
-            and p["prob"] >= cut and (is_smaller(p) or not is_hidden(p, cfg)) and not closing.coin_flip(p, cfg)]
+            and p["prob"] >= cut and (is_smaller(p) or not is_hidden(p, cfg)) and not closing.practice_only(p, cfg)]
     legs += [dict(n, kind="small") for n in (g.get("likely") or [])
-             if n["category"] in ("props", "sports") and not is_hidden(n, cfg) and not closing.coin_flip(n, cfg)]
+             if n["category"] in ("props", "sports") and not is_hidden(n, cfg) and not closing.practice_only(n, cfg)]
     legs += [dict(n, kind="sure") for n in (g.get("likely_winners") or [])]
     legs += [dict(n, kind="sure") for n in (g.get("sure_things") or [])]
     return legs
