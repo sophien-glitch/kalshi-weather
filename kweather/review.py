@@ -148,38 +148,7 @@ def brier_rows(db, cfg=None):
                              WHERE e.category='weather' AND e.side='yes' AND t.result IN ('yes','no')""")]
 
 
-def _probe_y(db, cfg, out):
-    import traceback as _tb
-    try:
-        from .closing import practice_only
-        from .digest import is_hidden, is_smaller
-        rows = [dict(r) for r in db.q("""SELECT * FROM picks WHERE result IS NOT NULL
-                 AND settled_at >= '2026-12-03T10' ORDER BY category, ticker""")]
-        g = {}
-        for r in rows:
-            r["logged_at"] = r["created_at"]
-            ser = r["ticker"].split("-")[0]
-            po = practice_only(r, cfg); hd = (not is_smaller(r)) and is_hidden(r, cfg)
-            grp = "practice-only" if po else ("hidden" if hd else "bet-now")
-            out(f"PROBE p {r['market_date']} {r['ticker']} {r['side']} {r['tier']} {grp} price={r['price']:.2f} "
-                f"fee={r['fee'] or 0:.3f} {r['result']} pnl={(r['pnl_dollars'] or 0)/10:+.3f} shown={r['created_at']} last={r['last_flagged_at']}")
-            for k in ((grp,), (grp, r["category"], r["side"]), (grp, ser, r["side"]), ("all",)):
-                v = g.setdefault(k, [0, 0, 0.0, 0.0])
-                v[0] += 1; v[1] += r["result"] == "won"; v[2] += r["price"] + (r["fee"] or 0); v[3] += (r["pnl_dollars"] or 0) / 10
-        for k in sorted(g, key=str):
-            n, w, imp, pnl = g[k]
-            out(f"PROBE g {k} n={n} won={w} implied={imp:.1f} pnl/share={pnl:+.2f}")
-        for r in db.q("""SELECT * FROM bet_results WHERE graded_at >= '2026-12-03T10' OR day >= '2026-12-03'
-                         ORDER BY day, ticker"""):
-            r = dict(r)
-            out(f"PROBE b {r['day']} {r['ticker']} {r['side']} price={r['price']} n={r['contracts']} fees={r['fees']} "
-                f"sold={r['sold_price']} {r['status']} pnl={r['pnl']} followed={r['followed_pick']} settled={r['settled_value']}")
-    except Exception:
-        out("PROBE error " + _tb.format_exc())
-
-
 def run_review(db, cfg, out=print):
-    _probe_y(db, cfg, out)
     out("=== Scorecard ===")
     truth = weather_truth(db)
     out(f"Weather days with a known high: {len(truth)}")
