@@ -402,22 +402,25 @@ class Updater:
     def record(self, run_id, category, group, m, market_date, ev, model_version):
         """Saves one evaluation, and a practice bet if it's a pick. Used by
         sports and combos; weather saves its own the same way."""
-        self.db.x("""INSERT INTO evaluations VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+        self.db.x("""INSERT INTO evaluations (run_id, evaluated_at, category, city, ticker, event_ticker,
+                     market_date, label, side, prob, price, fee, ev_cents, contracts_available, flagged,
+                     skip_reason, model_version, reason, odds_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                   (run_id, self.now_iso, category, group, m["ticker"], m["event_ticker"], market_date,
                    m["label"], ev["side"], ev["prob"], ev["price"], ev["fee"], ev["ev_cents"],
-                   ev["contracts_available"], ev["flagged"], ev["skip_reason"], model_version, ev["reason"]))
+                   ev["contracts_available"], ev["flagged"], ev["skip_reason"], model_version, ev["reason"],
+                   ev.get("odds_at")))
         if m.get("starts_at"):
             closing.save_start(self.db, m["ticker"], m["starts_at"])  # for the closing price check
         if ev["flagged"]:
             self.db.x("""INSERT OR IGNORE INTO picks
                 (created_at, last_flagged_at, run_id, category, city, ticker, event_ticker,
                  market_date, label, side, prob, price, fee, ev_cents, contracts_available,
-                 stake, model_version, reason, tier)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                 stake, model_version, reason, tier, odds_at)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (self.now_iso, self.now_iso, run_id, category, group, m["ticker"], m["event_ticker"],
                  market_date, m["label"], ev["side"], ev["prob"], ev["price"], ev["fee"], ev["ev_cents"],
                  ev["contracts_available"], int(self.cfg["picks"]["paper_stake"]), model_version,
-                 ev["reason"], "likely" if ev["flagged"] == 2 else "edge"))
+                 ev["reason"], "likely" if ev["flagged"] == 2 else "edge", ev.get("odds_at")))
             self.db.x("UPDATE picks SET last_flagged_at=? WHERE ticker=? AND side=?",
                       (self.now_iso, m["ticker"], ev["side"]))
             if ev["flagged"] == 1:

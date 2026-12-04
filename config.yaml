@@ -280,6 +280,10 @@ picks:
     morning_before_hour: 12     # when prices implied about 65, -$8.75 a share; after noon 153 of 201 vs
                                 # about 145, +$7.96. NFL mornings were about even (-$0.82 over 102), so
                                 # Sunday's early NFL games aren't affected.
+    odds_series: [KXNBA]        # NBA props whose sportsbook odds were read more than this many hours
+    max_odds_age_hours: 3       # before the update. Dec 4: picks first flagged on odds 3-5 hours old
+                                # lost $4.14 a share over 57, 5-8 hours old $5.35 over 88; under 3
+                                # hours about even. Odds are read before games (props: odds_at_et).
   safer_practice:              # Practice only: each No prop pick also logged at the next safer line on the
     enabled: true              # same player and stat (No on 5+ threes for a No on 3+), 1 share, to see which wins more
 
@@ -479,6 +483,8 @@ props:
       game_series: KXNBAGAME   # the league's game series under sports: (must be on there)
       sgo_league: NBA
       enabled: true
+      odds_at_et: ["12:00", "16:00", "18:30"]  # read prop odds at the first update after each (Eastern),
+      odds_every_hours: 18     # and otherwise at most this often: about 3 reads a day, as before
       kalshi_series:           # Kalshi series -> stat
         KXNBAPTS: points
         KXNBAREB: rebounds

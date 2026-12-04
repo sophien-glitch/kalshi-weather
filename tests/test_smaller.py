@@ -21,7 +21,7 @@ class Up:
 
 def ev(db, ticker, side="no", prob=0.9, price=0.86, ev_c=3.0, cat="props", flagged=0, size=100,
        skip="expected gain 3.0¢ is under 5¢", date=DAY):
-    db.x("INSERT INTO evaluations VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+    db.x("INSERT INTO evaluations (run_id, evaluated_at, category, city, ticker, event_ticker, market_date, label, side, prob, price, fee, ev_cents, contracts_available, flagged, skip_reason, model_version, reason) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
          (1, NOW.isoformat(), cat, "NBA", ticker, ticker.rsplit("-", 2)[0] + "-" + ticker.split("-")[1],
           date, "x", side, prob, price, 0.01, ev_c, size, flagged, None if flagged else skip, "v", None))
 
