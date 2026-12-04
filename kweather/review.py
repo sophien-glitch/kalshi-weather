@@ -148,49 +148,7 @@ def brier_rows(db, cfg=None):
                              WHERE e.category='weather' AND e.side='yes' AND t.result IN ('yes','no')""")]
 
 
-def _probe_w(db, cfg, out):
-    import traceback as _tb
-    def band(px):
-        return "fav70+" if px >= 0.70 else ("mid30-70" if px >= 0.30 else "long<30")
-    try:
-        g = {}
-        for r in db.q("""SELECT * FROM bet_results WHERE (ticker LIKE 'KXNCAAWB%' OR ticker LIKE 'KXNCAAMB%')
-                         AND pnl IS NOT NULL"""):
-            r = dict(r)
-            lg = "W" if r["ticker"].startswith("KXNCAAWB") else "M"
-            ser = r["ticker"].split("-")[0]
-            px = r["price"] or 0
-            cost = px * (r["contracts"] or 0) + (r["fees"] or 0)
-            held = "sold" if r["status"] == "sold" else "held"
-            won = r["status"] == "won"
-            for k in (("real", lg, ser), ("real", lg, ser, band(px)), ("real", lg, ser, held),
-                      ("real", lg, ser, "app" if r["followed_pick"] else "own"), ("real", lg, ser, (r["day"] or "")[:7])):
-                v = g.setdefault(k, [0, 0, 0.0, 0.0, 0.0])
-                v[0] += 1; v[1] += won; v[2] += cost; v[3] += r["pnl"]; v[4] += px * (r["contracts"] or 0)
-        for k in sorted(g, key=str):
-            n, w, cost, pnl, _ = g[k]
-            out(f"PROBE r {k} n={n} won={w} staked={cost:.2f} pnl={pnl:+.2f}")
-        g = {}
-        for r in db.q("""SELECT * FROM picks WHERE (ticker LIKE 'KXNCAAWB%' OR ticker LIKE 'KXNCAAMB%') AND result IS NOT NULL"""):
-            r = dict(r)
-            lg = "W" if r["ticker"].startswith("KXNCAAWB") else "M"
-            ser = r["ticker"].split("-")[0]
-            for k in (("app", lg, ser, r["side"]), ("app", lg, ser, r["side"], band(r["price"])),
-                      ("app", lg, ser, r["side"], r["tier"]), ("app", lg, ser, (r["market_date"] or "")[:7])):
-                v = g.setdefault(k, [0, 0, 0.0, 0.0])
-                v[0] += 1; v[1] += r["result"] == "won"; v[2] += r["price"] + (r["fee"] or 0); v[3] += (r["pnl_dollars"] or 0) / 10
-        for k in sorted(g, key=str):
-            n, w, imp, pnl = g[k]
-            out(f"PROBE a {k} n={n} won={w} implied={imp:.1f} pnl/share={pnl:+.2f}")
-        for r in db.q("""SELECT ticker, side, price, result, created_at FROM picks WHERE ticker LIKE 'KXNCAAWB%'
-                         AND result IS NOT NULL ORDER BY created_at"""):
-            out(f"PROBE l {r['created_at'][:10]} {r['ticker']} {r['side']} {r['price']:.2f} {r['result']}")
-    except Exception:
-        out("PROBE error " + _tb.format_exc())
-
-
 def run_review(db, cfg, out=print):
-    _probe_w(db, cfg, out)
     out("=== Scorecard ===")
     truth = weather_truth(db)
     out(f"Weather days with a known high: {len(truth)}")
