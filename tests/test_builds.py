@@ -17,7 +17,7 @@ TODAY = date(2026, 11, 26)
 
 def ev(db, ticker, side="no", prob=0.9, price=0.86, ev_c=-0.5, cat="props", flagged=0, skip="expected gain 0.4¢ is under 10.0¢",
        date=DAY):
-    db.x("INSERT INTO evaluations VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+    db.x("INSERT INTO evaluations (run_id, evaluated_at, category, city, ticker, event_ticker, market_date, label, side, prob, price, fee, ev_cents, contracts_available, flagged, skip_reason, model_version, reason) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
          (1, NOW.isoformat(), cat, "NFL", ticker, ticker.rsplit("-", 1)[0], date,
           "Will Shipley (Philadelphia) 20+ receiving yards, Philadelphia at Dallas, Thu 4:30 PM ET",
           side, prob, price, 0.01, ev_c, 100, flagged, skip, "v", None))

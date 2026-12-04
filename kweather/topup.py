@@ -77,7 +77,7 @@ def top_up(up, run_id, hidden=()):
     # Practice-only picks (closing.practice_only) don't claim the player: they're kept off
     # Bet now, so another line on the same player can still go there.
     owned, smaller_before, first = {}, set(), {}
-    for r in up.db.q("""SELECT ticker, side, event_ticker, category, tier, created_at, price FROM picks
+    for r in up.db.q("""SELECT ticker, side, event_ticker, category, tier, created_at, price, odds_at FROM picks
                         WHERE category IN (?,?)""", SHOWN):
         first[(r["ticker"], r["side"])] = r["created_at"]
         if r["tier"] in ("smaller", "eight"):
@@ -134,11 +134,12 @@ def top_up(up, run_id, hidden=()):
             up.db.x("""INSERT OR IGNORE INTO picks
                 (created_at, last_flagged_at, run_id, category, city, ticker, event_ticker,
                  market_date, label, side, prob, price, fee, ev_cents, contracts_available,
-                 stake, model_version, reason, tier)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                 stake, model_version, reason, tier, odds_at)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (up.now_iso, up.now_iso, run_id, r["category"], r["city"], r["ticker"], r["event_ticker"],
                  ds, r["label"], r["side"], r["prob"], r["price"], r["fee"], r["ev_cents"],
-                 r["contracts_available"], int(pc["paper_stake"]), r["model_version"], why, tier))
+                 r["contracts_available"], int(pc["paper_stake"]), r["model_version"], why, tier,
+                 r["odds_at"] if "odds_at" in r.keys() else None))
             up.db.x("UPDATE picks SET last_flagged_at=? WHERE ticker=? AND side=?",
                     (up.now_iso, r["ticker"], r["side"]))
             if tier == "eight":   # a smaller bet that now clears 8c shows as a regular pick

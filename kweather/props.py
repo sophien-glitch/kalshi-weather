@@ -156,11 +156,15 @@ def record_per_player(up, run_id, league, pending, c, most=1):
     and 30+ points No, say) mostly win or lose together, so several of them are one bet made
     several times. Prefers a line the sportsbooks list exactly over a stretched guess, then the
     bigger expected gain. Picks from earlier runs count toward the limit and are kept. The rest
-    are saved as skipped evaluations."""
+    are saved as skipped evaluations. Earlier practice-only picks (closing.practice_only, such
+    as ones shown on old odds) don't count, so a fresh pick on that player can still be made."""
+    from .closing import practice_only
     taken = {}
     for g in {player_key(m["ticker"])[0] for m, *_ in pending}:
-        for r in up.db.q("SELECT ticker, side FROM picks WHERE category='props' AND event_ticker LIKE ?",
-                         (f"%-{g}",)):
+        for r in up.db.q("""SELECT ticker, side, category, price, created_at, odds_at FROM picks
+                            WHERE category='props' AND event_ticker LIKE ?""", (f"%-{g}",)):
+            if practice_only(r, up.cfg, r["created_at"]):
+                continue
             taken.setdefault(player_key(r["ticker"]), set()).add((r["ticker"], r["side"]))
     keep, by_player = set(), {}
     for i, (m, _, e, _, _, est) in enumerate(pending):
@@ -297,6 +301,30 @@ def record_safer_lines(up):
     return n
 
 
+def last_read_time(now, times):
+    """The latest of the day's set odds-read times (props leagues' odds_at_et, "HH:MM" US Eastern)
+    at or before `now`, today or yesterday, as an aware datetime; None when no times are set."""
+    if not times:
+        return None
+    try:
+        from zoneinfo import ZoneInfo
+        et = ZoneInfo("America/New_York")
+    except Exception:
+        et = timezone(timedelta(hours=-5))
+    local = now.astimezone(et)
+    best = None
+    for back in (0, 1):
+        day = (local - timedelta(days=back)).date()
+        for t in times:
+            hh, mm = (int(x) for x in str(t).split(":"))
+            at = datetime(day.year, day.month, day.day, hh, mm, tzinfo=et)
+            if at <= local and (best is None or at > best):
+                best = at
+        if best is not None:
+            return best
+    return best
+
+
 def run_props(up, run_id, environ=None):
     pc = up.cfg.get("props") or {}
     out = {"leagues": {}, "key": False}
@@ -311,7 +339,6 @@ def run_props(up, run_id, environ=None):
     lookahead = timedelta(hours=float(pc.get("lookahead_hours", 30)))
     min_books = int(pc.get("min_books", 2))
     min_alt_books = int(pc.get("min_alt_books", 1))
-    since = (up.now - timedelta(hours=every)).isoformat(timespec="seconds")
     # Picks the books' own far-line prices cut (Nov 30) are tracked as practice, and a kind
     # that beats its price for long enough is priced the old way again (closing.cut_ready).
     cpc = (up.cfg.get("picks") or {}).get("cut_practice") or {}
@@ -329,6 +356,14 @@ def run_props(up, run_id, environ=None):
 
     for lg in [x for x in (pc.get("leagues") or []) if x.get("enabled")]:
         name = lg["name"]
+        # Dec 4: NBA prop odds read at set times before games (odds_at_et) as well as every
+        # odds_every_hours; picks first flagged on odds 3 to 8 hours old lost the most.
+        lg_every = float(lg.get("odds_every_hours", every))
+        cutoff = up.now - timedelta(hours=lg_every)
+        at = last_read_time(up.now, lg.get("odds_at_et"))
+        if at is not None and at > cutoff:
+            cutoff = at
+        since = cutoff.isoformat(timespec="seconds")
         c = out["leagues"].setdefault(name, {"markets": 0, "compared": 0, "picks": 0})
         info = None
         if sc.get("enabled") and lg.get("stats", True) and name in playerstats.SPORT:
@@ -532,7 +567,7 @@ def run_props(up, run_id, environ=None):
                         c["recent_games_only"] = c.get("recent_games_only", 0) + 1
                     start = datetime.fromisoformat(start_s) if start_s else None
                     started = start is not None and start <= up.now + timedelta(minutes=10)
-                    ctx = {"fresh": not started and (kind == "recent" or age_h <= every + 1),
+                    ctx = {"fresh": not started and (kind == "recent" or age_h <= lg_every + 1),
                            "stale_reason": "the game has started" if started else "sportsbook odds are out of date"}
                     words = STAT_WORDS.get(stat_key, stat_key)
                     over = int(m["floor"] + 0.5)
@@ -609,6 +644,9 @@ def run_props(up, run_id, environ=None):
                     evs = evaluate(m2, p_over, ctx, up.cfg["picks"], describe_fn=describe, min_ev_cents=bar,
                                    likely=not (estimated or shaky), no_trust=no_trust)
                     for e in evs:
+                        # When the sportsbook odds behind it were read (closing.practice_only
+                        # keeps NBA picks on old odds off Bet now). None: no book odds used.
+                        e["odds_at"] = None if kind == "recent" else lines_read
                         if (tn and kind != "recent" and e["flagged"] == 1 and against(e, tn["priced"], ctx_cut)
                                 and e["ev_cents"] < bar + ctx_extra):
                             # Books already know about tonight's game, and it cuts against this side.

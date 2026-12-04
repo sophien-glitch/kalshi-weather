@@ -90,7 +90,7 @@ class TopUp(unittest.TestCase):
         return u
 
     def ev(self, run, ticker, ev_c=3.0, price=0.80):
-        self.db.x("INSERT INTO evaluations VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        self.db.x("INSERT INTO evaluations (run_id, evaluated_at, category, city, ticker, event_ticker, market_date, label, side, prob, price, fee, ev_cents, contracts_available, flagged, skip_reason, model_version, reason) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                   (run, None, "props", None, ticker, ticker.rsplit("-", 2)[0] + "-" + ticker.split("-")[1],
                    "2026-12-01", "x", "no", 0.88, price, 0.01, ev_c, 100, 0, "expected gain 3¢ is under 5¢",
                    "v", None))

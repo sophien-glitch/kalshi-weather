@@ -1456,6 +1456,11 @@ def _coin_flip_note(cfg):
         when = "noon" if h == 12 else (f"{h % 12 or 12} {'AM' if h < 12 else 'PM'}")
         leagues = " and ".join(s[2:] if s.startswith("KX") else s for s in po["morning_series"])
         bits.append(f"{leagues} No props first shown before {when} ET")
+    if po.get("max_odds_age_hours") is not None and po.get("odds_series"):
+        hrs = float(po["max_odds_age_hours"])
+        leagues = " and ".join(s[2:] if s.startswith("KX") else s for s in po["odds_series"])
+        bits.append(f"{leagues} props while their sportsbook odds are more than {hrs:g} hours old "
+                    "(they come back after the next odds read)")
     if not bits:
         return ""
     return ("<b>Not shown</b>: " + "; ".join(bits) + ". These have lost money, so they're practice only "

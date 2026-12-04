@@ -266,6 +266,37 @@ def first_shown(row):
     return None
 
 
+def odds_age_hours(row):
+    """Hours between when this evaluation ran (or, for a row from picks, when the pick was first
+    shown) and when the sportsbook odds behind it were read (odds_at), or None when the row
+    doesn't say."""
+    keys = row.keys() if hasattr(row, "keys") else []
+    seen = next((row[k] for k in ("evaluated_at", "created_at") if k in keys and row[k]), None)
+    if "odds_at" not in keys or not row["odds_at"] or not seen:
+        return None
+    try:
+        a = datetime.fromisoformat(str(row["odds_at"]).replace("Z", "+00:00"))
+        b = datetime.fromisoformat(str(seen).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if a.tzinfo is None:
+        a = a.replace(tzinfo=timezone.utc)
+    if b.tzinfo is None:
+        b = b.replace(tzinfo=timezone.utc)
+    return (b - a).total_seconds() / 3600
+
+
+def stale_odds(row, po):
+    """True when a prop in po["odds_series"] went by sportsbook odds older than
+    po["max_odds_age_hours"] (see practice_only)."""
+    most = po.get("max_odds_age_hours")
+    prefixes = tuple(po.get("odds_series") or ())
+    if most is None or not prefixes or not str(row["ticker"]).startswith(prefixes):
+        return False
+    age = odds_age_hours(row)
+    return age is not None and age > float(most)
+
+
 def practice_only(row, cfg, shown_at=None):
     """True for a pick that stays off Bet now and is only tracked as practice (still logged,
     graded and shown on Record):
@@ -277,10 +308,17 @@ def practice_only(row, cfg, shown_at=None):
       won 56 of 89 since Nov 20 when prices implied about 65, -$8.75 a share, and the ones still
       shown after noon did no better; after noon 153 of 201 vs about 145, +$7.96. NFL mornings
       were about even, -$0.82 over 102, so NFL isn't covered).
+    - player props in picks.practice_only.odds_series (NBA) priced from sportsbook odds read
+      more than picks.practice_only.max_odds_age_hours before this run (Dec 4: NBA prop picks
+      first flagged on odds 3 to 5 hours old lost $4.14 a share over 57, 5 to 8 hours old
+      $5.35 over 88; under 3 hours about even). Goes by this run's odds, so a pick comes back
+      to Bet now when fresh odds are read.
     `shown_at` is when the pick was first shown, if the row doesn't carry it."""
     if coin_flip(row, cfg):
         return True
     po = (cfg.get("picks") or {}).get("practice_only") or {}
+    if po and row["category"] == "props" and stale_odds(row, po):
+        return True
     if not po or row["category"] != "props" or row["side"] != "no":
         return False
     if str(row["ticker"]).split("-")[0] in set(po.get("no_series") or []):
