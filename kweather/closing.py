@@ -297,6 +297,38 @@ def stale_odds(row, po):
     return age is not None and age > float(most)
 
 
+def _eastern_date(stamp):
+    """The US Eastern calendar date (YYYY-MM-DD) of an ISO time, or None."""
+    if not stamp:
+        return None
+    try:
+        t = datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if t.tzinfo is None:
+        t = t.replace(tzinfo=timezone.utc)
+    try:
+        from zoneinfo import ZoneInfo
+        return t.astimezone(ZoneInfo("America/New_York")).date().isoformat()
+    except Exception:
+        from datetime import timedelta
+        return (t.astimezone(timezone.utc) - timedelta(hours=5)).date().isoformat()
+
+
+def before_game_day(row, po):
+    """True for a prop in po["game_day_series"] (NFL) seen before its game's day, Eastern
+    (see practice_only). Goes by this run's time (or, for a row from picks, when the pick was
+    first shown), so a pick seen Saturday comes back to Bet now on Sunday."""
+    prefixes = tuple(po.get("game_day_series") or ())
+    if not prefixes or not str(row["ticker"]).startswith(prefixes):
+        return False
+    keys = row.keys() if hasattr(row, "keys") else []
+    seen = next((row[k] for k in ("evaluated_at", "created_at") if k in keys and row[k]), None)
+    day = _eastern_date(seen)
+    game = str(row["market_date"])[:10] if "market_date" in keys and row["market_date"] else None
+    return bool(day and game and day < game)
+
+
 def practice_only(row, cfg, shown_at=None):
     """True for a pick that stays off Bet now and is only tracked as practice (still logged,
     graded and shown on Record):
@@ -313,11 +345,16 @@ def practice_only(row, cfg, shown_at=None):
       first flagged on odds 3 to 5 hours old lost $4.14 a share over 57, 5 to 8 hours old
       $5.35 over 88; under 3 hours about even). Goes by this run's odds, so a pick comes back
       to Bet now when fresh odds are read.
+    - player props in picks.practice_only.game_day_series (NFL) seen before game day, Eastern
+      (Dec 5: NFL prop picks first shown more than a day before kickoff won 60 of 79 when
+      prices implied about 61, -$2.33 a share; on game day 64 of 74 vs about 58, +$5.11).
     `shown_at` is when the pick was first shown, if the row doesn't carry it."""
     if coin_flip(row, cfg):
         return True
     po = (cfg.get("picks") or {}).get("practice_only") or {}
     if po and row["category"] == "props" and stale_odds(row, po):
+        return True
+    if po and row["category"] == "props" and before_game_day(row, po):
         return True
     if not po or row["category"] != "props" or row["side"] != "no":
         return False

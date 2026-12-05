@@ -1456,6 +1456,9 @@ def _coin_flip_note(cfg):
         when = "noon" if h == 12 else (f"{h % 12 or 12} {'AM' if h < 12 else 'PM'}")
         leagues = " and ".join(s[2:] if s.startswith("KX") else s for s in po["morning_series"])
         bits.append(f"{leagues} No props first shown before {when} ET")
+    if po.get("game_day_series"):
+        leagues = " and ".join(x[2:] if x.startswith("KX") else x for x in po["game_day_series"])
+        bits.append(f"{leagues} props before game day (they come back on game day)")
     if po.get("max_odds_age_hours") is not None and po.get("odds_series"):
         hrs = float(po["max_odds_age_hours"])
         leagues = " and ".join(s[2:] if s.startswith("KX") else s for s in po["odds_series"])

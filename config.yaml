@@ -280,6 +280,9 @@ picks:
     morning_before_hour: 12     # when prices implied about 65, -$8.75 a share; after noon 153 of 201 vs
                                 # about 145, +$7.96. NFL mornings were about even (-$0.82 over 102), so
                                 # Sunday's early NFL games aren't affected.
+    game_day_series: [KXNFL]    # NFL props seen before game day (Eastern). Dec 5: picks first shown more than
+                                # a day ahead won 60 of 79 vs about 61 priced, -$2.33 a share; on game day
+                                # 64 of 74 vs about 58, +$5.11. Prices barely moved before kickoff.
     odds_series: [KXNBA]        # NBA props whose sportsbook odds were read more than this many hours
     max_odds_age_hours: 3       # before the update. Dec 4: picks first flagged on odds 3-5 hours old
                                 # lost $4.14 a share over 57, 5-8 hours old $5.35 over 88; under 3
