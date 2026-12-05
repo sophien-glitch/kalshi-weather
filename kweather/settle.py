@@ -69,5 +69,13 @@ def settle_pending(db, kalshi, now_utc, cfg):
         db.x("UPDATE pinnacle_practice SET result=?, settled_at=?, pnl_dollars=? WHERE id=?",
              ("won" if won else "lost", now_utc.isoformat(timespec="seconds"), round(pnl, 4), p["id"]))
         graded += 1
+    # Practice-only "five sure things" combo (sure5.py): its own try, so a problem there
+    # never stops the rest of the grading.
+    try:
+        from .sure5 import settle_sure5
+        graded += settle_sure5(db, now_utc.isoformat(timespec="seconds"), rate,
+                               int(cfg["picks"].get("paper_stake", 10)))
+    except Exception:
+        pass
     db.commit()
     return {"ranges_recorded": recorded, "picks_graded": graded}

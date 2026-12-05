@@ -493,6 +493,12 @@ class Updater:
         except Exception as e:
             self.problems.append(f"Safer-line practice: couldn't finish ({e})")
         self.db.commit()
+        try:
+            from .sure5 import record_sure5
+            self.counts["_sure5"] = record_sure5(self, run_id)
+        except Exception as e:
+            self.problems.append(f"Five sure things practice combo: couldn't finish ({e})")
+        self.db.commit()
         # Your open combos come from the last time your bets were graded (an hour ago at most).
         try:
             self.counts["_combos"] = run_combos(self, run_id)

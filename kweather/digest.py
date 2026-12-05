@@ -164,6 +164,11 @@ def gather(db, cfg):
     except Exception:
         safer = {}
     try:
+        from . import sure5 as _sure5
+        sure5 = _sure5.stats(db, datetime.fromisoformat(run["started_at"]).astimezone(EASTERN).date().isoformat())
+    except Exception:
+        sure5 = {}
+    try:
         from . import pinnacle
         pin = pinnacle.stats(db)
     except Exception:
@@ -184,7 +189,7 @@ def gather(db, cfg):
         sure = sure_things(db, rid, cfg, hidden_kinds(cfg))
     except Exception:
         sure = []
-    return {"closing": closing_grade, "safer": safer, "paused": paused, "proven": proven, "cut": cut, "cut_back": cut_back, "pinnacle": pin, "likely_winners": lwin, "sure_things": sure, "orders": orders, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
+    return {"closing": closing_grade, "safer": safer, "sure5": sure5, "paused": paused, "proven": proven, "cut": cut, "cut_back": cut_back, "pinnacle": pin, "likely_winners": lwin, "sure_things": sure, "orders": orders, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
             "results": results, "totals": totals, "open": open_n, "calibration": calibration(db),
             "bets": bets, "by_cat": by_cat, "by_kind": by_kind, "by_band": by_band, "my_combos": my_combos, "odds_meta": odds_meta,
             "closest": closest, "mine": mine, "waiting": waiting, "earlier": earlier, "starts": starts,
@@ -1972,6 +1977,68 @@ def render_safer_practice(g, cfg):
     return "".join(out)
 
 
+def _per_dollar(pnl, cost):
+    """Gain or loss per $1 bet, in cents, as text: "+3¢ per $1"."""
+    if not cost:
+        return ""
+    c = pnl / cost * 100
+    return f"{'+' if c >= 0 else '−'}{abs(c):.0f}¢ per $1"
+
+
+def render_sure5_practice(g, cfg):
+    """Record: the "five sure things" practice combo (sure5.py), one a day, next to the same
+    five legs bought as single bets, plus today's combo when there is one."""
+    if not (((cfg.get("combos") or {}).get("sure5")) or {}).get("enabled"):
+        return ""
+    d = g.get("sure5") or {}
+    out = ["<div class='lbl'>Five sure things combo, practice only</div><div class='card'>",
+           "<p class='plain'>Since Dec 5, once a day after 4 PM ET the app logs one 5-leg combo: the five "
+           "bets it rates at least 90% likely (Kalshi 85 to 97¢), each from a different game. All five have "
+           "to win. Its price is the legs' prices multiplied together, which is the best case, since a real "
+           "Kalshi combo usually costs more. The same five legs are also graded as five single bets. "
+           "1 share, after Kalshi's fee. Not on Bet now. Give it about 2 weeks.</p>"]
+    t = d.get("today")
+    if t and t.get("legs"):
+        price = t.get("price") or 0
+        out.append("<div class='list'>")
+        for l in t["legs"]:
+            try:
+                title = describe(l, _stations(cfg))["title"] or l.get("label") or l.get("ticker")
+            except Exception:
+                title = l.get("label") or l.get("ticker") or ""
+            side = "" if l.get("category") == "sports" else f" · {str(l.get('side') or '').upper()}"
+            out.append(f"<div class='vrow'><span class='prm'><span class='prt'>{E(str(title))}{side}</span>"
+                       f"<span class='prsub'>App {float(l.get('prob') or 0) * 100:.0f}%</span></span>"
+                       f"<span class='prr'><b>{float(l.get('price') or 0) * 100:.0f}¢</b></span></div>")
+        res = t.get("result")
+        status = ("All five won" if res == "won" else "A leg lost" if res == "lost" else "Waiting")
+        out.append(f"</div><p class='muted'>Today's combo: {price * 100:.0f}¢ for all five together, "
+                   f"pays $1 if all five win. {status}. Only worth buying if Kalshi's combo price is "
+                   f"{price * 100:.0f}¢ or less.</p>")
+    n = d.get("n") or 0
+    if not n:
+        waiting = d.get("open") or 0
+        if not t:
+            out.append(f"<p class='plain'>Nothing finished yet. {waiting} waiting.</p>"
+                       if waiting else "<p class='plain'>Nothing logged yet.</p>")
+        out.append("</div>")
+        return "".join(out)
+    won, pnl = d.get("won") or 0, d.get("pnl") or 0
+    sn, spnl = d.get("singles_n") or 0, d.get("singles_pnl") or 0
+    out.append("<div class='list'>")
+    out.append(f"<div class='vrow'><span class='prm'><span class='prt'>As one combo</span>"
+               f"<span class='prsub'>All five won on {won} of {n} day{'s' if n != 1 else ''}</span></span>"
+               f"<span class='prr'><b class='{'won' if pnl >= 0 else 'lost'}'>{_money(pnl)}</b>"
+               f"<span class='prsub'>{_per_dollar(pnl, d.get('cost') or 0)}</span></span></div>")
+    if sn:
+        out.append(f"<div class='vrow'><span class='prm'><span class='prt'>Same legs as 5 single bets</span>"
+                   f"<span class='prsub'>{sn} day{'s' if sn != 1 else ''} finished</span></span>"
+                   f"<span class='prr'><b class='{'won' if spnl >= 0 else 'lost'}'>{_money(spnl)}</b>"
+                   f"<span class='prsub'>{_per_dollar(spnl, d.get('singles_cost') or 0)}</span></span></div>")
+    out.append("</div>" + (f"<p class='muted'>{d['open']} waiting.</p>" if d.get("open") else "") + "</div>")
+    return "".join(out)
+
+
 def render_pinnacle_practice(g, cfg):
     """Record: game winners where Pinnacle's price beat Kalshi's, tracked as practice, by league,
     with the win rate next to the rate needed to break even (price plus fee)."""
@@ -2045,6 +2112,12 @@ def render_practice(g, cfg):
     saferb = render_safer_practice(g, cfg)
     if saferb:
         out.append(saferb)
+    try:
+        sure5b = render_sure5_practice(g, cfg)
+    except Exception:
+        sure5b = ""   # a practice card never stops the page from publishing
+    if sure5b:
+        out.append(sure5b)
     pinb = render_pinnacle_practice(g, cfg)
     if pinb:
         out.append(pinb)
