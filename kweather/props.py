@@ -325,6 +325,17 @@ def last_read_time(now, times):
     return best
 
 
+def odds_since(now, lg, every):
+    """The oldest saved fetch of a league's prop odds still worth reusing, as a UTC ISO string
+    (props_lines.fetched_at is UTC and compared as text): odds read in the last `every` hours
+    and not before the latest of the league's odds_at_et times that has passed."""
+    cutoff = now - timedelta(hours=every)
+    at = last_read_time(now, lg.get("odds_at_et"))
+    if at is not None and at > cutoff:
+        cutoff = at
+    return cutoff.astimezone(timezone.utc).isoformat(timespec="seconds")
+
+
 def run_props(up, run_id, environ=None):
     pc = up.cfg.get("props") or {}
     out = {"leagues": {}, "key": False}
@@ -359,11 +370,7 @@ def run_props(up, run_id, environ=None):
         # Dec 4: NBA prop odds read at set times before games (odds_at_et) as well as every
         # odds_every_hours; picks first flagged on odds 3 to 8 hours old lost the most.
         lg_every = float(lg.get("odds_every_hours", every))
-        cutoff = up.now - timedelta(hours=lg_every)
-        at = last_read_time(up.now, lg.get("odds_at_et"))
-        if at is not None and at > cutoff:
-            cutoff = at
-        since = cutoff.isoformat(timespec="seconds")
+        since = odds_since(up.now, lg, lg_every)
         c = out["leagues"].setdefault(name, {"markets": 0, "compared": 0, "picks": 0})
         info = None
         if sc.get("enabled") and lg.get("stats", True) and name in playerstats.SPORT:

@@ -9,7 +9,7 @@ from datetime import date, datetime, timezone
 from kweather.closing import odds_age_hours, practice_only
 from kweather.config import load_config
 from kweather.digest import render_picks
-from kweather.props import last_read_time, record_per_player
+from kweather.props import last_read_time, odds_since, record_per_player
 from kweather.storage import DB
 
 from tests.test_other_line import group_of, prop
@@ -42,6 +42,16 @@ class ReadTimes(unittest.TestCase):
     def test_none_without_times(self):
         self.assertIsNone(last_read_time(et(2026, 12, 4, 9, 5), None))
         self.assertIsNone(last_read_time(et(2026, 12, 4, 9, 5), []))
+
+    def test_since_compares_with_saved_utc_times(self):
+        # Dec 4: at 6:57 PM ET the 3:56 PM read (20:56 UTC) must count as too old. An Eastern
+        # string ("18:30-05:00") sorted after it as text, so the 6:30 PM read never happened.
+        since = odds_since(et(2026, 12, 4, 18, 57), {"odds_at_et": TIMES}, 18)
+        self.assertEqual(since, "2026-12-04T23:30:00+00:00")
+        self.assertLess("2026-12-04T20:56:11+00:00", since)
+        self.assertGreater("2026-12-04T23:35:00+00:00", since)
+        # no set times: just the last `every` hours
+        self.assertEqual(odds_since(et(2026, 12, 4, 18, 57), {}, 8), "2026-12-04T15:57:00+00:00")
 
     def test_nba_reads_before_games_and_nfl_unchanged(self):
         lgs = {lg["name"]: lg for lg in load_config()["props"]["leagues"]}

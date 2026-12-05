@@ -148,32 +148,7 @@ def brier_rows(db, cfg=None):
                              WHERE e.category='weather' AND e.side='yes' AND t.result IN ('yes','no')""")]
 
 
-def _probe_x(db, cfg, out):
-    from .closing import practice_only
-    run = db.q("SELECT MAX(run_id) AS r FROM evaluations")[0]["r"]
-    out(f"PROBE run {run}")
-    for r in db.q("SELECT fetched_at, note FROM sports_meta WHERE league LIKE '%props%'"):
-        out(f"PROBE meta {r['fetched_at']} {r['note']}")
-    for r in db.q("SELECT DISTINCT fetched_at FROM props_lines WHERE league='NBA' ORDER BY fetched_at DESC LIMIT 4"):
-        out(f"PROBE nba fetch {r['fetched_at']}")
-    rows = db.q("""SELECT e.*, p.created_at AS logged_at FROM evaluations e LEFT JOIN picks p
-                   ON p.ticker=e.ticker AND p.side=e.side
-                   WHERE e.run_id=? AND e.category='props' AND e.ticker LIKE 'KXNBA%'""", (run,))
-    out(f"PROBE nba evals {len(rows)}; odds_at {sorted({r['odds_at'] for r in rows if r['odds_at']})}")
-    beat = [r for r in rows if (r['ev_cents'] or 0) > 0 and r['prob'] is not None]
-    out(f"PROBE positive ev {len(beat)}; >=5c {sum(1 for r in beat if r['ev_cents']>=5)}; >=1c {sum(1 for r in beat if r['ev_cents']>=1)}")
-    import collections
-    sk = collections.Counter((r['skip_reason'] or '')[:40] for r in rows if (r['ev_cents'] or 0) >= 5 and not r['flagged'])
-    out(f"PROBE skipped>=5c {sk.most_common(8)}")
-    for r in rows:
-        if r['flagged']:
-            out(f"PROBE flagged {r['label'][:60]} {r['side']} {r['price']} ev {r['ev_cents']:.1f} tier? practice={practice_only(r, cfg)} first={r['logged_at']}")
-    hid = (cfg.get('picks') or {}).get('hidden_kinds')
-    out(f"PROBE hidden {hid}")
-
-
 def run_review(db, cfg, out=print):
-    _probe_x(db, cfg, out)
     out("=== Scorecard ===")
     truth = weather_truth(db)
     out(f"Weather days with a known high: {len(truth)}")
