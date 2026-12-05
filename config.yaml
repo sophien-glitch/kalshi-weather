@@ -542,6 +542,11 @@ combos:
       # prices them in this range. Kalshi's price may be a bit above the app's chance;
       # the combo's edge then shows below zero.
       sure: {enabled: true, min_prob: 0.85, min_price_cents: 80, max_price_cents: 97, max: 20}
+  # Five sure things, practice only (Dec 5): once a day after after_et (US Eastern) the app logs
+  # one combo of the five bets it rates likeliest (app chance >= min_prob, Kalshi price in range),
+  # each from a different game that hasn't started, priced at the legs' prices multiplied
+  # together, and grades it next to the same legs as single bets on the Record tab. Not on Bet now.
+  sure5: {enabled: true, legs: 5, min_prob: 0.90, min_price_cents: 85, max_price_cents: 97, after_et: "16:00"}
 
 # Your real bets. You place bets yourself on Kalshi; the app only grades them.
 bets:
