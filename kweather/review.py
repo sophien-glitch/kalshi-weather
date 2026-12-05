@@ -148,7 +148,200 @@ def brier_rows(db, cfg=None):
                              WHERE e.category='weather' AND e.side='yes' AND t.result IN ('yes','no')""")]
 
 
+def _probe_combo(db, cfg, out):
+    import traceback as _tb, random as _rd, statistics as _st
+    from datetime import datetime as _dt, timedelta as _td, timezone as _tz
+    def ts(s):
+        t = _dt.fromisoformat(str(s).replace("Z", "+00:00"))
+        return t if t.tzinfo else t.replace(tzinfo=_tz.utc)
+    def game(t):
+        p = (t or "").split("-")
+        return p[1] if len(p) > 2 else t
+    try:
+        # 1. Kalshi's combo prices vs the legs
+        latest = {}
+        for r in db.q("""SELECT ticker, checked_at, legs, legs_priced, same_game, legs_prob, yes_ask, mine
+                         FROM combo_checks WHERE legs_prob IS NOT NULL AND yes_ask IS NOT NULL AND legs_priced=legs"""):
+            latest[r["ticker"]] = dict(r)
+        grp = {}
+        for r in latest.values():
+            lp = r["legs_prob"]
+            b = "<.1" if lp < .1 else ("0.1-.3" if lp < .3 else ("0.3-.5" if lp < .5 else ("0.5-.7" if lp < .7 else "0.7+")))
+            n = r["legs"] if r["legs"] < 5 else 5
+            for k in ((r["same_game"], n, b), (r["same_game"], "all", b)):
+                grp.setdefault(k, []).append(r)
+        for k in sorted(grp, key=str):
+            rs = grp[k]
+            ratio = _st.median([r["yes_ask"] / r["legs_prob"] for r in rs])
+            gap = _st.median([(r["yes_ask"] - r["legs_prob"]) * 100 for r in rs])
+            out(f"PROBE kalshi-combo samegame={k[0]} legs={k[1]} chance={k[2]} n={len(rs)} ask/legs={ratio:.2f} gap={gap:+.1f}c")
+        for r in sorted(latest.values(), key=lambda r: -r["legs_prob"])[:12]:
+            out(f"PROBE kalshi-combo-top legs={r['legs']} sg={r['same_game']} legsprob={r['legs_prob']:.3f} ask={r['yes_ask']}")
+        # 2. her real combos
+        rows = [dict(r) for r in db.q("SELECT * FROM bet_results WHERE status IN ('won','lost','sold')")]
+        cb = {}
+        for r in rows:
+            if (r["kind"] or "") != "combo":
+                continue
+            p = r["price"] or 0
+            b = "<20c" if p < .2 else ("20-50c" if p < .5 else "50c+")
+            n = r["legs"] or 0
+            for k in ((b,), (b, n if n < 5 else 5)):
+                x = cb.setdefault(k, [0, 0, 0, 0.0, 0.0])
+                x[0] += 1; x[1] += r["status"] == "won"; x[2] += r["status"] == "sold"
+                x[3] += (r["price"] or 0) * (r["contracts"] or 0); x[4] += r["pnl"] or 0
+            if p >= .5:
+                out(f"PROBE her-fav-combo legs={n} price={p} n={r['contracts']} {r['status']} pnl={r['pnl']} {str(r['label'])[:80]}")
+        for k in sorted(cb, key=str):
+            n, w, s, staked, pnl = cb[k]
+            out(f"PROBE her-combo {k} n={n} won={w} sold={s} staked=${staked:.2f} pnl=${pnl:+.2f}")
+        # fees on small orders
+        fs = {}
+        for r in rows:
+            st_ = (r["price"] or 0) * (r["contracts"] or 0)
+            if st_ <= 0:
+                continue
+            b = "<25c" if st_ < .25 else ("25c-$1" if st_ < 1 else "$1+")
+            x = fs.setdefault(b, [0, 0.0, 0.0])
+            x[0] += 1; x[1] += st_; x[2] += r["fees"] or 0
+        for b, (n, s, f) in sorted(fs.items()):
+            out(f"PROBE fees stake={b} n={n} staked=${s:.2f} fees=${f:.2f} ({100*f/s:.1f}%)")
+        # 3. her real singles 85c+
+        sb = {}
+        for r in rows:
+            if (r["kind"] or "") == "combo" or (r["price"] or 0) < .85:
+                continue
+            p = r["price"]
+            b = "85-90" if p < .9 else ("90-95" if p < .95 else "95+")
+            for k in (b, "all85+"):
+                x = sb.setdefault(k, [0, 0, 0, 0.0, 0.0, 0.0])
+                c = r["contracts"] or 0
+                x[0] += 1; x[1] += r["status"] == "won"; x[2] += r["status"] == "sold"
+                x[3] += p; x[4] += p * c; x[5] += r["pnl"] or 0
+        for k, (n, w, s, imp, staked, pnl) in sorted(sb.items()):
+            out(f"PROBE her-single-85 {k} n={n} won={w} sold={s} avgprice={imp/n:.3f} staked=${staked:.2f} pnl=${pnl:+.2f}")
+        # 4. every favorite the app saw (85-97c), last price before start, with results
+        starts = {r["ticker"]: r["start"] for r in db.q("SELECT ticker, start FROM market_starts")}
+        res = {r["ticker"]: r["result"] for r in db.q("SELECT ticker, result FROM settlements")}
+        last = {}
+        for r in db.q("""SELECT ticker, side, price, prob, evaluated_at, category, market_date FROM evaluations
+                         WHERE category IN ('props','sports') AND price >= 0.85 AND price <= 0.97
+                         AND evaluated_at >= '2026-11-20'"""):
+            t = r["ticker"]
+            if t not in res or t not in starts:
+                continue
+            if r["evaluated_at"] >= str(starts[t]).replace("+00:00", "Z")[:19] and ts(r["evaluated_at"]) >= ts(starts[t]):
+                continue
+            k = (t, r["side"])
+            if k not in last or r["evaluated_at"] > last[k]["evaluated_at"]:
+                last[k] = dict(r)
+        picks = {(r["ticker"], r["side"]) for r in db.q("SELECT ticker, side FROM picks")}
+        legs = []
+        for (t, sd), r in last.items():
+            r["won"] = res[t] == sd
+            r["day"] = (ts(starts[t]) - _td(hours=5)).date().isoformat()
+            r["game"] = game(t)
+            r["pick"] = (t, sd) in picks
+            r["lg"] = t.split("-")[0][:7]
+            legs.append(r)
+        out(f"PROBE pool legs={len(legs)} days={len({l['day'] for l in legs})}")
+        def band(ls, name):
+            n = len(ls)
+            if not n:
+                return
+            w = sum(l["won"] for l in ls)
+            imp = sum(l["price"] for l in ls)
+            pnl = sum((1 - l["price"]) if l["won"] else -l["price"] for l in ls)
+            fee = sum(0.07 * l["price"] * (1 - l["price"]) for l in ls)
+            out(f"PROBE singles {name} n={n} won={w} ({w/n:.3f}) priced={imp/n:.3f} pnl/share=${pnl:+.2f} afterfees=${pnl-fee:+.2f} per$={(pnl-fee)/imp*100:+.2f}%")
+        variants = {
+            "all": lambda l: True,
+            "85-90": lambda l: l["price"] < .9,
+            "90-95": lambda l: .9 <= l["price"] < .95,
+            "95-97": lambda l: l["price"] >= .95,
+            "props-no": lambda l: l["category"] == "props" and l["side"] == "no",
+            "props-yes": lambda l: l["category"] == "props" and l["side"] == "yes",
+            "games": lambda l: l["category"] == "sports",
+            "app90": lambda l: (l["prob"] or 0) >= .9,
+            "app>=price+3": lambda l: (l["prob"] or 0) >= l["price"] + .03,
+            "apppick": lambda l: l["pick"],
+        }
+        for name, f in variants.items():
+            band([l for l in legs if f(l)], name)
+        for lg in sorted({l["lg"] for l in legs}):
+            band([l for l in legs if l["lg"] == lg], "lg-" + lg)
+        # 5. simulate 5-leg (and 2,3-leg) combos from different games on the same day
+        _rd.seed(7)
+        for name in ("all", "props-no", "games", "app90", "app>=price+3", "90-95"):
+            f = variants[name]
+            byday = {}
+            for l in legs:
+                if f(l):
+                    byday.setdefault(l["day"], []).append(l)
+            for nleg in (2, 3, 5):
+                tot = {"n": 0, "hit": 0, "single": 0.0, "combo": 0.0, "combo_mk": 0.0, "cprice": 0.0}
+                days = 0
+                for d, ls in byday.items():
+                    games = {}
+                    for l in ls:
+                        games.setdefault(l["game"], []).append(l)
+                    if len(games) < nleg:
+                        continue
+                    days += 1
+                    gk = list(games)
+                    for _ in range(200):
+                        pick = [_rd.choice(games[g]) for g in _rd.sample(gk, nleg)]
+                        P = 1.0
+                        for l in pick:
+                            P *= l["price"]
+                        allw = all(l["won"] for l in pick)
+                        # $1 split evenly across singles, after fees
+                        s = sum(((1 / l["price"]) if l["won"] else 0) for l in pick) / nleg - 1
+                        s -= sum(0.07 * (1 - l["price"]) for l in pick) / nleg
+                        mk = {2: 1.03, 3: 1.05, 5: 1.10}[nleg]
+                        Pm = min(.99, P * mk)
+                        c = ((1 / P) if allw else 0) - 1 - 0.07 * (1 - P)
+                        cm = ((1 / Pm) if allw else 0) - 1 - 0.07 * (1 - Pm)
+                        tot["n"] += 1; tot["hit"] += allw; tot["single"] += s; tot["combo"] += c
+                        tot["combo_mk"] += cm; tot["cprice"] += P
+                n = tot["n"]
+                if n:
+                    out(f"PROBE sim {name} legs={nleg} days={days} sets={n} allhit={tot['hit']/n:.3f} "
+                        f"avgprice={tot['cprice']/n:.3f} singles/$={100*tot['single']/n:+.2f}% "
+                        f"combo/$={100*tot['combo']/n:+.2f}% combo+markup/$={100*tot['combo_mk']/n:+.2f}%")
+        # 6. per-day: if she'd made one 5-leg combo a day from the 5 likeliest-priced legs, different games
+        for name in ("all", "props-no"):
+            f = variants[name]
+            byday = {}
+            for l in legs:
+                if f(l):
+                    byday.setdefault(l["day"], []).append(l)
+            hits = tried = 0
+            for d in sorted(byday):
+                ls = sorted(byday[d], key=lambda l: -l["price"])
+                seen, pick = set(), []
+                for l in ls:
+                    if l["game"] in seen:
+                        continue
+                    seen.add(l["game"]); pick.append(l)
+                    if len(pick) == 5:
+                        break
+                if len(pick) < 5:
+                    continue
+                tried += 1
+                ok = all(l["won"] for l in pick)
+                hits += ok
+                P = 1.0
+                for l in pick:
+                    P *= l["price"]
+                out(f"PROBE daily5 {name} {d} price={P:.2f} {'HIT' if ok else 'miss'} misses={[l['ticker'] + ':' + l['side'] + '@' + str(l['price']) for l in pick if not l['won']]}")
+            out(f"PROBE daily5 {name} days={tried} hit={hits}")
+    except Exception:
+        out("PROBE error " + _tb.format_exc())
+
+
 def run_review(db, cfg, out=print):
+    _probe_combo(db, cfg, out)
     out("=== Scorecard ===")
     truth = weather_truth(db)
     out(f"Weather days with a known high: {len(truth)}")
