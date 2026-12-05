@@ -161,7 +161,7 @@ def _probe_combo(db, cfg, out):
         # 1. Kalshi's combo prices vs the legs
         latest = {}
         for r in db.q("""SELECT ticker, checked_at, legs, legs_priced, same_game, legs_prob, yes_ask, mine
-                         FROM combo_checks WHERE legs_prob > 0 AND yes_ask > 0 AND legs_priced=legs"""):
+                         FROM combo_checks WHERE legs_prob IS NOT NULL AND yes_ask IS NOT NULL AND legs_priced=legs"""):
             latest[r["ticker"]] = dict(r)
         grp = {}
         for r in latest.values():
@@ -170,21 +170,11 @@ def _probe_combo(db, cfg, out):
             n = r["legs"] if r["legs"] < 5 else 5
             for k in ((r["same_game"], n, b), (r["same_game"], "all", b)):
                 grp.setdefault(k, []).append(r)
-        mkd = {}
         for k in sorted(grp, key=str):
             rs = grp[k]
             ratio = _st.median([r["yes_ask"] / r["legs_prob"] for r in rs])
             gap = _st.median([(r["yes_ask"] - r["legs_prob"]) * 100 for r in rs])
-            if k[0] == 0 and k[2] in ("0.5-.7", "0.7+") and k[1] != "all":
-                mkd.setdefault(k[1], []).extend(r["yes_ask"] / r["legs_prob"] for r in rs)
             out(f"PROBE kalshi-combo samegame={k[0]} legs={k[1]} chance={k[2]} n={len(rs)} ask/legs={ratio:.2f} gap={gap:+.1f}c")
-        MK = {2: 1.03, 3: 1.05, 5: 1.10}
-        for n_, v in mkd.items():
-            if len(v) >= 10:
-                MK[min(n_, 5) if n_ >= 5 else n_] = _st.median(v)
-        if 4 in mkd and 5 not in mkd and len(mkd[4]) >= 10:
-            MK[5] = _st.median(mkd[4])
-        out(f"PROBE markup used {MK} counts={ {k: len(v) for k, v in mkd.items()} }")
         for r in sorted(latest.values(), key=lambda r: -r["legs_prob"])[:12]:
             out(f"PROBE kalshi-combo-top legs={r['legs']} sg={r['same_game']} legsprob={r['legs_prob']:.3f} ask={r['yes_ask']}")
         # 2. her real combos
@@ -308,7 +298,7 @@ def _probe_combo(db, cfg, out):
                         # $1 split evenly across singles, after fees
                         s = sum(((1 / l["price"]) if l["won"] else 0) for l in pick) / nleg - 1
                         s -= sum(0.07 * (1 - l["price"]) for l in pick) / nleg
-                        mk = MK[nleg]
+                        mk = {2: 1.03, 3: 1.05, 5: 1.10}[nleg]
                         Pm = min(.99, P * mk)
                         c = ((1 / P) if allw else 0) - 1 - 0.07 * (1 - P)
                         cm = ((1 / Pm) if allw else 0) - 1 - 0.07 * (1 - Pm)
