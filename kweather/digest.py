@@ -1505,11 +1505,23 @@ def order_words(n, limit, expires):
     return (f"Shares {n} · Limit {limit}¢" + (f" · Expires {expires}" if expires else ""))
 
 
+def shown_anyway(p, cfg):
+    """A pick of a hidden kind whose market is listed under picks.shown_series for that kind,
+    so it goes on Bet now anyway (Dec 6: NBA points Yes props won 88 of 98 practice picks
+    since Nov 30 when their prices implied about 81, while the other Yes props lost)."""
+    keep = ((cfg.get("picks") or {}).get("shown_series") or {}).get(pick_kind(p)) or ()
+    keys = p.keys() if hasattr(p, "keys") else []
+    series = str(p["ticker"] if "ticker" in keys else "").split("-")[0]
+    return bool(series) and series in set(keep)
+
+
 def is_hidden(p, cfg):
     if is_smaller(p):
         return False
     kinds = hidden_kinds(cfg)
-    return pick_kind(p) in kinds or p["category"] in kinds
+    if p["category"] in kinds:
+        return True
+    return pick_kind(p) in kinds and not shown_anyway(p, cfg)
 
 
 def weak_categories(g):
@@ -2940,8 +2952,11 @@ def _picks_explainer(g, cfg, cut, weak, hide_weak):
     if gone:
         short = {"props-yes": "Yes prop", "props-no": "No prop", "sports": "game"}
         names = " and ".join(short.get(k, k) for k in sorted(gone, key=lambda k: k != "weather"))
+        shown = (cfg.get("picks") or {}).get("shown_series") or {}
+        extra = (" Yes props on NBA points are the exception: they show as 1-share bets."
+                 if "KXNBAPTS" in (shown.get("props-yes") or ()) and "props-yes" in gone else "")
         bits.append(f"<p class='muted'>{E(names[0].upper() + names[1:])} picks are hidden because they're behind "
-                    "so far. The app still tracks them as practice. <a href='#record'>See how each kind "
+                    f"so far.{E(extra)} The app still tracks them as practice. <a href='#record'>See how each kind "
                     "is doing</a>.</p>")
     weak_shown = {c for c in weak if c not in gone}
     if weak_shown:
