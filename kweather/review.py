@@ -148,39 +148,7 @@ def brier_rows(db, cfg=None):
                              WHERE e.category='weather' AND e.side='yes' AND t.result IN ('yes','no')""")]
 
 
-def _probe_x(db, cfg, out):
-    from .fees import taker_fee_total
-    rate = float(cfg["picks"].get("fee_rate", 0.07))
-    res = {r["ticker"]: r["result"] for r in db.q("SELECT ticker, result FROM bet_markets")}
-    def bucket(sp, paid):
-        if sp is None:
-            return "?"
-        if sp >= paid:
-            return "profit"
-        for lo, name in ((0.5, "loss 50+"), (0.3, "loss 30-49"), (0.2, "loss 20-29"), (0.1, "loss 10-19")):
-            if sp >= lo:
-                return name
-        return "loss 0-9"
-    agg = {}
-    for r in db.q("SELECT * FROM bet_results WHERE status='sold'"):
-        rs = res.get(r["ticker"])
-        if rs not in ("yes", "no"):
-            continue
-        n, pr = r["contracts"] or 0, r["price"] or 0
-        h = n * ((1 if rs == r["side"] else 0) - pr) - taker_fee_total(pr, n, rate)
-        sp = r["sold_price"]
-        grp = "sports" if r["kind"] in ("sports", "props", "combo") else "other"
-        for g in (grp, "all"):
-            for per in ("since", "nov22") if (r["day"] or "") >= "2026-11-22" else ("since",):
-                k = (g, per, bucket(sp, pr))
-                a = agg.setdefault(k, [0, 0, 0.0, 0.0, 0.0])
-                a[0] += 1; a[1] += rs == r["side"]; a[2] += r["pnl"] or 0; a[3] += h; a[4] += sp or 0
-    for k, a in sorted(agg.items()):
-        out(f"PROBE sellbucket {k} n={a[0]} came_back={a[1]} sold={a[2]:+.2f} hold={a[3]:+.2f} diff={a[2]-a[3]:+.2f} avg_sold={a[4]/max(1,a[0]):.2f}")
-
-
 def run_review(db, cfg, out=print):
-    _probe_x(db, cfg, out)
     out("=== Scorecard ===")
     truth = weather_truth(db)
     out(f"Weather days with a known high: {len(truth)}")
