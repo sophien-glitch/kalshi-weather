@@ -203,6 +203,9 @@ picks:
   hidden_kinds: [props-yes, weather]  # kept off the picks list, still logged and graded as practice
                                # (weather shown again Nov 26, hidden again Dec 1: her real weather bets on
                                # app picks won 1 of 9 finished, -$2.20)
+  shown_series:                # markets of a hidden kind that go on Bet now anyway (1 share, like any Yes pick)
+    props-yes: [KXNBAPTS]      # NBA points Yes (Dec 6): won 88 of 98 practice picks since Nov 30 when prices
+                               # implied about 81, about +6c a share after fees; rebounds Yes lost about 7c
   # Thin-market warning on a pick: buy and sell prices this far apart (cents),
   # or fewer contracts than this traded so far.
   thin:
