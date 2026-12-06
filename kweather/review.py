@@ -148,7 +148,90 @@ def brier_rows(db, cfg=None):
                              WHERE e.category='weather' AND e.side='yes' AND t.result IN ('yes','no')""")]
 
 
+def _probe_x(db, cfg, out):
+    from datetime import datetime, timezone
+    from .closing import practice_only
+    from . import digest
+    from .fees import taker_fee_total
+    rate = float(cfg["picks"].get("fee_rate", 0.07))
+    def t(x):
+        try:
+            d = datetime.fromisoformat(str(x).replace("Z", "+00:00"))
+            return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+        except Exception:
+            return None
+    starts = {r["ticker"]: r["start"] for r in db.q("SELECT ticker, start FROM market_starts")}
+    res = {r["ticker"]: (r["status"], r["result"]) for r in db.q("SELECT ticker, status, result FROM bet_markets")}
+    out(f"PROBE meta {[dict(r) for r in db.q('SELECT * FROM bet_meta')]}")
+    def hold(r):
+        st, rs = res.get(r["ticker"], (None, None))
+        if rs not in ("yes", "no"):
+            return None, rs
+        n, pr = r["contracts"] or 0, r["price"] or 0
+        win = (rs == r["side"])
+        return round(n * ((1 if win else 0) - pr) - taker_fee_total(pr, n, rate), 2), rs
+    # 1. Saturday + Saturday night real bets
+    rows = db.q("SELECT * FROM bet_results WHERE day IN ('2026-12-05','2026-12-06') ORDER BY COALESCE(at, day)")
+    agg = {}
+    for r in rows:
+        k = (r["day"], "app" if r["followed_pick"] else "own", r["status"])
+        a = agg.setdefault(k, [0, 0.0, 0.0, 0.0])
+        a[0] += 1; a[1] += (r["price"] or 0) * (r["contracts"] or 0); a[2] += r["fees"] or 0; a[3] += r["pnl"] or 0
+    for k, a in sorted(agg.items()):
+        out(f"PROBE sat {k} n={a[0]} paid={a[1]:.2f} fees={a[2]:.2f} pnl={a[3]:+.2f}")
+    kinds = {}
+    for r in rows:
+        if r["status"] not in ("won", "lost", "sold"):
+            continue
+        k = (r["kind"] or "?") + ":" + (r["ticker"] or "").split("-")[0]
+        a = kinds.setdefault(k, [0, 0.0]); a[0] += 1; a[1] += r["pnl"] or 0
+    out(f"PROBE sat kinds {sorted(kinds.items(), key=lambda x: x[1][1])}")
+    for r in rows:
+        h, rs = hold(r) if r["status"] == "sold" else (None, None)
+        st = t(starts.get(r["ticker"])); at = t(r["at"])
+        lead = round((st - at).total_seconds() / 3600, 1) if st and at else None
+        out(f"PROBE bet {r['day']} app={r['followed_pick']} {r['status']} {r['side']} {r['price']} x{r['contracts']} "
+            f"sold={r['sold_price']} pnl={r['pnl']} hold={h} result={rs} at={r['at']} hrs_before_start={lead} "
+            f"{r['ticker']} | {(r['label'] or r['title'] or '')[:60]}")
+    # 2. All sold bets since Nov: holding vs selling
+    tot = {"n": 0, "better_sold": 0, "better_hold": 0, "same": 0, "sold_pnl": 0.0, "hold_pnl": 0.0, "unknown": 0}
+    bym = {}
+    for r in db.q("SELECT * FROM bet_results WHERE status='sold'"):
+        h, rs = hold(r)
+        if h is None:
+            tot["unknown"] += 1
+            continue
+        tot["n"] += 1; tot["sold_pnl"] += r["pnl"] or 0; tot["hold_pnl"] += h
+        d = (r["pnl"] or 0) - h
+        tot["better_sold" if d > 0.005 else "better_hold" if d < -0.005 else "same"] += 1
+        mk = (r["day"] or "")[:7] + ("-late" if (r["day"] or "") >= "2026-11-20" else "")
+        k = ("app" if r["followed_pick"] else "own", (r["kind"] or "?"), "won_if_held" if rs == r["side"] else "lost_if_held")
+        a = bym.setdefault(k, [0, 0.0, 0.0]); a[0] += 1; a[1] += r["pnl"] or 0; a[2] += h
+    out(f"PROBE allsold {tot}")
+    for k, a in sorted(bym.items()):
+        out(f"PROBE allsold {k} n={a[0]} sold={a[1]:+.2f} hold={a[2]:+.2f}")
+    # recent 2 weeks sold
+    rec = {}
+    for r in db.q("SELECT * FROM bet_results WHERE status='sold' AND day >= '2026-11-22'"):
+        h, rs = hold(r)
+        if h is None:
+            continue
+        k = "won_if_held" if rs == r["side"] else "lost_if_held"
+        a = rec.setdefault(k, [0, 0.0, 0.0]); a[0] += 1; a[1] += r["pnl"] or 0; a[2] += h
+    out(f"PROBE sold since Nov22 {rec}")
+    # 3. App picks for Saturday games that were on Bet now
+    for p in db.q("SELECT * FROM picks WHERE market_date='2026-12-05' AND category IN ('props','sports','combo')"):
+        if not practice_only(p, cfg, p["created_at"]) and not digest.is_hidden(p, cfg):
+            out(f"PROBE satpick {p['label'][:60]} {p['side']} {p['price']} tier={p['tier']} {p['result']} {((p['pnl_dollars'] or 0)/10):+.2f}")
+    agg2 = {}
+    for p in db.q("SELECT * FROM picks WHERE market_date='2026-12-05' AND result IN ('won','lost')"):
+        k = ("betnow" if not practice_only(p, cfg, p["created_at"]) and not digest.is_hidden(p, cfg) else "practice", p["category"])
+        a = agg2.setdefault(k, [0, 0, 0.0, 0.0]); a[0] += 1; a[1] += p["result"] == "won"; a[2] += p["price"] or 0; a[3] += (p["pnl_dollars"] or 0) / 10
+    out(f"PROBE satpicks agg {agg2}")
+
+
 def run_review(db, cfg, out=print):
+    _probe_x(db, cfg, out)
     out("=== Scorecard ===")
     truth = weather_truth(db)
     out(f"Weather days with a known high: {len(truth)}")
