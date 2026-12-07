@@ -131,6 +131,9 @@ def gather(db, cfg):
                              WHEN category='props' THEN 'props-' || side ELSE category END AS kind,
                       COUNT(*) n, SUM(result='won') w, SUM(pnl_dollars) pnl
                       FROM picks WHERE result IS NOT NULL GROUP BY 1""")
+    yes_props = db.q("""SELECT ticker, price, side, category, tier, result, pnl_dollars FROM picks
+                        WHERE result IS NOT NULL AND category='props' AND side='yes'
+                          AND COALESCE(tier, '') NOT IN ('smaller', 'eight')""")
     my_combos = db.q("""SELECT c.*, b.price AS paid, b.side AS my_side, b.contracts AS my_contracts
                         FROM combo_checks c JOIN bet_results b ON b.ticker=c.ticker
                         WHERE c.run_id=? AND c.mine=1 ORDER BY c.legs_prob DESC""", (rid,))
@@ -202,7 +205,7 @@ def gather(db, cfg):
         hourlyp = {}
     return {"closing": closing_grade, "waitp": waitp, "hourlyp": hourlyp, "safer": safer, "sure5": sure5, "paused": paused, "proven": proven, "cut": cut, "cut_back": cut_back, "pinnacle": pin, "likely_winners": lwin, "sure_things": sure, "orders": orders, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
             "results": results, "totals": totals, "open": open_n, "calibration": calibration(db),
-            "bets": bets, "by_cat": by_cat, "by_kind": by_kind, "by_band": by_band, "my_combos": my_combos, "odds_meta": odds_meta,
+            "bets": bets, "by_cat": by_cat, "by_kind": by_kind, "yes_props": yes_props, "by_band": by_band, "my_combos": my_combos, "odds_meta": odds_meta,
             "closest": closest, "mine": mine, "waiting": waiting, "earlier": earlier, "starts": starts,
             "finished_picks": db.q("SELECT ticker, side, pnl_dollars FROM picks WHERE result IS NOT NULL")}
 
@@ -1930,6 +1933,47 @@ def kind_verdict(kind, n, pnl, cfg, enough=100):
     return "Behind so far", "lost"
 
 
+def _series_label(series, cfg):
+    """'NBA points' for KXNBAPTS, from the props leagues in the settings."""
+    for lg in ((cfg.get("props") or {}).get("leagues") or []):
+        stat = (lg.get("kalshi_series") or {}).get(series)
+        if stat:
+            return f"{lg.get('name', '')} {stat}".strip()
+    return series
+
+
+def _yes_prop_parts(g, cfg):
+    """Finished Yes prop picks split into the series on Bet now anyway (picks.shown_series) and
+    the rest: [(name, won, n, pnl, on Bet now)]. None when Yes props aren't hidden or none show."""
+    if "props-yes" not in hidden_kinds(cfg):
+        return None
+    keep = ((cfg.get("picks") or {}).get("shown_series") or {}).get("props-yes") or ()
+    rows = g.get("yes_props") or []
+    if not keep or not rows:
+        return None
+    acc = {}
+    for r in rows:
+        series = str(r["ticker"]).split("-")[0]
+        live = shown_anyway(r, cfg)
+        key = series if live else None
+        a = acc.setdefault(key, [0, 0, 0.0])
+        a[0] += r["result"] == "won"
+        a[1] += 1
+        a[2] += r["pnl_dollars"] or 0
+    out = []
+    for series in keep:
+        if series not in acc:
+            continue
+        floor = keep.get(series) if isinstance(keep, dict) else None
+        name = _series_label(series, cfg) + " Yes" + (f" at {round(float(floor) * 100)}¢ and up" if floor else "")
+        w, n, pnl = acc[series]
+        out.append((name, w, n, round(pnl, 2), True))
+    if None in acc:
+        w, n, pnl = acc[None]
+        out.append(("Other Yes player props", w, n, round(pnl, 2), False))
+    return out
+
+
 def render_report_card(g, cfg):
     """How each kind of pick is doing, one row each, with the verdict as a colored pill."""
     rows = {r["kind"]: r for r in (g.get("by_kind") or [])}
@@ -1940,6 +1984,16 @@ def render_report_card(g, cfg):
     h = ["<div class='card list'>"]
     for k in sorted(rows, key=lambda k: order.index(k) if k in order else 9):
         r = rows[k]
+        parts = _yes_prop_parts(g, cfg) if k == "props-yes" else None
+        if parts:
+            # Dec 7: one "Hidden" row for every Yes prop read as if the winning ones were hidden too.
+            # The parts on Bet now get their own rows; the rest stay hidden.
+            for name, w, n, pnl, live in parts:
+                verdict, cls = (("On Bet now, 1 share", "won") if live else ("Hidden, still tracked", "muted"))
+                h.append(f"<div class='vrow'><span class='prm'><span class='prt'>{E(name)}</span>"
+                         f"<span class='prsub'>won {w} of {n}, practice {_money(pnl)}</span></span>"
+                         f"<span class='vp {pill[cls]}'>{E(verdict)}</span></div>")
+            continue
         verdict, cls = kind_verdict(k, r["n"], r["pnl"], cfg)
         h.append(f"<div class='vrow'><span class='prm'><span class='prt'>{E(KIND_NAMES.get(k, k))}</span>"
                  f"<span class='prsub'>won {r['w']} of {r['n']}, practice {_money(r['pnl'] or 0)}</span></span>"
@@ -1975,14 +2029,14 @@ def render_cut_practice(g, cfg):
         if not d["n"]:
             continue
         span = _day_span(d)
-        ahead = d["win_rate"] > d["break_even"]
+        ahead = (d["pnl"] or 0) > 0   # Dec 7: the label goes by money after fees, not win rate
         tag = ("<span class='won'>Back on Bet now</span>" if k in back
-               else f"<span class='{'won' if ahead else 'lost'}'>{'Beating' if ahead else 'Not beating'} its price</span>")
+               else f"<span class='{'won' if ahead else 'lost'}'>{'Ahead' if ahead else 'Behind'} after fees</span>")
         out.append(f"<div class='vrow'><span class='prm'><span class='prt'>{E(d['name'])} {E(k[1].title())}</span>"
                    f"<span class='prsub'>Won {d['won']} of {d['n']} ({d['win_rate'] * 100:.0f}%) · needs "
                    f"{d['break_even'] * 100:.0f}% to break even · {span} day{'s' if span != 1 else ''}"
                    + (f" · {d['open']} waiting" if d["open"] else "") + "</span></span>"
-                   f"<span class='prr'>{tag}<span class='prsub'>{_money(d['pnl'])} a share in all</span></span></div>")
+                   f"<span class='prr'>{tag}<span class='prsub'>{_money(d['pnl'])} total</span></span></div>")
     out.append("</div></div>")
     return "".join(out)
 
@@ -2021,7 +2075,7 @@ def render_waiting_practice(g, cfg):
     out.append(f"<div class='vrow'><span class='prm'><span class='prt'>Buy at the price</span>"
                f"<span class='prsub'>All {n}: won {d['now_won']}</span></span>"
                f"<span class='prr'><b class='{'won' if d['now_pnl'] >= 0 else 'lost'}'>{_money(d['now_pnl'])}</b>"
-               "<span class='prsub'>a share in all</span></span></div>")
+               "<span class='prsub'>total</span></span></div>")
     for key, name in (("any", "Any trade"), ("through", "Traded through")):
         x = d[key]
         f = x["filled"]
@@ -2030,7 +2084,7 @@ def render_waiting_practice(g, cfg):
         out.append(f"<div class='vrow'><span class='prm'><span class='prt'>Waiting order, {name.lower()}</span>"
                    f"<span class='prsub'>{E(sub)}</span></span>"
                    f"<span class='prr'><b class='{'won' if x['pnl'] >= 0 else 'lost'}'>{_money(x['pnl'])}</b>"
-                   "<span class='prsub'>a share in all</span></span></div>")
+                   "<span class='prsub'>total</span></span></div>")
     span = _day_span(d)
     out.append(f"</div><p class='muted'>{n} finished pick{'s' if n != 1 else ''} over {span} "
                f"day{'s' if span != 1 else ''}" + (f" · {d['open']} waiting" if d.get("open") else "")
@@ -2065,10 +2119,10 @@ def render_hourly_practice(g, cfg):
         out.append(f"<div class='vrow'><span class='prm'><span class='prt'>{E(name)}, {E(fav)}</span>"
                    f"<span class='prsub'>Won {b['won']} of {b['n']} · {b['pnl'] / b['n'] * 100:+.1f}¢ a share</span></span>"
                    f"<span class='prr'><b class='{'won' if b['pnl'] >= 0 else 'lost'}'>{_money(b['pnl'])}</b>"
-                   "<span class='prsub'>a share in all</span></span></div>")
+                   "<span class='prsub'>total</span></span></div>")
     span = _day_span(d)
     out.append(f"</div><p class='muted'>{n} finished market{'s' if n != 1 else ''} over {span} "
-               f"day{'s' if span != 1 else ''}, all bands together {_money(d['pnl'])} a share in all"
+               f"day{'s' if span != 1 else ''}, all bands together {_money(d['pnl'])} total"
                + (f" · {d['untraded']} had no trade before the cutoff" if d.get("untraded") else "")
                + ".</p></div>")
     return "".join(out)
@@ -2098,7 +2152,7 @@ def render_safer_practice(g, cfg):
         out.append(f"<div class='vrow'><span class='prm'><span class='prt'>{name}</span>"
                    f"<span class='prsub'>Won {won} of {n} ({won / n * 100:.0f}%)</span></span>"
                    f"<span class='prr'><b class='{'won' if pnl >= 0 else 'lost'}'>{_money(pnl)}</b>"
-                   "<span class='prsub'>a share in all</span></span></div>")
+                   "<span class='prsub'>total</span></span></div>")
     out.append(f"</div><p class='muted'>{n} finished pair{'s' if n != 1 else ''} over {span} "
                f"day{'s' if span != 1 else ''}" + (f" · {d['open']} waiting" if d.get("open") else "")
                + ".</p></div>")
@@ -2192,13 +2246,13 @@ def render_pinnacle_practice(g, cfg):
         if not d["n"]:
             continue
         span = days_tracked(d)
-        ahead = d["win_rate"] > d["break_even"]
-        tag = f"<span class='{'won' if ahead else 'lost'}'>{'Beating' if ahead else 'Not beating'} its price</span>"
+        ahead = (d["pnl"] or 0) > 0   # Dec 7: the label goes by money after fees, not win rate
+        tag = f"<span class='{'won' if ahead else 'lost'}'>{'Ahead' if ahead else 'Behind'} after fees</span>"
         out.append(f"<div class='vrow'><span class='prm'><span class='prt'>{E(lg)}</span>"
                    f"<span class='prsub'>Won {d['won']} of {d['n']} ({d['win_rate'] * 100:.0f}%) · needs "
                    f"{d['break_even'] * 100:.0f}% to break even · {span} day{'s' if span != 1 else ''}"
                    + (f" · {d['open']} waiting" if d["open"] else "") + "</span></span>"
-                   f"<span class='prr'>{tag}<span class='prsub'>{_money(d['pnl'])} a share in all</span></span></div>")
+                   f"<span class='prr'>{tag}<span class='prsub'>{_money(d['pnl'])} total</span></span></div>")
     out.append("</div></div>")
     return "".join(out)
 
