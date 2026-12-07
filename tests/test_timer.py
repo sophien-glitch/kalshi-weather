@@ -1,5 +1,4 @@
-"""The update timer (timer/) must fire just before GitHub's backup schedule,
-for the same hours, so the backup's gate can tell the update already started."""
+"""The update timer (timer/) must fire just before GitHub's schedule, for the same hours."""
 import tomllib
 import unittest
 from pathlib import Path
@@ -20,7 +19,6 @@ class TimerSchedule(unittest.TestCase):
         wf = yaml.safe_load((ROOT / ".github" / "workflows" / "kalshi.yml").read_text())
         on = wf.get("on", wf.get(True))
         self.github = [c["cron"] for c in on["schedule"]]
-        self.inputs = on["workflow_dispatch"]["inputs"]
 
     def test_same_hours_three_minutes_earlier(self):
         self.assertEqual(len(self.timer), len(self.github))
@@ -29,10 +27,6 @@ class TimerSchedule(unittest.TestCase):
             gm, gh, grest = _fields(g)
             self.assertEqual((th, trest), (gh, grest))
             self.assertEqual(gm - tm, 3)
-
-    def test_timer_input_exists(self):
-        self.assertIn("timer", self.inputs)
-        self.assertIs(self.inputs["timer"]["default"], False)
 
     def test_timer_only_starts_the_update_workflow(self):
         js = (ROOT / "timer" / "index.js").read_text()
