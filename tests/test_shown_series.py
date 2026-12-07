@@ -18,8 +18,27 @@ class ShownSeries(unittest.TestCase):
 
     def test_other_yes_props_still_hidden(self):
         for t in ("KXNBAREB-26DEC06SASSAC-SASCASTLE5-6", "KXNBAAST-26DEC06SASSAC-SASCASTLE5-4",
-                  "KXNBA3PT-26DEC06SASSAC-SASCASTLE5-2", "KXNFLRECYDS-26DEC06KCLAR-KCKELCE87-50"):
+                  "KXNFLRECYDS-26DEC06KCLAR-KCKELCE87-50"):
             self.assertTrue(is_hidden(self.pick(t), self.cfg), t)
+
+    def test_threes_yes_75_and_up_shown(self):
+        p = self.pick("KXNBA3PT-26DEC06SASSAC-SASCASTLE5-2")
+        for price in (0.75, 0.82, 0.95):
+            p["price"] = price
+            self.assertFalse(is_hidden(p, self.cfg), price)
+        n, _limit, _exp = order_plan(p, self.cfg, "pick")
+        self.assertEqual(n, 1)
+
+    def test_threes_yes_under_75_hidden(self):
+        p = self.pick("KXNBA3PT-26DEC06SASSAC-SASCASTLE5-2")
+        for price in (0.74, 0.6, 0.4):
+            p["price"] = price
+            self.assertTrue(is_hidden(p, self.cfg), price)
+
+    def test_list_form_still_works(self):
+        cfg = dict(self.cfg, picks=dict(self.cfg["picks"], shown_series={"props-yes": ["KXNBAPTS"]}))
+        self.assertFalse(is_hidden(self.pick("KXNBAPTS-26DEC06SASSAC-SASCASTLE5-20"), cfg))
+        self.assertTrue(is_hidden(self.pick("KXNBA3PT-26DEC06SASSAC-SASCASTLE5-2"), cfg))
 
     def test_weather_still_hidden(self):
         self.assertTrue(is_hidden(self.pick("KXHIGHNY-26DEC06-B50", category="weather"), self.cfg))
