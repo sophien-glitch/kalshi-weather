@@ -39,7 +39,9 @@ jobs:
     timeout-minutes: 45 # Dec 6: busy NFL Saturdays ran past 20; Dec 7: updates neared 30
     steps:
       # A scheduled try stops here when this hour's update (this half hour's, 00-04 UTC)
-      # already started before it, from an earlier try, a manual run or a bets.csv push.
+      # already started before it, from an earlier try, a manual run or a bets.csv push,
+      # on the same code. After a code change a try still runs, since a waiting run with
+      # the new code can be bumped by a try (only one run waits at a time).
       - name: Already updated this hour?
         if: github.event_name == 'schedule'
         env:
@@ -54,7 +56,7 @@ jobs:
           fi
           since=$(date -u -d "@$slot" +%Y-%m-%dT%H:%M:%SZ)
           n=$(gh api "$R/workflows/kalshi.yml/runs?per_page=30&created=>=$since" \
-            --jq "[.workflow_runs[] | select(.id != $GITHUB_RUN_ID and .created_at < \"$mine\")
+            --jq "[.workflow_runs[] | select(.id != $GITHUB_RUN_ID and .created_at < \"$mine\" and .head_sha == \"$GITHUB_SHA\")
                   | select(.conclusion != \"cancelled\" and .conclusion != \"startup_failure\" and .conclusion != \"skipped\")]
                   | length") || n=0
           if [ "${n:-0}" -gt 0 ]; then
