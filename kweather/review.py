@@ -148,7 +148,58 @@ def brier_rows(db, cfg=None):
                              WHERE e.category='weather' AND e.side='yes' AND t.result IN ('yes','no')""")]
 
 
+def _probe_q(db, out):
+    """TEMP probe (app practice picks only, no account data)."""
+    def rows(sql, args=()):
+        try:
+            return db.q(sql, args)
+        except Exception as e:
+            out(f"PROBE err {e}")
+            return []
+    base = "FROM picks WHERE result IN ('won','lost')"
+    for label, extra in (("all", ""), ("since1130", " AND created_at >= '2026-11-30'")):
+        for r in rows(f"""SELECT substr(ticker,1,instr(ticker,'-')-1) ser, COUNT(*) n, SUM(result='won') w,
+                          SUM(price) imp, SUM(pnl_dollars) pnl, AVG(stake) st, MIN(created_at) a, MAX(created_at) b
+                          {base} AND category='props' AND side='yes'{extra} GROUP BY 1 ORDER BY n DESC"""):
+            out(f"PROBE yes {label} {r['ser']} n={r['n']} w={r['w']} imp={r['imp']:.1f} pnl={r['pnl']:+.2f} st={r['st']:.1f} {r['a'][:10]}..{r['b'][:10]}")
+    for r in rows(f"""SELECT substr(created_at,1,10) d, COUNT(*) n, SUM(result='won') w, SUM(price) imp, SUM(pnl_dollars) pnl
+                      {base} AND category='props' AND side='yes' GROUP BY 1 ORDER BY 1"""):
+        out(f"PROBE yesday {r['d']} n={r['n']} w={r['w']} imp={r['imp']:.1f} pnl={r['pnl']:+.2f}")
+    for r in rows(f"""SELECT CASE WHEN price<0.6 THEN 'a<60' WHEN price<0.75 THEN 'b60-75' WHEN price<0.85 THEN 'c75-85'
+                      ELSE 'd85+' END band, substr(ticker,1,instr(ticker,'-')-1) ser, COUNT(*) n, SUM(result='won') w,
+                      SUM(price) imp, SUM(pnl_dollars) pnl {base} AND category='props' AND side='yes'
+                      GROUP BY 1,2 HAVING n>=5 ORDER BY 2,1"""):
+        out(f"PROBE yesband {r['ser']} {r['band']} n={r['n']} w={r['w']} imp={r['imp']:.1f} pnl={r['pnl']:+.2f}")
+    # weather
+    for r in rows(f"""SELECT model_version mv, side, COUNT(*) n, SUM(result='won') w, SUM(price) imp, SUM(prob) pr,
+                      SUM(pnl_dollars) pnl, MIN(created_at) a, MAX(created_at) b {base} AND category='weather'
+                      GROUP BY 1,2 ORDER BY a"""):
+        out(f"PROBE wx {r['mv']} {r['side']} n={r['n']} w={r['w']} imp={r['imp']:.1f} app={r['pr']:.1f} pnl={r['pnl']:+.2f} {r['a'][:10]}..{r['b'][:10]}")
+    for r in rows(f"""SELECT city, COUNT(*) n, SUM(result='won') w, SUM(price) imp, SUM(prob) pr, SUM(pnl_dollars) pnl
+                      {base} AND category='weather' GROUP BY 1"""):
+        out(f"PROBE wxcity {r['city']} n={r['n']} w={r['w']} imp={r['imp']:.1f} app={r['pr']:.1f} pnl={r['pnl']:+.2f}")
+    for r in rows(f"""SELECT CASE WHEN substr(created_at,1,10) < market_date THEN 'daybefore' ELSE 'sameday' END lead,
+                      side, COUNT(*) n, SUM(result='won') w, SUM(price) imp, SUM(prob) pr, SUM(pnl_dollars) pnl
+                      {base} AND category='weather' GROUP BY 1,2"""):
+        out(f"PROBE wxlead {r['lead']} {r['side']} n={r['n']} w={r['w']} imp={r['imp']:.1f} app={r['pr']:.1f} pnl={r['pnl']:+.2f}")
+    for r in rows(f"""SELECT CASE WHEN price<0.2 THEN 'a<20' WHEN price<0.4 THEN 'b20-40' WHEN price<0.6 THEN 'c40-60'
+                      WHEN price<0.8 THEN 'd60-80' ELSE 'e80+' END band, side, COUNT(*) n, SUM(result='won') w,
+                      SUM(price) imp, SUM(prob) pr, SUM(pnl_dollars) pnl {base} AND category='weather' GROUP BY 1,2"""):
+        out(f"PROBE wxband {r['band']} {r['side']} n={r['n']} w={r['w']} imp={r['imp']:.1f} app={r['pr']:.1f} pnl={r['pnl']:+.2f}")
+    # all evaluated weather ranges (not just picks): app vs Kalshi accuracy by lead, settled
+    for r in rows("""SELECT CASE WHEN substr(e.evaluated_at,1,10) < e.market_date THEN 'daybefore' ELSE 'sameday' END lead,
+                     COUNT(*) n, AVG((CASE WHEN e.side='yes' THEN e.prob ELSE 1-e.prob END - (s.result='yes'))*
+                                     (CASE WHEN e.side='yes' THEN e.prob ELSE 1-e.prob END - (s.result='yes'))) ba,
+                     AVG((CASE WHEN e.side='yes' THEN e.price ELSE 1-e.price END - (s.result='yes'))*
+                         (CASE WHEN e.side='yes' THEN e.price ELSE 1-e.price END - (s.result='yes'))) bk
+                     FROM evaluations e JOIN settlements s ON s.ticker=e.ticker
+                     WHERE e.category='weather' AND e.price IS NOT NULL AND e.prob IS NOT NULL
+                       AND e.evaluated_at >= '2026-11-28' GROUP BY 1"""):
+        out(f"PROBE wxbrier {r['lead']} n={r['n']} app={r['ba']:.4f} kalshi={r['bk']:.4f}")
+
+
 def run_review(db, cfg, out=print):
+    _probe_q(db, out)
     out("=== Scorecard ===")
     truth = weather_truth(db)
     out(f"Weather days with a known high: {len(truth)}")
