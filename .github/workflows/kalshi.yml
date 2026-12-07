@@ -10,10 +10,10 @@ on:
     # in winter (EST), so late games and the bets you place on them show up the
     # same night. Plus a second run each hour 00:00-04:00 UTC (7-11 PM ET), when
     # most games are on. In summer (EDT) everything lands an hour later.
-    # Minutes 5 and 35 avoid GitHub's busiest moments; scheduled runs can still
-    # start late. About 25 runs a day, roughly 1,500 Actions minutes a month.
-    - cron: "5 11-23,0-6 * * *"
-    - cron: "35 0-4 * * *"
+    # GitHub skips some scheduled runs on busy days (4 of 10 on Dec 7), so it tries
+    # 4 times an hour. The first try that starts does the update; later tries in the
+    # same hour (half hour from 7-11 PM ET) see that and cancel themselves in seconds.
+    - cron: "7,22,37,52 11-23,0-6 * * *"
   workflow_dispatch: # the "Run workflow" button on the Actions tab
     inputs:
       scorecard_only:
@@ -38,6 +38,31 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45 # Dec 6: busy NFL Saturdays ran past 20; Dec 7: updates neared 30
     steps:
+      # A scheduled try stops here when this hour's update (this half hour's, 00-04 UTC)
+      # already started before it, from an earlier try, a manual run or a bets.csv push.
+      - name: Already updated this hour?
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          R="repos/$GITHUB_REPOSITORY/actions"
+          mine=$(gh api "$R/runs/$GITHUB_RUN_ID" --jq .created_at) || exit 0
+          t=$(date -u -d "$mine" +%s)
+          slot=$(( t / 3600 * 3600 ))
+          if [ "$(date -u -d "@$t" +%H)" -le 4 ] && [ "$(date -u -d "@$t" +%M)" -ge 30 ]; then
+            slot=$(( slot + 1800 ))
+          fi
+          since=$(date -u -d "@$slot" +%Y-%m-%dT%H:%M:%SZ)
+          n=$(gh api "$R/workflows/kalshi.yml/runs?per_page=30&created=>=$since" \
+            --jq "[.workflow_runs[] | select(.id != $GITHUB_RUN_ID and .created_at < \"$mine\")
+                  | select(.conclusion != \"cancelled\" and .conclusion != \"startup_failure\" and .conclusion != \"skipped\")]
+                  | length") || n=0
+          if [ "${n:-0}" -gt 0 ]; then
+            echo "This hour's update already started (since $since), so this try stops."
+            gh api -X POST "$R/runs/$GITHUB_RUN_ID/cancel" > /dev/null && sleep 300
+          fi
+          echo "First try this hour: updating."
+
       - uses: actions/checkout@v7
 
       - uses: actions/setup-python@v7
