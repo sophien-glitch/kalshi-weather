@@ -116,7 +116,7 @@ class EndToEnd(unittest.TestCase):
             self.assertTrue(logged)  # the demo's mispriced game
             self.assertFalse({r["ticker"] for r in logged} - {r["ticker"] for r in db.q("SELECT ticker FROM evaluations")})
             path, g = write_digest(db, cfg, os.path.join(d, "p.html"))
-            self.assertIn("Pinnacle check, practice only", open(path).read())
+            self.assertIn("<b>Pinnacle check</b>", open(path).read())
             self.assertTrue(pin_calls)
 
     def test_off_means_no_extra_credit(self):
