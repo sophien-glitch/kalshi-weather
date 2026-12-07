@@ -22,6 +22,9 @@ class ScheduleTries(unittest.TestCase):
         self.assertEqual(first["if"], "github.event_name == 'schedule'")
         self.assertIn('.created_at < \\"$mine\\"', first["run"])
         self.assertIn("/cancel", first["run"])
+        # Dec 7: a try bumped a waiting manual run with new code, then stopped itself because an
+        # older run had started that hour. Only a run on the same code counts now.
+        self.assertIn('.head_sha == \\"$GITHUB_SHA\\"', first["run"])
 
     def test_no_extra_jobs(self):
         # A separate gate job made a scheduled run fail to start on Dec 7.
