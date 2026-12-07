@@ -75,3 +75,34 @@ class RecordOrder(unittest.TestCase):
         self.assertIn("<details class='fold2 ptest'><summary><b>Hourly weather</b><span>Nothing finished yet", r)
         self.assertIn("<summary><b>Pinnacle check</b><span>1 finished · +$0.27 total, ahead after fees", r)
         self.assertNotIn("<div class='lbl'>Cut picks, practice only</div>", r)
+
+
+class WholeSiteUX(unittest.TestCase):
+    """Dec 7 Laws of UX pass on My bets and Combos: short intros, one name for each kind of
+    result, and an empty Combos state that says when to look again."""
+
+    @classmethod
+    def setUpClass(cls):
+        subprocess.run([sys.executable, os.path.join(ROOT, "run.py"), "demo"], cwd=ROOT,
+                       check=True, capture_output=True)
+        cls.page = open(os.path.join(ROOT, "output", "demo.html")).read()
+
+    def test_my_bets_intro_is_one_line(self):
+        self.assertIn("Prices refresh every minute; new bets show at the next update.", self.page)
+        self.assertNotIn("Every bet in your Kalshi account that isn't over yet", self.page)
+
+    def test_same_names_on_my_bets_and_record(self):
+        self.assertNotIn("Following app picks", self.page)
+        self.assertNotIn("Your own calls", self.page)
+        self.assertIn("App picks you bet", self.page)
+
+    def test_combos_intro_folds(self):
+        p = self.page
+        a = p.index("<section id='combos'")
+        combos = p[a:p.index("</section>", a)]
+        self.assertIn("Combos built from legs the app likes", combos)
+        fold = combos.index("How to read these, and the limits")
+        self.assertGreater(combos.index("rarely beat their price"), fold)
+
+    def test_empty_combos_say_when(self):
+        self.assertIn("Combos are built from the day's picks, so they come with them.", self.page)
