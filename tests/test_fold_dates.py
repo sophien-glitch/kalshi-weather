@@ -33,9 +33,11 @@ class TickerDates(unittest.TestCase):
 
 
 class Folding(unittest.TestCase):
-    def test_page_script_folds_sections_days_and_remembers(self):
-        for bit in ("section>h2", "h3.sech", ".day>h3.dayh", "kw-shut-v1", "aria-expanded"):
+    def test_page_script_folds_days_and_remembers(self):
+        # Dec 7: each tab is its own screen, so screen titles (section>h2) no longer fold.
+        for bit in ("h3.sech", ".day>h3.dayh", "kw-shut-v1", "aria-expanded"):
             self.assertIn(bit, FOLD_JS)
+        self.assertNotIn("'section>h2", FOLD_JS)
 
 
 if __name__ == "__main__":

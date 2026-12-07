@@ -36,8 +36,9 @@ class OrderPlan(unittest.TestCase):
 
     def test_words(self):
         self.assertEqual(order_words(3, 84, "At the event start"),
-                         "Shares 3 · Limit 84¢ · Expires At the event start")
-        self.assertEqual(order_words(1, 40, None), "Shares 1 · Limit 40¢")
+                         "3 shares · limit 84¢ · expires at the event start")
+        self.assertEqual(order_words(1, 40, None), "1 share · limit 40¢")
+        self.assertEqual(order_words(3, 84), "3 shares · limit 84¢")
 
 
 if __name__ == "__main__":

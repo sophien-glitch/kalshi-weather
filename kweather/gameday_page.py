@@ -79,11 +79,16 @@ def render_gameday(g):
          "not a pick.</p><p class='gstamp' id='gdstamp'></p>"
          "<div id='gdroot'>"]
     if not data or not (data.get("bets") or data.get("combos") or data.get("weather")):
+        # Dec 7 (UX): with nothing to show, the legend and the fine print were most of the screen.
         h.append("<div class='gcard'><b>No games with your bets right now.</b><p class='gplain'>"
                  "When you have an open sports or weather bet, its game shows here with the score and "
-                 "how the bet is tracking.</p></div>")
-    else:
-        h.append("<div class='gcard'><p class='gplain'>Loading scores…</p></div>")
+                 "how the bet is tracking.</p></div></div>")
+        if data:
+            blob = json.dumps(data, default=str).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+            h.append(f"<script type='application/json' id='gddata'>{blob}</script>")
+        h.append("</section>")
+        return "".join(h)
+    h.append("<div class='gcard'><p class='gplain'>Loading scores…</p></div>")
     h.append("</div>"
              f"<details class='ghow'><summary>What these mean</summary><div class='glegend'>{legend}</div>"
              "<p class='gplain'>Player bets compare the stat so far with the line, assuming the rest of the game "

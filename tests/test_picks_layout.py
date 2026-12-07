@@ -65,7 +65,7 @@ class RecordOrder(unittest.TestCase):
 
     def test_results_before_practice_tests(self):
         r = self.rec
-        tests = r.index("<div class='lbl'>Practice tests</div>")
+        tests = r.index("<b>Practice tests · ")
         self.assertLess(r.index("You vs the app"), tests)
         self.assertLess(r.index("Latest results"), tests)
         self.assertLess(tests, r.index("Is the math honest?"))
@@ -106,3 +106,87 @@ class WholeSiteUX(unittest.TestCase):
 
     def test_empty_combos_say_when(self):
         self.assertIn("Combos are built from the day's picks, so they come with them.", self.page)
+
+
+class VisualUX(unittest.TestCase):
+    """Dec 7, from Sophie's full-page screenshot: folds look tappable, labels are readable, pick rows
+    are three lines, each tab is its own screen, and Record opens on results only."""
+
+    @classmethod
+    def setUpClass(cls):
+        subprocess.run([sys.executable, os.path.join(ROOT, "run.py"), "demo"], cwd=ROOT,
+                       check=True, capture_output=True)
+        cls.page = open(os.path.join(ROOT, "output", "demo.html")).read()
+
+    def test_every_fold_has_a_chevron(self):
+        self.assertIn("details>summary::after{", self.page)
+        self.assertIn("details[open]>summary::after{transform:rotate(-135deg)", self.page)
+        self.assertIn("details.more{background:var(--card);border:1px solid var(--line)", self.page)
+
+    def test_section_labels_are_big_and_dark(self):
+        css = self.page[self.page.index(".lbl{"):]
+        css = css[:css.index("}")]
+        self.assertNotIn("uppercase", css)
+        self.assertIn("color:var(--ink)", css)
+
+    def test_pick_rows_are_three_lines_without_expiry(self):
+        p = self.page
+        a = p.index("<summary class='prs'><span class='prm'><span class='prt'>")
+        row = p[a:p.index("</summary>", a)]
+        self.assertLess(row.index("class='prt'"), row.index("class='prk'"))
+        self.assertLess(row.index("class='prk'"), row.index("class='prl3'"))
+        self.assertIn("limit", row)
+        self.assertIn("edge", row)
+        self.assertNotIn("Expires", row)
+        self.assertNotIn("xpires", p[p.index("id='picks'"):p.index("How picks work")])
+
+    def test_sort_and_fold_in_a_menu(self):
+        p = self.page
+        self.assertIn("<details class='menu'><summary>Sort: <span class='msort'>Game time</span>", p)
+        menu = p[p.index("<details class='menu'>"):]
+        self.assertLess(menu.index("class='sortbar'"), menu.index("</details>"))
+
+    def test_tabs_are_screens(self):
+        p = self.page
+        self.assertIn("x.hidden=x!==s", p)
+        self.assertNotIn("function onScroll", p)
+        # without scripts (the emailed copy) every section still shows
+        for sec in ("picks", "gameday", "mine", "record"):
+            self.assertIn(f"<section id='{sec}'>", p)
+        self.assertNotIn("<section id='mine' hidden", p)
+
+    def test_game_day_has_no_legend_without_games(self):
+        p = self.page
+        gd = p[p.index("<section id='gameday'>"):]
+        gd = gd[:gd.index("</section>")]
+        self.assertIn("No games with your bets right now", gd)
+        self.assertNotIn("What these mean", gd)
+
+    def test_record_opens_on_results(self):
+        r = self.page[self.page.index("<section id='record'>"):]
+        self.assertIn("<b>What to trust</b>", r)
+        self.assertIn("<b>Still waiting · ", r)
+        self.assertNotIn("<div class='lbl'>What to trust</div>", r)
+        self.assertLess(r.index("Latest results"), r.index("<b>What to trust</b>"))
+
+
+class LongTermBets(unittest.TestCase):
+    def test_far_off_bets_fold(self):
+        from datetime import date
+        from kweather.digest import render_open_bets
+
+        def row(tk, kind):
+            return {"ticker": tk, "side": "yes", "contracts": 2, "price": 0.4, "status": "open",
+                    "followed_pick": 0, "fees": 0.02, "kind": kind, "title": tk, "label": "", "legs": None,
+                    "day": None, "last_at": None, "pnl": None}
+        rows = [row("KXNBAGAME-26DEC08BOSNYK-BOS", "sports"), row("KXNBAMVP-27-SGA", "other"),
+                row("KXNFLGAME-26DEC28NYGPHI-PHI", "sports")]
+        b = {"rows": rows, "advice": {}, "updated_at": None}
+        dates = {"KXNBAGAME-26DEC08BOSNYK-BOS": "2026-12-08", "KXNFLGAME-26DEC28NYGPHI-PHI": "2026-12-28"}
+        h = render_open_bets(b, dates, date(2026, 12, 7))
+        self.assertIn("Tonight and this week <span>1</span>", h)
+        self.assertIn("Long-term bets · 2</summary>", h)
+        fold = h[h.index("Long-term bets"):]
+        self.assertIn("KXNBAMVP-27-SGA", fold)
+        self.assertIn("KXNFLGAME-26DEC28NYGPHI-PHI", fold)
+        self.assertNotIn("KXNBAGAME-26DEC08BOSNYK-BOS", fold)
