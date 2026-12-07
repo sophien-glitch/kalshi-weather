@@ -2257,6 +2257,56 @@ def render_pinnacle_practice(g, cfg):
     return "".join(out)
 
 
+def _money_word(pnl):
+    return f"{_money(pnl)} total, {'ahead' if (pnl or 0) > 0 else 'behind'} after fees"
+
+
+def _practice_headline(name, g):
+    """One plain line for a practice test's folded row: how it's doing in money after fees."""
+    if name == "cut":
+        rows = [d for d in (g.get("cut") or {}).values() if d.get("n")]
+        n, pnl = sum(d["n"] for d in rows), sum(d["pnl"] or 0 for d in rows)
+    elif name == "pinnacle":
+        rows = [d for d in (g.get("pinnacle") or {}).values() if d.get("n")]
+        n, pnl = sum(d["n"] for d in rows), sum(d["pnl"] or 0 for d in rows)
+    elif name == "safer":
+        d = g.get("safer") or {}
+        n = d.get("n") or 0
+        if n:
+            return (f"{n} finished pairs · safer line {_money(d.get('safer_pnl'))}, "
+                    f"app's line {_money(d.get('pick_pnl'))} total")
+        pnl = 0
+    elif name == "waiting":
+        d = g.get("waitp") or {}
+        n = d.get("n") or 0
+        if n:
+            x = d.get("through") or {}
+            return (f"{n} finished · waiting order {_money(x.get('pnl'))}, buying at the price "
+                    f"{_money(d.get('now_pnl'))} total")
+        pnl = 0
+    elif name == "hourly":
+        d = g.get("hourlyp") or {}
+        n, pnl = d.get("n") or 0, d.get("pnl") or 0
+    elif name == "sure5":
+        d = g.get("sure5") or {}
+        n, pnl = d.get("n") or 0, d.get("pnl") or 0
+    else:
+        return ""
+    if not n:
+        return "Nothing finished yet"
+    return f"{n} finished · {_money_word(pnl)}"
+
+
+def _fold_practice(html, line):
+    """A practice card folded to one row: its name and a one-line headline; tap to open."""
+    import re as _re
+    m = _re.match(r"<div class='lbl'>(.*?)</div>", html)
+    name, body = (m.group(1), html[m.end():]) if m else ("Practice test", html)
+    name = _re.sub(r",? practice only$", "", name)
+    return (f"<details class='fold2 ptest'><summary><b>{name}</b>"
+            + (f"<span>{E(line)}</span>" if line else "") + f"</summary>{body}</details>")
+
+
 def render_practice(g, cfg):
     """Record: the app's practice total, what to trust, you against the app, the latest
     results, and two folds for the math checks and the experiments."""
@@ -2279,33 +2329,6 @@ def render_practice(g, cfg):
     card = render_report_card(g, cfg)
     if card:
         out.append("<div class='lbl'>What to trust</div>" + card)
-    cutb = render_cut_practice(g, cfg)
-    if cutb:
-        out.append(cutb)
-    saferb = render_safer_practice(g, cfg)
-    if saferb:
-        out.append(saferb)
-    try:
-        waitb = render_waiting_practice(g, cfg)
-    except Exception:
-        waitb = ""   # a practice card never stops the page from publishing
-    if waitb:
-        out.append(waitb)
-    try:
-        hourb = render_hourly_practice(g, cfg)
-    except Exception:
-        hourb = ""   # a practice card never stops the page from publishing
-    if hourb:
-        out.append(hourb)
-    try:
-        sure5b = render_sure5_practice(g, cfg)
-    except Exception:
-        sure5b = ""   # a practice card never stops the page from publishing
-    if sure5b:
-        out.append(sure5b)
-    pinb = render_pinnacle_practice(g, cfg)
-    if pinb:
-        out.append(pinb)
     out.append(_record_mine(g, cfg))
     if t["n"]:
         out.append("<div class='lbl'>Latest results</div><div class='card list'>")
@@ -2331,6 +2354,24 @@ def render_practice(g, cfg):
                    + "".join(_pick_card(p, cfg, today, g.get("mine"), long_shot=p["prob"] < cut, weak=True)
                              for p in sorted(hid, key=lambda p: -p["ev_cents"]))
                    + "</div></details>")
+    # Dec 7 (Laws of UX review): your own results come first; the practice tests follow, one line
+    # each, tap to open, so six long cards don't bury them.
+    tests = []
+    for name, fn in (("cut", render_cut_practice), ("safer", render_safer_practice),
+                     ("waiting", render_waiting_practice), ("hourly", render_hourly_practice),
+                     ("sure5", render_sure5_practice), ("pinnacle", render_pinnacle_practice)):
+        try:
+            html = fn(g, cfg)
+        except Exception:
+            html = ""   # a practice card never stops the page from publishing
+        if html:
+            try:
+                line = _practice_headline(name, g)
+            except Exception:
+                line = ""
+            tests.append(_fold_practice(html, line))
+    if tests:
+        out.append("<div class='lbl'>Practice tests</div>" + "".join(tests))
     math = [render_closing(g)]
     if t["n"]:
         pnl = t["pnl"] or 0

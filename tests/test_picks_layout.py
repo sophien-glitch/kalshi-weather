@@ -51,3 +51,27 @@ class WhenPicksCome(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RecordOrder(unittest.TestCase):
+    """Dec 7 Laws of UX review: your results come before the practice tests, which fold to one line."""
+
+    @classmethod
+    def setUpClass(cls):
+        subprocess.run([sys.executable, os.path.join(ROOT, "run.py"), "demo"], cwd=ROOT,
+                       check=True, capture_output=True)
+        p = open(os.path.join(ROOT, "output", "demo.html")).read()
+        cls.rec = p[p.index("id='record'"):]
+
+    def test_results_before_practice_tests(self):
+        r = self.rec
+        tests = r.index("<div class='lbl'>Practice tests</div>")
+        self.assertLess(r.index("You vs the app"), tests)
+        self.assertLess(r.index("Latest results"), tests)
+        self.assertLess(tests, r.index("Is the math honest?"))
+
+    def test_each_test_folds_to_one_line(self):
+        r = self.rec
+        self.assertIn("<details class='fold2 ptest'><summary><b>Hourly weather</b><span>Nothing finished yet", r)
+        self.assertIn("<summary><b>Pinnacle check</b><span>1 finished · +$0.27 total, ahead after fees", r)
+        self.assertNotIn("<div class='lbl'>Cut picks, practice only</div>", r)
