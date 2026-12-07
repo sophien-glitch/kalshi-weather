@@ -79,6 +79,9 @@ def summarize(up, g):
         print(f"Combos: {co['scanned']} scanned, {co['priced']} priced, {co['same_game']} same-game, "
               f"{co['picks']} pick(s)" + (f", Kalshi's Yes typically {co['markup']:.2f}x the legs"
                                           if co.get("markup") else ""))
+    wp = up.counts.get("_waiting_practice")
+    if wp:
+        print(f"Waiting-order practice: {wp} prop pick(s) checked against Kalshi's trade history")
     s = up.counts.get("_settled")
     if s:
         print(f"Results: {s['ranges_recorded']} ranges settled, {s['picks_graded']} practice bet(s) graded")

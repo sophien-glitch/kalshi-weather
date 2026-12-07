@@ -190,7 +190,12 @@ def gather(db, cfg):
         sure = sure_things(db, rid, cfg, hidden_kinds(cfg))
     except Exception:
         sure = []
-    return {"closing": closing_grade, "safer": safer, "sure5": sure5, "paused": paused, "proven": proven, "cut": cut, "cut_back": cut_back, "pinnacle": pin, "likely_winners": lwin, "sure_things": sure, "orders": orders, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
+    try:
+        from .waiting_practice import waiting_stats
+        waitp = waiting_stats(db, float(cfg["picks"].get("fee_rate", 0.07)))
+    except Exception:
+        waitp = {}
+    return {"closing": closing_grade, "waitp": waitp, "safer": safer, "sure5": sure5, "paused": paused, "proven": proven, "cut": cut, "cut_back": cut_back, "pinnacle": pin, "likely_winners": lwin, "sure_things": sure, "orders": orders, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
             "results": results, "totals": totals, "open": open_n, "calibration": calibration(db),
             "bets": bets, "by_cat": by_cat, "by_kind": by_kind, "by_band": by_band, "my_combos": my_combos, "odds_meta": odds_meta,
             "closest": closest, "mine": mine, "waiting": waiting, "earlier": earlier, "starts": starts,
@@ -1978,6 +1983,48 @@ def _day_span(d):
         return 1
 
 
+def render_waiting_practice(g, cfg):
+    """Record: the waiting-order test (waiting_practice.py). Each prop pick is also tried as an
+    order a couple of cents under the price, left until the game starts."""
+    wc = ((cfg.get("picks") or {}).get("waiting_practice")) or {}
+    if not wc.get("enabled"):
+        return ""
+    under = int(wc.get("under_cents", 2))
+    d = g.get("waitp") or {}
+    out = ["<div class='lbl'>Waiting orders, practice only</div><div class='card'>",
+           f"<p class='plain'>Since Dec 7, each player prop pick is also tried as an order {under}¢ under "
+           "Kalshi's price, left until the game starts. Kalshi's trade history shows whether it would have "
+           "filled. Nobody can see where an order sits in line, so there are two counts: <b>Any trade</b> "
+           "counts it filled if anything traded at its price, and <b>Traded through</b> only if a trade went "
+           "1¢ past it, which would have reached it for sure. Each is compared with buying those same picks "
+           "at the price, 1 share each after the fee. Give it about 100 finished picks.</p>"]
+    n = d.get("n") or 0
+    if not n:
+        waiting = d.get("open") or 0
+        out.append(f"<p class='plain'>Nothing finished yet. {waiting} waiting.</p></div>"
+                   if waiting else "<p class='plain'>Nothing logged yet.</p></div>")
+        return "".join(out)
+    out.append("<div class='list'>")
+    out.append(f"<div class='vrow'><span class='prm'><span class='prt'>Buy at the price</span>"
+               f"<span class='prsub'>All {n}: won {d['now_won']}</span></span>"
+               f"<span class='prr'><b class='{'won' if d['now_pnl'] >= 0 else 'lost'}'>{_money(d['now_pnl'])}</b>"
+               "<span class='prsub'>a share in all</span></span></div>")
+    for key, name in (("any", "Any trade"), ("through", "Traded through")):
+        x = d[key]
+        f = x["filled"]
+        sub = (f"Filled {f} of {n}, won {x['won']}. Same picks bought at the price: {_money(x['now_pnl'])}"
+               if f else f"Filled 0 of {n}")
+        out.append(f"<div class='vrow'><span class='prm'><span class='prt'>Waiting order, {name.lower()}</span>"
+                   f"<span class='prsub'>{E(sub)}</span></span>"
+                   f"<span class='prr'><b class='{'won' if x['pnl'] >= 0 else 'lost'}'>{_money(x['pnl'])}</b>"
+                   "<span class='prsub'>a share in all</span></span></div>")
+    span = _day_span(d)
+    out.append(f"</div><p class='muted'>{n} finished pick{'s' if n != 1 else ''} over {span} "
+               f"day{'s' if span != 1 else ''}" + (f" · {d['open']} waiting" if d.get("open") else "")
+               + ".</p></div>")
+    return "".join(out)
+
+
 def render_safer_practice(g, cfg):
     """Record: the safer-line test. Each No prop pick is also logged at the next safer line on
     the same player and stat, 1 share each after the fee, so the two can be compared."""
@@ -2144,6 +2191,12 @@ def render_practice(g, cfg):
     saferb = render_safer_practice(g, cfg)
     if saferb:
         out.append(saferb)
+    try:
+        waitb = render_waiting_practice(g, cfg)
+    except Exception:
+        waitb = ""   # a practice card never stops the page from publishing
+    if waitb:
+        out.append(waitb)
     try:
         sure5b = render_sure5_practice(g, cfg)
     except Exception:
