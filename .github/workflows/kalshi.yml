@@ -111,12 +111,30 @@ jobs:
             echo "yes=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Upload weekly database backup
+      # The backup holds your own bets, and a public repo's downloads can be opened by anyone
+      # signed in to GitHub, so it's locked with your Kalshi private key (the repository secret)
+      # first. To open one: openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:KALSHI_PRIVATE_KEY
+      #   -in weather.db.enc -out weather.db   (with your Kalshi private key in KALSHI_PRIVATE_KEY)
+      - name: Lock the weekly database backup
+        id: lock
         if: steps.weekly.outputs.yes == 'true'
+        env:
+          KALSHI_PRIVATE_KEY: ${{ secrets.KALSHI_PRIVATE_KEY }}
+        run: |
+          if [ -z "$KALSHI_PRIVATE_KEY" ] || [ ! -f data/weather.db ]; then
+            echo "No Kalshi key or no database, so no backup this week."
+            exit 0
+          fi
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:KALSHI_PRIVATE_KEY \
+            -in data/weather.db -out "$RUNNER_TEMP/weather.db.enc"
+          echo "yes=true" >> "$GITHUB_OUTPUT"
+
+      - name: Upload weekly database backup (locked)
+        if: steps.lock.outputs.yes == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: weather-db-${{ github.run_id }}
-          path: data/weather.db
+          path: ${{ runner.temp }}/weather.db.enc
           retention-days: 14
 
       - name: Prepare the page
