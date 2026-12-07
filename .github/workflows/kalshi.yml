@@ -11,13 +11,20 @@ on:
     # same night. Plus a second run each hour 00:00-04:00 UTC (7-11 PM ET), when
     # most games are on. In summer (EDT) everything lands an hour later.
     # Minutes 5 and 35 avoid GitHub's busiest moments; scheduled runs can still
-    # start late. About 25 runs a day, roughly 1,500 Actions minutes a month.
+    # start late, and on busy days GitHub skips some (4 of 10 on Dec 7). So the
+    # update timer (timer/, a Cloudflare Worker) starts each update 3 minutes
+    # earlier instead, and this schedule is a backup: the gate job below skips it
+    # when the timer's update already started.
     - cron: "5 11-23,0-6 * * *"
     - cron: "35 0-4 * * *"
   workflow_dispatch: # the "Run workflow" button on the Actions tab
     inputs:
       scorecard_only:
         description: "Only print the scorecard and check the sources (no update, nothing published)"
+        type: boolean
+        default: false
+      timer:
+        description: "Started by the update timer (leave this off)"
         type: boolean
         default: false
   push: # re-grade and republish as soon as you add a line to bets.csv
@@ -34,7 +41,32 @@ permissions:
   actions: write # lets the run delete its own old database caches
 
 jobs:
+  # GitHub's schedule is the backup for the update timer. When the timer already
+  # started an update for this slot, the scheduled copy stops here in a few seconds.
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      skip: ${{ steps.check.outputs.skip }}
+    steps:
+      - name: Did the update timer already start this update?
+        id: check
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mine=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .created_at) || exit 0
+          since=$(date -u -d "@$(( $(date -u -d "$mine" +%s) - 28*60 ))" +%Y-%m-%dT%H:%M:%SZ)
+          n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/kalshi.yml/runs?per_page=30&created=>=$since" \
+            --jq "[.workflow_runs[] | select(.id != $GITHUB_RUN_ID and .event == \"workflow_dispatch\" and .conclusion != \"cancelled\")] | length") || n=0
+          if [ "${n:-0}" -gt 0 ]; then
+            echo "The update timer (or a manual run) already started this update, so this copy stops."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
   update:
+    needs: gate
+    if: needs.gate.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45 # Dec 6: busy NFL Saturdays ran past 20; Dec 7: updates neared 30
     steps:
@@ -60,7 +92,7 @@ jobs:
         run: python run.py review
 
       - name: Check the live data sources (manual runs only)
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && !inputs.timer
         continue-on-error: true # a failed check is shown in the log but doesn't stop the update
         run: python run.py check
 
@@ -103,11 +135,11 @@ jobs:
             --limit 100 --json id --jq '.[5:][].id' |
             xargs -r -n1 gh cache delete --repo "$GITHUB_REPOSITORY"
 
-      # Weekly backup: the first scheduled run on Monday (11:xx UTC).
+      # Weekly backup: the first timed run on Monday (11:xx UTC), from the timer or the schedule.
       - name: Is this the weekly backup run?
         id: weekly
         run: |
-          if [ "${{ github.event_name }}" = schedule ] && [ "$(date -u +%u%H)" = 111 ]; then
+          if { [ "${{ github.event_name }}" = schedule ] || [ "${{ inputs.timer }}" = true ]; } && [ "$(date -u +%u%H)" = 111 ]; then
             echo "yes=true" >> "$GITHUB_OUTPUT"
           fi
 

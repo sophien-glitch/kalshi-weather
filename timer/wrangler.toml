@@ -1,0 +1,16 @@
+# The update timer. Deployed by .github/workflows/timer.yml, never by hand.
+name = "kalshi-picks-timer"
+main = "index.js"
+compatibility_date = "2026-12-01"
+# No public web address: it only runs on its timer.
+workers_dev = false
+
+[vars]
+REPO = "sophien-glitch/kalshi-weather"
+WORKFLOW = "kalshi.yml"
+
+# Times are UTC, 3 minutes before GitHub's own schedule in kalshi.yml (which stays
+# as a backup and skips itself when the timer's update already started):
+# hourly 6 AM-1 AM Eastern in winter, plus a second run each hour 7-11 PM.
+[triggers]
+crons = ["2 11-23,0-6 * * *", "32 0-4 * * *"]
