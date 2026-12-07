@@ -86,7 +86,10 @@ def summarize(up, g):
     if pr:
         print(f"Cleared {pr['raw_replies']} saved raw replies older than the keep_raw_days setting")
     b = up.counts.get("_bets")
-    if b:
+    from kweather.privacy import hide_my_bets, HIDDEN_LINE
+    if b and hide_my_bets():
+        print(HIDDEN_LINE)
+    elif b:
         where = "your Kalshi account" if b.get("source") == "account" else "bets.csv"
         print(f"Your bets (from {where}): {b['bets']} found, {b['graded']} graded, "
               f"{b.get('pnl', 0):+.2f} dollars after fees"
@@ -95,7 +98,7 @@ def summarize(up, g):
         for n in b.get("notes") or []:
             print(f"  note: {n}")
     bt = up.counts.get("_bet_types")
-    if bt and any(t["n"] for t in bt["kinds"].values()):
+    if bt and not hide_my_bets() and any(t["n"] for t in bt["kinds"].values()):
         from kweather.bet_types import print_breakdown
         print_breakdown(bt)
     for p in up.problems:
@@ -160,6 +163,10 @@ def cmd_check(cfg):
 
 def print_bets(db):
     from kweather.bets import summary
+    from kweather.privacy import hide_my_bets, HIDDEN_LINE
+    if hide_my_bets():
+        print(HIDDEN_LINE)
+        return
     b = summary(db)
     a = b["all"]
     if a["n"]:
