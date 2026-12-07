@@ -149,11 +149,6 @@ def brier_rows(db, cfg=None):
 
 
 def run_review(db, cfg, out=print):
-    try:
-        from ._probe_wx import run_probe
-        run_probe(cfg, out)
-    except Exception as e:
-        out(f"PROBE crash {e!r}")
     out("=== Scorecard ===")
     truth = weather_truth(db)
     out(f"Weather days with a known high: {len(truth)}")
