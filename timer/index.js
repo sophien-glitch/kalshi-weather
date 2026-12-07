@@ -27,7 +27,7 @@ export async function startUpdate(env, cron) {
       "X-GitHub-Api-Version": "2022-11-28",
       "User-Agent": "kalshi-picks-timer",
     },
-    body: JSON.stringify({ ref: "main", inputs: { scorecard_only: "false", timer: "true" } }),
+    body: JSON.stringify({ ref: "main", inputs: { scorecard_only: "false" } }),
   });
   if (r.status === 204) {
     console.log(`Started an update (${cron}).`);

@@ -792,8 +792,8 @@ def render_bets(b, cfg):
         f, o = b["followed"], b["own"]
         h.append(f"<div class='card'><p class='plain'><b>{a['ahead']} of {a['n']}</b> came out ahead ({rate}), "
                  f"<b class='{'won' if a['pnl'] >= 0 else 'lost'}'>{_money(a['pnl'])}</b> after fees.</p>")
-        sides = [(f"App picks you bet ({f['ahead']} of {f['n']} ahead)", f["pnl"]) if f["n"] else None,
-                 (f"Your own calls ({o['ahead']} of {o['n']} ahead)", o["pnl"]) if o["n"] else None]
+        sides = [(f"App picks you bet ({f['ahead']} of {f['n']} came out ahead)", f["pnl"]) if f["n"] else None,
+                 (f"Your own bets ({o['ahead']} of {o['n']} came out ahead)", o["pnl"]) if o["n"] else None]
         sides = [s for s in sides if s]
         top = max([abs(v) for _, v in sides] + [0.01])
         if sides:
@@ -974,9 +974,7 @@ def render_open_bets(b, dates=None, today=None, g=None):
     adv = b.get("advice") or {}
     dates = dates or {}
     today = today or datetime.now(EASTERN).date()
-    asof = _bets_asof(b)
-    h = ["<p class='sub' id='open-bets'>Every bet in your Kalshi account that isn't over yet. What each "
-         f"sells for refreshes every minute.{E(asof)}</p>"]
+    h = [f"<p class='sub' id='open-bets'>{E(_bets_short(b))}</p>"]
     h.append(_newbets_box(b))
     if not rows:
         h.append("<div class='card'><p class='muted'>Nothing open right now.</p></div>")
@@ -1004,7 +1002,7 @@ def render_open_bets(b, dates=None, today=None, g=None):
                  + body + "</div>")
     if len(rows) > len(shown):
         h.append(f"<p class='muted'>{len(rows) - len(shown)} more open bet(s) not shown.</p>")
-    h.append("<p class='muted'>Filled dot: you bet an app pick. Hollow dot: your own call. Tap a bet for "
+    h.append("<p class='muted'>Filled dot: you bet an app pick. Hollow dot: your own bet. Tap a bet for "
              "the detail.</p>")
     h.append("<details class='more'><summary>What the calls mean</summary><p class='muted'>"
              "<b>Hold</b>: holding is worth more than selling. Anything Kalshi already prices at 85¢ or "
@@ -1802,7 +1800,7 @@ def _record_mine(g, cfg):
     if f.get("n") or o.get("n"):
         out.append("<div class='split'>")
         if f.get("n"):
-            out.append(f"<div><span>Following app picks ({f['ahead']} of {f['n']} came out ahead)</span>"
+            out.append(f"<div><span>App picks you bet ({f['ahead']} of {f['n']} came out ahead)</span>"
                        f"<b class='{'won' if f['pnl'] >= 0 else 'lost'}'>{_money(f['pnl'])}</b></div>")
         if o.get("n"):
             out.append(f"<div><span>Your own bets ({o['ahead']} of {o['n']} came out ahead)</span>"
@@ -2634,6 +2632,19 @@ def _day_head(d, today, count_words, day_id=""):
             f"<span class='dcount'>{count_words}</span></h3>")
 
 
+def _bets_short(b):
+    """One line above your open bets: 'As of 2:00 PM. Prices refresh every minute; new bets show at the
+    next update.'"""
+    t = None
+    try:
+        if (b or {}).get("updated_at"):
+            t = datetime.fromisoformat(b["updated_at"]).astimezone(EASTERN)
+    except ValueError:
+        t = None
+    head = f"As of {t.strftime('%I:%M %p').lstrip('0')}. " if t else ""
+    return head + "Prices refresh every minute; new bets show at the next update."
+
+
 def _bets_asof(b):
     """' Your bets as of Thu 11:27 AM ET. ...' (with a leading space), or ''.
     The app reads your Kalshi account once a run, so a bet placed after that
@@ -2998,7 +3009,7 @@ def _build_row(c, cfg, mine, safer=False, day=""):
             f"Edge there: {_edge_txt(c['edge'])}.</div></div>")
 
 
-def render_builds(g, cfg, today):
+def render_builds(g, cfg, today, why=""):
     """Combos the app builds itself from legs it likes, for you to build on Kalshi:
     ones with an edge, then safer ones that mix in sure things."""
     bc = (cfg.get("combos") or {}).get("build") or {}
@@ -3014,7 +3025,7 @@ def render_builds(g, cfg, today):
     bar3 = float((bc.get("bar_cents_by_legs") or {}).get(3, bar))
     mine = g.get("mine")
     h = ["<div class='lbl'>Build your own</div>"]
-    explain = (f"<details class='more'><summary>How to read these, and the limits</summary>"
+    explain = (f"<details class='more'><summary>How to read these, and the limits</summary>{why}"
                "<p class='muted'>Build one on Kalshi with these legs. Kalshi usually quotes a combo higher than "
                "its legs bought one by one; if the quote is over the price shown, skip it. "
                "Legs on Kalshi: each leg's price multiplied, roughly what Kalshi's own prices "
@@ -3033,7 +3044,8 @@ def render_builds(g, cfg, today):
                f"Both: one bet per player line, and a leg is used in at most "
                f"{int(bc.get('max_leg_uses', 1))} combo of each list so they don't repeat.</p></details>")
     if not built and not safer:
-        h.append("<div class='card'><p class='muted'>No combo of the app's legs clears the bar right now.</p></div>")
+        h.append("<div class='card'><p class='muted'>No combo of the app's legs clears the bar right now. "
+                 f"Combos are built from the day's picks, so they come with them. {E(_when_picks_come(cfg))}</p></div>")
         return "".join(h) + explain
 
     def word(day):
@@ -3066,12 +3078,17 @@ def render_combos(g, cfg):
     mk = co.get("markup")
     h = ["<section id='combos'><h2>Combos</h2>"]
     pick_n = sum(1 for p in g["picks"] if p["category"] == "combo")
-    lead = "Kalshi's own combos rarely beat their price, so these are built from legs the app likes, for you to build on Kalshi."
+    # One line up top; why Kalshi's own combos rarely pay, and how to read the rows, sit in the
+    # "How to read these" fold at the bottom (Cognitive Load, Dec 7).
+    lead = "Combos built from legs the app likes, for you to build on Kalshi."
     if pick_n:
         lead = f"{pick_n} Kalshi combo{'s are' if pick_n != 1 else ' is'} in the picks. " + lead
+    why = ("<p class='muted'>Kalshi's own combos rarely beat their price, so these are built from legs the "
+           "app likes.")
     if mk and mk > 1.02:
-        lead += (f" Kalshi usually charges about <b>{mk:.1f}×</b> what a combo's legs are worth on their own, "
-                 "so Yes on a combo starts well behind.")
+        why += (f" Kalshi usually charges about <b>{mk:.1f}×</b> what a combo's legs are worth on their own, "
+                "so Yes on a combo starts well behind.")
+    why += "</p>"
     h.append(f"<p class='sub'>{lead}</p>")
     mine = g["my_combos"]
     if mine:
@@ -3094,11 +3111,12 @@ def render_combos(g, cfg):
             h.append(f"<div class='vrow'{attrs}><span class='prm'><span class='prt'>{E(r['label'] or r['ticker'])}</span>"
                      f"<span class='prsub'>Paid {_c(r['paid'])} · {E(legs)}{same}</span></span>"
                      f"<span class='prr'><span class='mini ls'>{sell}</span><span class='lgain'>{gain}</span></span></div>")
-        h.append("</div><p class='muted'>Legs say: the combo's chance from each leg's own price now. "
-                 "Sells for: what a buyer pays this minute. Combos have wide gaps between buy and sell "
-                 "prices, which is why one drops in value as soon as you buy it.</p>")
+        h.append("</div>")
+        why += ("<p class='muted'>Your combos: legs say is the combo's chance from each leg's own price now, "
+                "and sells for is what a buyer pays this minute. Combos have wide gaps between buy and sell "
+                "prices, which is why one drops in value as soon as you buy it.</p>")
     run_time = datetime.fromisoformat(g["run"]["started_at"]).astimezone(EASTERN)
-    h.append(render_builds(g, cfg, run_time.date()))
+    h.append(render_builds(g, cfg, run_time.date(), why=why))
     lw = g.get("likely_winners") or []
     if lw:
         h.append(f"<details class='more'><summary>Safe legs: {len(lw)} likely winner{'s' if len(lw) != 1 else ''} "
