@@ -484,7 +484,13 @@ border-bottom:2px solid var(--mute);transform:rotate(45deg);transition:transform
 .dayh.fold::before{order:-1;align-self:center;margin-top:0}.dayh.fold>span:first-child{flex:1}
 .fold.shut::before{transform:rotate(-45deg)}.fold:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
 .fz2,.fz3,.fzd{display:none!important}
-.foldbar{display:flex;gap:14px;justify-content:flex-end;margin:6px 0 -6px;font-size:13px}
+.foldbar{display:flex;gap:14px;justify-content:flex-start;margin:6px 0 0;font-size:14px;border-top:1px solid var(--line)}
+.tools{display:flex;justify-content:flex-end;margin:2px 0 -6px}
+details.menu{position:relative;background:none;border:0;padding:0;margin:0}
+details.menu>summary{font-size:14px;font-weight:600;color:var(--accent);display:flex;align-items:center;gap:6px;padding:0 24px 0 8px}
+details.menu>summary::after{border-color:var(--accent);right:6px}
+.menupop{position:absolute;right:0;top:46px;z-index:15;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,.18);padding:12px 14px 6px;width:250px}
+.menupop .sortbar{margin:0 0 8px}
 .foldbar button{background:none;border:0;color:var(--accent);font:inherit;font-weight:600;padding:8px 0;cursor:pointer}
 section{scroll-margin-top:58px}.sech,.dayh{scroll-margin-top:58px}
 .tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;display:flex;justify-content:center;
@@ -504,9 +510,13 @@ font-size:11px;font-weight:800;letter-spacing:.03em;text-transform:uppercase;mar
 .chip-small{background:var(--accentbg);color:var(--accent)}.risk{font-size:14px;color:var(--mute);margin:2px 0 6px}
 .livenote{font-size:13px;color:var(--mute);margin-top:8px}.livenote.bad{color:var(--warn);font-weight:600}
 .pick.stale{border-color:var(--warn)}.pick.stale .stats,.pick.stale .vs{opacity:.55}
-details>summary{min-height:44px;display:block;padding-top:2px}
+details>summary{min-height:44px;display:block;padding-top:2px;list-style:none;position:relative;padding-right:30px}
+details>summary::-webkit-details-marker{display:none}
+details>summary::after{content:"";position:absolute;right:8px;top:50%;width:8px;height:8px;margin-top:-7px;border-right:2px solid var(--mute);border-bottom:2px solid var(--mute);transform:rotate(45deg);transition:transform .15s}
+details[open]>summary::after{transform:rotate(-135deg);margin-top:-2px}
+details>summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:8px}
 h1{font-size:26px;margin:2px 0 2px;letter-spacing:-.01em}
-h2{font-size:24px;margin:38px 0 4px;letter-spacing:-.02em}h3{font-size:15px;margin:16px 0 6px}
+h2{font-size:24px;margin:38px 0 4px;letter-spacing:-.02em}main>section>h2:first-child{margin-top:14px}h3{font-size:15px;margin:16px 0 6px}
 .sub{color:var(--mute);font-size:14px;margin:0 0 12px}
 .banner{background:var(--goodbg);color:var(--good);border-radius:12px;padding:10px 12px;font-size:14px;margin:10px 0}
 .nav{display:flex;gap:8px;overflow-x:auto;padding:4px 0 2px;margin:10px 0 4px;scrollbar-width:none}
@@ -544,7 +554,8 @@ font-weight:700;display:inline-flex;align-items:center;justify-content:center}
 .vslegend{display:flex;justify-content:space-between;font-size:12px;color:var(--mute)}
 .caution{background:var(--warnbg);color:var(--warn);border-radius:10px;padding:8px 10px;font-size:14px;margin:10px 0 4px}
 .why{font-size:14px;margin-top:10px;border:0;padding:0;background:none;box-shadow:none}
-.why summary{color:var(--accent);font-weight:600;font-size:14px}
+.why>summary{color:var(--accent);font-weight:600;font-size:14px;display:inline-block;padding-top:10px}
+.why>summary::after{border-color:var(--accent)}
 .why p{margin:6px 0 0;color:var(--mute)}
 .nums{display:flex;gap:14px;font-size:14px;color:var(--mute);flex-wrap:wrap}.nums b{color:var(--ink)}
 .gain{color:var(--good);font-weight:700}
@@ -589,8 +600,9 @@ font-size:13px;font-weight:700}
 .pwon{background:var(--goodbg);color:var(--good)}.plost{background:var(--badbg);color:var(--bad)}
 .psold{background:var(--line);color:var(--mute)}.phold{background:var(--accentbg);color:var(--accent)}.ptake{background:var(--warnbg);color:var(--warn)}.chip-weak{background:var(--warnbg);color:var(--warn)}.warnline{background:var(--warnbg);color:var(--warn);border-radius:12px;padding:10px 12px;font-size:14px}.warnline a{color:inherit;font-weight:650}
 .stats .loss b{color:var(--bad)}
-details.more{border:0;padding:0;margin:4px 0 0;background:none}
-details.more summary{color:var(--accent);font-size:14px;padding:8px 0}
+details.more{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:0 14px;margin:10px 0}
+details.more>summary{color:var(--ink);font-size:15px;font-weight:600;padding:12px 30px 12px 0;min-height:48px}
+details.more[open]{padding-bottom:10px}.card details.more{background:var(--bg);border:0}
 .rangebest td{font-weight:650}
 .mini{font-size:13px;color:var(--mute)}
 .seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;background:var(--line);border-radius:14px;padding:4px;margin:12px 0}
@@ -602,16 +614,17 @@ display:flex;flex-direction:column;align-items:center;line-height:1.2;min-height
 .seg button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .day.segoff{display:none}
 .sortable,.list{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:0 14px;margin:8px 0;box-shadow:var(--shadow)}
-.sortable:empty{display:none}
+.sortable:empty{display:none}details.longterm .list{border:0;box-shadow:none;padding:0;margin:0}
 details.prow,details.brow{background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:0;margin:0;box-shadow:none}
 details.prow:last-child,details.brow:last-child{border-bottom:0}
-.prs{list-style:none;display:flex;gap:12px;align-items:center;padding:12px 0;min-height:0!important;cursor:pointer}
+.prs{list-style:none;display:flex;gap:12px;align-items:center;padding:12px 26px 12px 0;min-height:0!important;cursor:pointer}
+.prs::after{right:4px}.prow>.prs{align-items:flex-start}.prow>.prs::after{top:22px}
 .prs::-webkit-details-marker{display:none}
 .prm{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
-.prk{font-size:12px;color:var(--mute);font-weight:600}
+.prk{font-size:13px;color:var(--mute);font-weight:500}.prl3{font-size:13px;color:var(--mute)}.prl3 .edge{color:var(--good)}.prt .newb{margin-left:6px;padding:0 7px;font-size:10px;vertical-align:2px}
 .prt{font-weight:650;font-size:15px;line-height:1.3;overflow-wrap:anywhere}
 .prsub{font-size:13px;color:var(--mute);font-weight:400}
-.prord{font-size:13px;font-weight:600;color:var(--ink)}.sortable.bet .prord,.sortable.skip .prord{display:none}
+.prord{font-weight:600;color:var(--ink)}.sortable.bet .prord,.sortable.skip .prord,.sortable.bet .prl3 .sep,.sortable.skip .prl3 .sep{display:none}
 .prmine{margin-top:3px}.prmine .mine{font-size:12px;padding:1px 8px}
 .prr{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:4px;text-align:right;font-weight:400}
 .prr .side{white-space:nowrap}
@@ -625,8 +638,8 @@ details.prow:last-child,details.brow:last-child{border-bottom:0}
 .prk .newb{margin-left:6px;padding:0 7px;font-size:10px}
 .tgrp{font-size:12px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.04em;padding:12px 0 2px;border-bottom:1px solid var(--line)}
 .tgrp.tgame{color:var(--ink);text-transform:none;letter-spacing:0;font-size:13px}
-.lbl{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--mute);margin:20px 2px 6px}
-.lbl span{font-weight:500;margin-left:4px}
+.lbl{font-size:17px;font-weight:700;letter-spacing:-.01em;color:var(--ink);margin:26px 2px 8px}
+.lbl span{font-weight:500;margin-left:6px;color:var(--mute);font-size:15px}
 .kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
 .kpis div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;box-shadow:var(--shadow)}
 .kpis b{display:block;font-size:22px}.kpis span{font-size:12px;color:var(--mute)}
@@ -651,7 +664,7 @@ display:flex;align-items:center;justify-content:center}.legn .lt{flex:1;min-widt
 .sliptail{padding:8px 14px 12px}
 details.fold2{padding:14px 16px}details.fold2>summary{display:flex;flex-direction:column;gap:2px;min-height:0}
 details.fold2>summary span{font-weight:400;font-size:13px;color:var(--mute)}
-details.fold2 .card{border:0;box-shadow:none;padding:0;background:none}
+details.fold2 .card{border:0;box-shadow:none;padding:0;background:none}details.ptests details.fold2{margin:8px 0;background:var(--bg);border:0}
 details.warnline{border:0;margin:8px 0}details.warnline>summary{min-height:0;font-weight:650}details.warnline ul{margin:6px 0 0;padding-left:18px}
 @media (max-width:380px){main{padding:14px 12px 48px}.card{padding:14px}.stats b{font-size:17px}
 .summary b{font-size:18px}td,th{padding:7px 3px}table{font-size:13px}.title{font-size:18px}}
@@ -989,6 +1002,17 @@ def render_open_bets(b, dates=None, today=None, g=None):
     shown = rows[:40]
     look = [r for r in shown if (adv.get(r["ticker"]) or {}).get("call") in ("sell", "take")]
     rest = [r for r in shown if r not in look]
+    # Dec 7 (UX): bets decided more than a week out, and ones with no date that aren't games or
+    # weather (season-long and other futures), fold into "Long-term bets" so tonight's are on top.
+    def later(r):
+        d = _day_of(dates.get(r["ticker"]), today)
+        if d is not None:
+            return (d - today).days > 7
+        keys = r.keys() if hasattr(r, "keys") else []
+        return ("kind" in keys and r["kind"] == "other"
+                and not (r["ticker"] or "").startswith(CRYPTO_STARTS))
+    longer = [r for r in rest if later(r)]
+    rest = [r for r in rest if r not in longer]
     if look:
         h.append(f"<div class='lbl'>Needs a look <span>{len(look)}</span></div><div class='card list'>"
                  + "".join(_open_row(r, adv, dates, today) for r in look) + "</div>")
@@ -998,8 +1022,13 @@ def render_open_bets(b, dates=None, today=None, g=None):
             now_ms = int(datetime.fromisoformat(g["run"]["started_at"]).timestamp() * 1000)
         body = (_game_rows(g, rest, lambda r: _open_row(r, adv, dates, today), now_ms) if g
                 else "".join(_open_row(r, adv, dates, today) for r in rest))
-        h.append(f"<div class='lbl'>Holding <span>{len(rest)}</span></div><div class='card list'>"
-                 + body + "</div>")
+        h.append(f"<div class='lbl'>{'Tonight and this week' if longer else 'Holding'} <span>{len(rest)}</span>"
+                 "</div><div class='card list'>" + body + "</div>")
+    if longer:
+        longer.sort(key=lambda r: (day(r), -(r["contracts"] or 0)))
+        h.append(f"<details class='more longterm'><summary>Long-term bets · {len(longer)}</summary>"
+                 "<div class='list'>" + "".join(_open_row(r, adv, dates, today) for r in longer)
+                 + "</div></details>")
     if len(rows) > len(shown):
         h.append(f"<p class='muted'>{len(rows) - len(shown)} more open bet(s) not shown.</p>")
     h.append("<p class='muted'>Filled dot: you bet an app pick. Hollow dot: your own bet. Tap a bet for "
@@ -1116,7 +1145,8 @@ function txt(el){var s=el.querySelector('span');return ((s||el).textContent||'')
 function body(h){var out=[],n=h.nextElementSibling,stop=h.classList.contains('sech');
  while(n){if(stop&&(n.matches('h2,h3.sech')))break;out.push(n);n=n.nextElementSibling;}return out;}
 var heads=[];
-document.querySelectorAll('section>h2,h3.sech,.day>h3.dayh').forEach(function(h){
+/* Dec 7: each tab is its own screen now, so the screen titles no longer fold. */
+document.querySelectorAll('h3.sech,.day>h3.dayh').forEach(function(h){
  var sec=h.closest('section'),key=(sec?sec.id:'')+'|'+(h.id||txt(h));
  if(h.classList.contains('dayh')){var d=h.querySelector('.dsub');key=(sec?sec.id:'')+'|day|'+(d?d.textContent:txt(h));}
  h.classList.add('fold');h.setAttribute('role','button');h.setAttribute('tabindex','0');h.dataset.fold=key;
@@ -1215,7 +1245,7 @@ function apply(prices){
       var ec=ev*100;set(el,'.le',ev>0?'+'+(ec>=1?Math.round(ec):ec.toFixed(1))+'¢ edge':'no edge now');
       var od=q(el,'.prord');
       if(od){var lc=Math.round(ask*100)-(ec<Number(od.dataset.thin)?Number(od.dataset.under):0);
-        od.textContent='Shares '+(low?1:od.dataset.n)+' · Limit '+Math.max(1,lc)+'¢'+(od.dataset.exp?' · Expires '+od.dataset.exp:'');}
+        var sh=low?1:Number(od.dataset.n);od.textContent=sh+(sh===1?' share':' shares')+' · limit '+Math.max(1,lc)+'¢';}
       if(ev<=0){el.classList.add('stale');note(el,'At '+c(ask)+' it’s no longer worth it (it was a pick at '+c(was)+').',true);park(el,true);}
       else{el.classList.remove('stale');park(el,false);
         var fp=el.dataset.firstprob?Number(el.dataset.firstprob):null,
@@ -1350,11 +1380,6 @@ setTimeout(function(){
     for(var k in s){if(now-s[k]>14*864e5)delete s[k];}
     localStorage.setItem(KEY,JSON.stringify(s));}catch(e){}
 },6000);
-// Highlight the tab for the section on screen.
-var tabs=document.querySelectorAll('.tabs a');
-function onScroll(){var cur=null;document.querySelectorAll('main section[id]').forEach(function(s){if(s.getBoundingClientRect().top<140)cur=s.id;});
-  tabs.forEach(function(a){a.classList.toggle('cur',a.dataset.tab===(cur||'picks'));});}
-window.addEventListener('scroll',onScroll,{passive:true});onScroll();
 // Prices every minute while the page is on screen; the whole page (new picks) every 20.
 refresh();mybets();
 setInterval(refresh,EVERY);setInterval(mybets,EVERY);setInterval(ago,15000);
@@ -1518,8 +1543,11 @@ def app_moved_too(p, fell):
     return dropped >= max(2, fell / 2), first, p["prob"]
 
 
-def order_words(n, limit, expires):
-    return (f"Shares {n} · Limit {limit}¢" + (f" · Expires {expires}" if expires else ""))
+def order_words(n, limit, expires=None):
+    """'3 shares · limit 84¢'. Dec 7 (UX): the expiry is the same on every game pick, so it lives
+    in How picks work, not on each row; pass it only where a row needs it."""
+    return (f"{n} share{'' if n == 1 else 's'} · limit {limit}¢"
+            + (f" · expires {expires[:1].lower() + expires[1:]}" if expires else ""))
 
 
 def shown_anyway(p, cfg):
@@ -1650,22 +1678,23 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
                      f"<span class='flag flag-drop'>Price fell {fell}¢</span></span>")
         order = (f"<span class='prord' data-n='{n_base}' data-drop='{int(oc.get('price_drop_cents', 3))}'"
                  f" data-under='{int(oc.get('under_cents', 1))}'"
-                 f" data-thin='{float(oc.get('thin_edge_cents', 5)):g}' data-exp='{E(expires or '')}'>"
-                 f"{E(order_words(n, limit, expires))}</span>")
+                 f" data-thin='{float(oc.get('thin_edge_cents', 5)):g}'>"
+                 f"{E(order_words(n, limit))}</span>")
     h = [f"<details class='pick prow{' was' if dropped else ''}'{_live_attrs(p, 'pick')} data-new='{new}'"
          f" data-start='{start_ms or ''}'"
          + (f" data-game='{E(game[0])}' data-gname='{E(game[1])}'" if game and game[0] else "")
          + "><summary class='prs'><span class='prm'>"
-         f"<span class='prk'>{_kind_short(p, when)}<span class='newb'{'' if new else ' hidden'}>New</span></span>"
-         f"<span class='prt'>{E(d['title'])}</span>"
-         f"<span class='prsub'>App {_pct(p['prob'])} vs Kalshi <span class='lp'>{_pct(p['price'])}</span></span>"
-         + order
+         f"<span class='prt'>{E(d['title'])}<span class='newb'{'' if new else ' hidden'}>New</span></span>"
+         f"<span class='prk'>{_kind_short(p, when)} · App {_pct(p['prob'])} vs Kalshi "
+         f"<span class='lp'>{_pct(p['price'])}</span></span>"
+         f"<span class='prl3'>{order}{'<span class=\'sep\'> · </span>' if order else ''}"
+         f"<span class='edge le'>{_edge_words(p['ev_cents'])}</span></span>"
          + (f"<span class='flags'>{flag_html}</span>" if flag_html else "")
          + drop_html
          + (f"<span class='prmine{' held' if held else ''}'>{note}</span>" if note else "")
          + "<span class='livenote' hidden></span></span>"
          f"<span class='prr'><span class='side {side}'>{side.upper()} <span class='lc'>{_c(p['price'])}</span></span>"
-         f"<span class='edge le'>{_edge_words(p['ev_cents'])}</span></span></summary><div class='pbody'>"]
+         "</span></summary><div class='pbody'>"]
     if dropped:
         h.append(f"<p class='sub'>{E(earlier_status(p, cfg, held)[1])} First shown at {_c(p['logged_price'])}; "
                  "it counts in the app's record at that price.</p>")
@@ -2324,9 +2353,8 @@ def render_practice(g, cfg):
     else:
         out.append(f"<div class='card'><p class='plain'>No results yet. {g['open']} practice bet(s) are waiting "
                    "to finish (weather the morning after, games once they end).</p></div>")
-    card = render_report_card(g, cfg)
-    if card:
-        out.append("<div class='lbl'>What to trust</div>" + card)
+    # Dec 7 (UX): Record opens on results only: the total, you against the app and the latest
+    # results. Everything else is a row you tap to open.
     out.append(_record_mine(g, cfg))
     if t["n"]:
         out.append("<div class='lbl'>Latest results</div><div class='card list'>")
@@ -2339,9 +2367,17 @@ def render_practice(g, cfg):
                        f"{r['side'].upper()}</span><span class='prsub'>{E(nice_day(r['market_date']))}{val}</span></span>"
                        f"<span class='prr'><span class='{res}'>{E(res.capitalize())} {_money(r['pnl_dollars'])}</span></span></div>")
         out.append("</div>")
+    card = render_report_card(g, cfg)
+    if card:
+        out.append("<details class='fold2'><summary><b>What to trust</b><span>How each kind of pick is doing, "
+                   "and which ones show on Bet now</span></summary>" + card + "</details>")
     wait = render_waiting(g, cfg, today)
     if wait:
-        out.append(f"<div class='card'>{wait}</div>")
+        import re as _re
+        n_wait = len(g.get("waiting") or [])
+        wait = _re.sub(r"^<h3>.*?</h3>", "", wait)
+        out.append(f"<details class='fold2'><summary><b>Still waiting · {n_wait}</b><span>Practice picks not "
+                   f"decided yet, and how they look right now</span></summary><div class='card'>{wait}</div></details>")
     # Dec 7: today's hidden practice picks sit under your results, not above them.
     hid = g.get("hidden_today") or []
     if hid:
@@ -2369,7 +2405,9 @@ def render_practice(g, cfg):
                 line = ""
             tests.append(_fold_practice(html, line))
     if tests:
-        out.append("<div class='lbl'>Practice tests</div>" + "".join(tests))
+        out.append(f"<details class='fold2 ptests'><summary><b>Practice tests · {len(tests)}</b><span>Ideas the app "
+                   "tries with pretend money before they go on Bet now</span></summary>" + "".join(tests)
+                   + "</details>")
     math = [render_closing(g)]
     if t["n"]:
         pnl = t["pnl"] or 0
@@ -2741,6 +2779,47 @@ SORT_BAR = ("<div class='sortbar'>Sort by <button type='button' data-sort='time'
             "<button type='button' data-sort='chance'>Chance</button></div>")
 
 
+TAB_JS = r"""<script>(function(){
+/* Dec 7 (UX): each tab is its own screen. Tapping a tab shows only its section and keeps your
+   place on the others; tapping the tab you're on goes back to the top. A link to something on
+   another tab opens that tab. Without scripts (the emailed copy) every section still shows. */
+var secs=[].slice.call(document.querySelectorAll('main>section[id]'));if(secs.length<2)return;
+var tabs=[].slice.call(document.querySelectorAll('.tabs a[data-tab]')),pos={},cur=null;
+function find(id){var t=id&&document.getElementById(id);if(!t)return null;
+ var s=secs.indexOf(t)>=0?t:t.closest('main>section[id]');return s?{s:s,t:t}:null;}
+function show(id,first){var f=find(id)||find(cur)||{s:secs[0],t:secs[0]},s=f.s,changed=cur!==s.id;
+ if(cur&&changed)pos[cur]=window.scrollY;cur=s.id;
+ secs.forEach(function(x){x.hidden=x!==s;});
+ tabs.forEach(function(a){var on=a.dataset.tab===s.id;a.classList.toggle('cur',on);
+  if(on)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
+ try{sessionStorage.setItem('kw-tab',s.id);}catch(e){}
+ if(f.t!==s)f.t.scrollIntoView();else if(changed&&!first)window.scrollTo(0,pos[s.id]||0);
+ if(window.kwSeg)window.kwSeg();}
+function go(id){try{history.replaceState(null,'','#'+id);}catch(e){}show(id);}
+tabs.forEach(function(a){a.addEventListener('click',function(e){e.preventDefault();
+ if(a.dataset.tab===cur){window.scrollTo({top:0,behavior:'smooth'});return;}go(a.dataset.tab);});});
+document.addEventListener('click',function(e){var a=e.target.closest('main a[href^="#"]');if(!a)return;
+ var id=a.getAttribute('href').slice(1),f=find(id);if(f&&f.s.id!==cur){e.preventDefault();go(id);}});
+window.addEventListener('hashchange',function(){show(location.hash.slice(1));});
+var start=location.hash.slice(1);if(!find(start)){try{start=sessionStorage.getItem('kw-tab')||'';}catch(e){start='';}}
+show(start,true);
+})();</script>"""
+
+
+def tools_menu(fold=False):
+    """The Sort menu at the top of Picks: game time or chance, and fold or open every day."""
+    return ("<div class='tools'><details class='menu'><summary>Sort: <span class='msort'>Game time</span>"
+            "</summary><div class='menupop'>" + SORT_BAR + (FOLD_BAR if fold else "") + "</div></details></div>")
+
+
+MENU_JS = r"""<script>(function(){
+/* The small Sort menu closes after a choice, or when you tap anywhere else. */
+document.addEventListener('click',function(e){
+ document.querySelectorAll('details.menu[open]').forEach(function(m){
+  if(!m.contains(e.target)||e.target.closest('.menupop button'))m.open=false;});});
+})();</script>"""
+
+
 SORT_JS = r"""<script>(function(){
 /* Sort picks by game time (earliest first, so started games lead) or by the app's chance
    (started games last there). Remembers your choice.
@@ -2763,7 +2842,8 @@ function apply(){var now=Date.now();
   var els=[].slice.call(box.children);
   els.sort(function(a,b){var x=key(a,now),y=key(b,now);for(var i=0;i<4;i++){if(x[i]!==y[i])return x[i]<y[i]?-1:1;}return 0;});
   els.forEach(function(e){box.appendChild(e);});heads(box,now);});
- document.querySelectorAll('.sortbar button').forEach(function(b){b.classList.toggle('on',b.dataset.sort===mode);});}
+ document.querySelectorAll('.sortbar button').forEach(function(b){b.classList.toggle('on',b.dataset.sort===mode);});
+ document.querySelectorAll('.menu .msort').forEach(function(e){e.textContent=mode==='chance'?'Chance':'Game time';});}
 window.kwSort=apply;
 document.querySelectorAll('.sortbar button').forEach(function(b){b.addEventListener('click',function(){
  mode=b.dataset.sort;try{localStorage.setItem(KEY,mode);}catch(e){}apply();});});
@@ -2903,9 +2983,8 @@ def render_picks(g, cfg, today):
                    ("skip", "Nothing skipped: no pick dropped off before you bet it.")):
         h.append(f"<div class='card muted segnone' data-segnone='picks' data-v='{v}'"
                  f"{'' if v == 'now' and not tot['now'] else ' hidden'}>{msg}</div>")
-    h.append(SORT_BAR)
-    if len(plan) > 1:
-        h.append(FOLD_BAR)
+    # Dec 7 (UX): sort and fold-all sit in one small menu instead of two rows of buttons.
+    h.append(tools_menu(len(plan) > 1))
     cls_of = {"now": "notbet", "have": "bet", "skip": "skip"}
     for d, groups in plan:
         nn, nh = len(groups["now"]), len(groups["have"])
@@ -3344,7 +3423,7 @@ def render_html(g, cfg, demo=False):
         f"<span>{n}</span></a>" for i, n, d in TABS
         if i != "combos" or (cfg.get("combos") or {}).get("enabled")) + "</nav>")
     h.append(GD_JS + LIVE_JS.replace("__RATE__", str(float(cfg["picks"].get("fee_rate", 0.07))))
-             + FOLD_JS + SORT_JS + SEG_JS + "</body></html>")
+             + FOLD_JS + SORT_JS + SEG_JS + MENU_JS + TAB_JS + "</body></html>")
     return "".join(h)
 
 
