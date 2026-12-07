@@ -210,6 +210,13 @@ picks:
     under_cents: 2
     since: "2026-12-07"
     max_per_run: 60
+  hourly_practice:              # practice only, never bets: what buying the favorite in each hourly temperature
+    enabled: true               # band shortly before the hour would have made, read from Kalshi's public trade
+    since: "2026-12-07T13:00:00Z"   # history once the hour settles (Dec 7: 5-day check +3-4c a share when Yes
+    series: [KXTEMPMIAH, KXTEMPNYCHS, KXTEMPCHIHS, KXTEMPLAXHS]   # was 5-35c, -13c at 65-85c)
+    minutes_before: 30
+    over_cents: 1
+    max_per_run: 300
   shown_series:                # markets of a hidden kind that go on Bet now anyway (1 share, like any Yes pick)
     props-yes:                 # series: lowest price shown (0 = any price)
       KXNBAPTS: 0              # NBA points Yes (Dec 6): won 88 of 98 practice picks since Nov 30 when prices

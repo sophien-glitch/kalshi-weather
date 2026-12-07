@@ -500,6 +500,12 @@ class Updater:
             self.problems.append(f"Waiting-order practice: couldn't finish ({e})")
         self.db.commit()
         try:
+            from .hourly_practice import record_hourly
+            self.counts["_hourly_practice"] = record_hourly(self)
+        except Exception as e:
+            self.problems.append(f"Hourly weather practice: couldn't finish ({e})")
+        self.db.commit()
+        try:
             from .sure5 import record_sure5
             self.counts["_sure5"] = record_sure5(self, run_id)
         except Exception as e:

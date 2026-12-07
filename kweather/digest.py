@@ -195,7 +195,12 @@ def gather(db, cfg):
         waitp = waiting_stats(db, float(cfg["picks"].get("fee_rate", 0.07)))
     except Exception:
         waitp = {}
-    return {"closing": closing_grade, "waitp": waitp, "safer": safer, "sure5": sure5, "paused": paused, "proven": proven, "cut": cut, "cut_back": cut_back, "pinnacle": pin, "likely_winners": lwin, "sure_things": sure, "orders": orders, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
+    try:
+        from .hourly_practice import hourly_stats
+        hourlyp = hourly_stats(db, cfg)
+    except Exception:
+        hourlyp = {}
+    return {"closing": closing_grade, "waitp": waitp, "hourlyp": hourlyp, "safer": safer, "sure5": sure5, "paused": paused, "proven": proven, "cut": cut, "cut_back": cut_back, "pinnacle": pin, "likely_winners": lwin, "sure_things": sure, "orders": orders, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
             "results": results, "totals": totals, "open": open_n, "calibration": calibration(db),
             "bets": bets, "by_cat": by_cat, "by_kind": by_kind, "by_band": by_band, "my_combos": my_combos, "odds_meta": odds_meta,
             "closest": closest, "mine": mine, "waiting": waiting, "earlier": earlier, "starts": starts,
@@ -2033,6 +2038,42 @@ def render_waiting_practice(g, cfg):
     return "".join(out)
 
 
+def render_hourly_practice(g, cfg):
+    """Record: the hourly weather test (hourly_practice.py). What a bot buying the favorite in each
+    hourly temperature band shortly before the hour would have made. Practice only."""
+    hc = ((cfg.get("picks") or {}).get("hourly_practice")) or {}
+    if not hc.get("enabled"):
+        return ""
+    mins = int(hc.get("minutes_before", 30))
+    over = int(hc.get("over_cents", 1))
+    d = g.get("hourlyp") or {}
+    out = ["<div class='lbl'>Hourly weather, practice only</div><div class='card'>",
+           "<p class='plain'>Kalshi's hourly temperature markets in Miami, NYC, Chicago and LA. After each "
+           f"hour settles, the app reads Kalshi's trade history for each band and asks: if a bot had bought "
+           f"the favorite {mins} minutes before the hour, {over}¢ over the last price, what would it have made? "
+           "1 share each after the fee. Nothing is ever bet; this only shows whether hourly bets would be "
+           "worth placing yourself. A Dec 7 check of 5 days: about +3 to 4¢ a share when Yes was 5 to 35¢, "
+           "about −13¢ when Yes was 65 to 85¢. Give it about a week.</p>"]
+    n = d.get("n") or 0
+    if not n:
+        out.append("<p class='plain'>Nothing finished yet. The first hours show up after the next update.</p></div>")
+        return "".join(out)
+    out.append("<div class='list'>")
+    for (lo, hi), b in sorted((d.get("bands") or {}).items()):
+        name = f"Yes {round(lo * 100)} to {round(min(hi, 1) * 100)}¢"
+        fav = "buy Yes" if lo >= 0.5 else ("buy No" if hi <= 0.5 else "buy the side over 50¢")
+        out.append(f"<div class='vrow'><span class='prm'><span class='prt'>{E(name)}, {E(fav)}</span>"
+                   f"<span class='prsub'>Won {b['won']} of {b['n']} · {b['pnl'] / b['n'] * 100:+.1f}¢ a share</span></span>"
+                   f"<span class='prr'><b class='{'won' if b['pnl'] >= 0 else 'lost'}'>{_money(b['pnl'])}</b>"
+                   "<span class='prsub'>a share in all</span></span></div>")
+    span = _day_span(d)
+    out.append(f"</div><p class='muted'>{n} finished market{'s' if n != 1 else ''} over {span} "
+               f"day{'s' if span != 1 else ''}, all bands together {_money(d['pnl'])} a share in all"
+               + (f" · {d['untraded']} had no trade before the cutoff" if d.get("untraded") else "")
+               + ".</p></div>")
+    return "".join(out)
+
+
 def render_safer_practice(g, cfg):
     """Record: the safer-line test. Each No prop pick is also logged at the next safer line on
     the same player and stat, 1 share each after the fee, so the two can be compared."""
@@ -2196,6 +2237,12 @@ def render_practice(g, cfg):
         waitb = ""   # a practice card never stops the page from publishing
     if waitb:
         out.append(waitb)
+    try:
+        hourb = render_hourly_practice(g, cfg)
+    except Exception:
+        hourb = ""   # a practice card never stops the page from publishing
+    if hourb:
+        out.append(hourb)
     try:
         sure5b = render_sure5_practice(g, cfg)
     except Exception:
