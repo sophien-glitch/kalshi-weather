@@ -148,7 +148,28 @@ def brier_rows(db, cfg=None):
                              WHERE e.category='weather' AND e.side='yes' AND t.result IN ('yes','no')""")]
 
 
+def _probe_y(db, cfg, out):
+    from . import digest
+    rows = db.q("SELECT * FROM picks WHERE category='props' AND side='yes' AND market_date >= '2026-12-06' ORDER BY id")
+    out(f"PROBE Y picks {len(rows)}")
+    mine = digest.my_positions(db)
+    for p in rows:
+        if not p["ticker"].startswith("KXNBAPTS"):
+            continue
+        tk = p["ticker"]
+        b = db.q("SELECT side, price, contracts, status, source, day FROM bet_results WHERE ticker=?", (tk,))
+        w = db.q("SELECT side, action, price, remaining FROM waiting_orders WHERE ticker=?", (tk,))
+        out(f"PROBE Y {tk} {p['label'][:50]} price={p['price']} created={p['created_at']} hidden={digest.is_hidden(p, cfg)} have={digest._have(mine, p)} bets={[dict(x) for x in b]} orders={[dict(x) for x in w]}")
+    bm = db.q("SELECT updated_at, source FROM bet_meta")
+    out(f"PROBE Y bet_meta {[dict(x) for x in bm]}")
+    for r in db.q("SELECT ticker, side, price, contracts, status, day FROM bet_results WHERE day >= '2026-12-06' AND ticker LIKE 'KXNBA%' ORDER BY ticker"):
+        out(f"PROBE Y bet {dict(r)}")
+    run = db.q("SELECT * FROM runs ORDER BY rowid DESC LIMIT 1")
+    out(f"PROBE Y lastrun {dict(run[0]) if run else None}")
+
+
 def run_review(db, cfg, out=print):
+    _probe_y(db, cfg, out)
     out("=== Scorecard ===")
     truth = weather_truth(db)
     out(f"Weather days with a known high: {len(truth)}")
