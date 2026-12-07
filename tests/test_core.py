@@ -138,7 +138,7 @@ class EndToEnd(unittest.TestCase):
             path, g = write_digest(db, cfg, os.path.join(d, "p.html"))
             page = open(path).read()
             self.assertIn("id='picks'", page)
-            self.assertIn("<title>Kalshi weather</title>", page)
+            self.assertIn("<title>Kalshi picks</title>", page)
             self.assertIn("apple-touch-icon", page)
             self.assertIn("location.reload()", page)
             with open(os.path.join(d, "icon-180.png"), "rb") as f:
