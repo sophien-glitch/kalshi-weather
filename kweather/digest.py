@@ -1523,7 +1523,15 @@ def shown_anyway(p, cfg):
     keep = ((cfg.get("picks") or {}).get("shown_series") or {}).get(pick_kind(p)) or ()
     keys = p.keys() if hasattr(p, "keys") else []
     series = str(p["ticker"] if "ticker" in keys else "").split("-")[0]
-    return bool(series) and series in set(keep)
+    if not series or series not in keep:
+        return False
+    # A series can carry a lowest price (Dec 7: NBA threes Yes at 75c and up won 101 of 113
+    # practice picks when prices implied about 96; under 60c they lost).
+    floor = keep.get(series) if isinstance(keep, dict) else None
+    try:
+        return floor is None or float(p["price"] if "price" in keys else 0) >= float(floor) - 1e-9
+    except (TypeError, ValueError):
+        return False
 
 
 def is_hidden(p, cfg):
@@ -3030,8 +3038,12 @@ def _picks_explainer(g, cfg, cut, weak, hide_weak):
         short = {"props-yes": "Yes prop", "props-no": "No prop", "sports": "game"}
         names = " and ".join(short.get(k, k) for k in sorted(gone, key=lambda k: k != "weather"))
         shown = (cfg.get("picks") or {}).get("shown_series") or {}
-        extra = (" Yes props on NBA points are the exception: they show as 1-share bets."
-                 if "KXNBAPTS" in (shown.get("props-yes") or ()) and "props-yes" in gone else "")
+        ys = shown.get("props-yes") or ()
+        three = isinstance(ys, dict) and ys.get("KXNBA3PT")
+        what = ("NBA points" + (f" and NBA threes at {round(float(three) * 100)}c and up" if three else
+                                (" and NBA threes" if "KXNBA3PT" in ys else "")))
+        extra = (f" Yes props on {what} are the exception: they show as 1-share bets."
+                 if "KXNBAPTS" in ys and "props-yes" in gone else "")
         bits.append(f"<p class='muted'>{E(names[0].upper() + names[1:])} picks are hidden because they're behind "
                     f"so far.{E(extra)} The app still tracks them as practice. <a href='#record'>See how each kind "
                     "is doing</a>.</p>")
