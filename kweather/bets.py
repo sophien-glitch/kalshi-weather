@@ -16,7 +16,7 @@ import re
 from datetime import date, datetime, timedelta, timezone
 
 from .fees import taker_fee_total
-from .kinds import KINDS, Kinds, is_combo_ticker, series_of
+from .kinds import KINDS, Kinds, is_combo_ticker, same_market, series_of
 from .model import label_range, yes_range
 from .sources.kalshi import MONTHS, event_date, parse_market
 
@@ -625,7 +625,7 @@ def _store(db, out, problems, now_iso, res, source):
     picks = {(p["ticker"], p["side"]) for p in db.q("SELECT ticker, side FROM picks")}
     db.x("DELETE FROM bet_results")
     for b in out:
-        b["followed_pick"] = 1 if (b.get("ticker"), b.get("side")) in picks else 0
+        b["followed_pick"] = 1 if (same_market(b.get("ticker")), b.get("side")) in picks else 0
         db.x("""INSERT OR REPLACE INTO bet_results (key, source, line, day, city, label, ticker, side,
                 price, contracts, fees, sold_price, status, pnl, settled_value, followed_pick, note,
                 problem, graded_at, kind, legs, bid_now, title, at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",

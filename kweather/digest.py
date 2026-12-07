@@ -28,6 +28,7 @@ def _n(x):
 
 
 from .fees import break_even_sell, fee_per_contract
+from .kinds import same_market
 from .flag import pct as _pct
 from .icon import APP_NAME, head_tags, write_icons
 from .bets import summary as bets_summary
@@ -256,7 +257,7 @@ def my_positions(db):
     except Exception:
         return out
     for r in rows:
-        k = (r["ticker"], r["side"])
+        k = (same_market(r["ticker"]), r["side"])  # a bet on Kalshi's twin market counts as the pick's
         m = out.setdefault(k, {"open": 0.0, "paid": 0.0, "done": False})
         n = r["contracts"] or 0
         if r["status"] in ("open", "waiting", "partial"):
@@ -271,7 +272,7 @@ def my_positions(db):
     except Exception:
         orders = []
     for r in orders:
-        m = out.setdefault((r["ticker"], r["side"]), {"open": 0.0, "paid": 0.0, "done": False})
+        m = out.setdefault((same_market(r["ticker"]), r["side"]), {"open": 0.0, "paid": 0.0, "done": False})
         n = r["remaining"] or 0
         m["waiting"] = m.get("waiting", 0.0) + n
         m["wpaid"] = m.get("wpaid", 0.0) + n * (r["price"] or 0)
@@ -606,7 +607,7 @@ details.prow:last-child,details.brow:last-child{border-bottom:0}
 .pbody{padding:2px 0 14px}.pbody .stats{margin-top:10px}
 .flags{display:flex;gap:4px;flex-wrap:wrap;margin-top:3px}
 .flag{display:inline-block;font-size:11px;font-weight:750;border-radius:999px;padding:1px 8px}
-.flag-small,.flag-have{background:var(--accentbg);color:var(--accent)}.flag-have{background:var(--goodbg);color:var(--good)}
+.flag-small,.flag-have,.flag-early{background:var(--accentbg);color:var(--accent)}.flag-have{background:var(--goodbg);color:var(--good)}
 .flag-ls,.flag-weak,.flag-stop,.flag-drop{background:var(--warnbg);color:var(--warn)}
 .prk .newb{margin-left:6px;padding:0 7px;font-size:10px}
 .tgrp{font-size:12px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.04em;padding:12px 0 2px;border-bottom:1px solid var(--line)}
@@ -1142,6 +1143,8 @@ function money(v){return (v>=0?'+':'−')+'$'+Math.abs(v).toFixed(2);}
 function q(el,s){return el.querySelector(s);}
 function set(el,s,t){el.querySelectorAll(s).forEach(function(e){e.textContent=t;});}
 function note(el,t,bad){var n=q(el,'.livenote');if(!n)return;n.hidden=!t;n.textContent=t||'';n.className='livenote'+(bad?' bad':'');}
+function early(){var now=Date.now();document.querySelectorAll('.flag-early').forEach(function(f){var u=+f.dataset.until;if(u&&now>=u&&!f.hidden){f.hidden=true;var fs=f.parentElement;if(fs&&fs.classList.contains('flags')&&!fs.querySelector('.flag:not([hidden])'))fs.hidden=true;}});}
+early();setInterval(early,30000);
 function ago(){
   if(!live)return;
   if(!lastOk){live.textContent='Prices from '+live.dataset.stamp;live.className='live';return;}
@@ -1245,7 +1248,10 @@ var nb=document.getElementById('newbets'),nbBusy=false,nbOff=false;
 function mk(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;}
 function hhmm(ms){try{return new Date(ms).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});}catch(e){return '';}}
 function cnt(n){return Math.abs(n-Math.round(n))<0.01?String(Math.round(n)):n.toFixed(2);}
+// Kalshi lists some props twice (KXNBAPTSPROT-... next to KXNBAPTS-...): a bet on the twin is the pick.
+function twin(tk){return String(tk||'').replace(/^(KX[A-Z0-9]+?)PROT-/,'$1-');}
 function markPick(tk,side,waiting){
+  tk=twin(tk);
   document.querySelectorAll('.pick[data-live="pick"]').forEach(function(el){
     if(el.dataset.tk!==tk||el.dataset.side!==side||q(el,'.prmine.held'))return;
     var m=q(el,'.prm'),old=q(el,'.prmine'),row=mk('span','prmine held');
@@ -1260,7 +1266,7 @@ function markPick(tk,side,waiting){
 // when the pick is No on 3+) covers the pick too, so it moves to You have as well.
 function baseOf(tk){var i=tk.lastIndexOf('-');return i>0&&/^\d+(\.\d+)?$/.test(tk.slice(i+1))?tk.slice(0,i):null;}
 function markNear(tk,side){
-  var b=baseOf(tk);if(!b)return;
+  tk=twin(tk);var b=baseOf(tk);if(!b)return;
   document.querySelectorAll('.pick[data-live="pick"]').forEach(function(el){
     if(el.dataset.tk===tk||el.dataset.side!==side||baseOf(el.dataset.tk)!==b||el.dataset.near)return;
     var box=el.parentElement,day=el.closest('.day');
@@ -1273,7 +1279,7 @@ function markNear(tk,side){
   });
 }
 function isPick(tk,side){
-  var hit=false;document.querySelectorAll('.pick[data-live="pick"]').forEach(function(el){
+  tk=twin(tk);var hit=false;document.querySelectorAll('.pick[data-live="pick"]').forEach(function(el){
     if(el.dataset.tk===tk&&el.dataset.side===side)hit=true;});return hit;
 }
 function showNew(d){
@@ -1569,6 +1575,17 @@ def thin_market(p, cfg):
             ". Use a limit order at your own price, or skip it.</div>")
 
 
+def early_until(p, cfg, start_ms):
+    """For a player prop pick: the time (ms) from which it's close enough to the game's start to
+    place, when picks.place_within_hours is set. None when it doesn't apply. Dec 6 replay of the
+    app's No prop picks against Kalshi's trade prints: first shown within 3 hours of the start
+    gained about 4.6c a share, 8+ hours early lost about 3.5c."""
+    hours = (cfg.get("picks") or {}).get("place_within_hours")
+    if not hours or not start_ms or p["category"] != "props":
+        return None
+    return int(start_ms - float(hours) * 3600 * 1000)
+
+
 def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropped=False, start_ms=None,
                kind=None, game=None):
     """One pick as a one-line row (kind, what, the app's chance against Kalshi's, side, price
@@ -1596,6 +1613,9 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
     if weak:
         flags.append(("weak", "Not beating Kalshi"))
     flag_html = "".join(f"<span class='flag flag-{c}'>{E(t)}</span>" for c, t in flags)
+    until = early_until(p, cfg, start_ms) if kind in ("pick", "small") and not held else None
+    if until and datetime.now(timezone.utc).timestamp() * 1000 < until:
+        flag_html += f"<span class='flag flag-early' data-until='{until}'>Place closer to start</span>"
     note = _mine_note(p["ticker"], side, mine)
     order = ""
     fell = price_fall_cents(p, cfg) if kind in ("pick", "small", "likely") else 0
@@ -2602,6 +2622,10 @@ def render_picks(g, cfg, today):
                 f"{float(oc.get('thin_edge_cents', 5)):g}¢ (that order may fill later or not at all). ") +
              "<b>Expires</b>: pick At the event start for games and props, so an order that hasn't filled "
              "cancels when the game starts. "
+             + (f"<b>Place closer to start</b>: on a player prop more than "
+                f"{float((cfg.get('picks') or {}).get('place_within_hours')):g} hours before its game. Past prop picks "
+                "placed that early lost money and ones placed in the last few hours made money, so wait; the label "
+                "goes away on its own when it's time. " if (cfg.get('picks') or {}).get('place_within_hours') else "") +
              "<b>No longer worth it</b>: if Kalshi's price moves so a pick no longer beats it, the pick moves "
              "to Skipped right away, and back here if the price comes back. "
              f"<b>How many</b>: full picks always show. When a day has fewer than "

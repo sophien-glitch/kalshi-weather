@@ -12,6 +12,16 @@ Series categories are looked up once and remembered in the database.
 import re
 
 KINDS = ("weather", "sports", "combo", "other")
+
+
+_TWIN = re.compile(r"^(KX[A-Z0-9]+?)PROT-")
+
+
+def same_market(ticker):
+    """The ticker the app's picks use for a market Kalshi also lists as a twin, like
+    KXNBAPTSPROT-26DEC06...-10 for KXNBAPTS-26DEC06...-10 (same player, stat and line).
+    Her bets on the twin count as bets on the pick. Anything else comes back unchanged."""
+    return _TWIN.sub(r"\1-", str(ticker or ""))
 KIND_NAMES = {"weather": "Weather", "sports": "Sports (single)", "combo": "Combos", "other": "Other"}
 
 WEATHER_STARTS = ("KXHIGH", "KXLOW", "KXRAIN", "KXSNOW", "KXTEMP", "HIGH", "KXHURR", "KXTORNADO")
