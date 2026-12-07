@@ -205,6 +205,11 @@ picks:
                                # app picks won 1 of 9 finished, -$2.20)
   place_within_hours: 3        # props: "Place closer to start" until this many hours before the game (Dec 6 replay:
                                # No prop picks first shown within 3h +4.6c a share, 8h+ early -3.5c)
+  waiting_practice:             # practice only: each prop pick also tried as an order 2c under the price,
+    enabled: true               # left until the game starts; fills read from Kalshi's public trade history
+    under_cents: 2
+    since: "2026-12-07"
+    max_per_run: 60
   shown_series:                # markets of a hidden kind that go on Bet now anyway (1 share, like any Yes pick)
     props-yes: [KXNBAPTS]      # NBA points Yes (Dec 6): won 88 of 98 practice picks since Nov 30 when prices
                                # implied about 81, about +6c a share after fees; rebounds Yes lost about 7c

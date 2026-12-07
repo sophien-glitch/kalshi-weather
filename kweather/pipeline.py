@@ -494,6 +494,12 @@ class Updater:
             self.problems.append(f"Safer-line practice: couldn't finish ({e})")
         self.db.commit()
         try:
+            from .waiting_practice import record_waiting
+            self.counts["_waiting_practice"] = record_waiting(self)
+        except Exception as e:
+            self.problems.append(f"Waiting-order practice: couldn't finish ({e})")
+        self.db.commit()
+        try:
             from .sure5 import record_sure5
             self.counts["_sure5"] = record_sure5(self, run_id)
         except Exception as e:
