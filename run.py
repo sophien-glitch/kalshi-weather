@@ -82,6 +82,9 @@ def summarize(up, g):
     wp = up.counts.get("_waiting_practice")
     if wp:
         print(f"Waiting-order practice: {wp} prop pick(s) checked against Kalshi's trade history")
+    hp = up.counts.get("_hourly_practice")
+    if hp:
+        print(f"Hourly weather practice: {hp} settled hourly market(s) checked against Kalshi's trade history")
     s = up.counts.get("_settled")
     if s:
         print(f"Results: {s['ranges_recorded']} ranges settled, {s['picks_graded']} practice bet(s) graded")
