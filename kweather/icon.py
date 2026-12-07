@@ -5,7 +5,7 @@ import os
 import struct
 import zlib
 
-APP_NAME = "Kalshi weather"
+APP_NAME = "Kalshi picks"
 THEME = "#1d4e89"
 SKY = (29, 78, 137)
 SUN = (255, 196, 61)

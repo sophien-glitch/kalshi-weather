@@ -2184,15 +2184,6 @@ def render_practice(g, cfg):
     card = render_report_card(g, cfg)
     if card:
         out.append("<div class='lbl'>What to trust</div>" + card)
-    hid = g.get("hidden_today") or []
-    if hid:
-        kinds = sorted({CATEGORY_NAMES.get(p["category"], p["category"]).lower() for p in hid})
-        out.append(f"<details class='more'><summary>{len(hid)} {' and '.join(E(k) for k in kinds)} "
-                   f"pick{'s' if len(hid) != 1 else ''} hidden: practice only, still tracked</summary>"
-                   "<div class='card list'>"
-                   + "".join(_pick_card(p, cfg, today, g.get("mine"), long_shot=p["prob"] < cut, weak=True)
-                             for p in sorted(hid, key=lambda p: -p["ev_cents"]))
-                   + "</div></details>")
     cutb = render_cut_practice(g, cfg)
     if cutb:
         out.append(cutb)
@@ -2229,6 +2220,16 @@ def render_practice(g, cfg):
     wait = render_waiting(g, cfg, today)
     if wait:
         out.append(f"<div class='card'>{wait}</div>")
+    # Dec 7: today's hidden practice picks sit under your results, not above them.
+    hid = g.get("hidden_today") or []
+    if hid:
+        kinds = sorted({CATEGORY_NAMES.get(p["category"], p["category"]).lower() for p in hid})
+        out.append(f"<details class='more'><summary>{len(hid)} {' and '.join(E(k) for k in kinds)} "
+                   f"pick{'s' if len(hid) != 1 else ''} hidden: practice only, still tracked</summary>"
+                   "<div class='card list'>"
+                   + "".join(_pick_card(p, cfg, today, g.get("mine"), long_shot=p["prob"] < cut, weak=True)
+                             for p in sorted(hid, key=lambda p: -p["ev_cents"]))
+                   + "</div></details>")
     math = [render_closing(g)]
     if t["n"]:
         pnl = t["pnl"] or 0
@@ -2617,6 +2618,30 @@ apply();
 })();</script>"""
 
 
+def _when_picks_come(cfg):
+    """When new picks usually show up, for an empty Bet now list (Dec 7: mornings are often empty)."""
+    times = []
+    for lg in ((cfg.get("props") or {}).get("leagues") or []):
+        if lg.get("name") == "NBA" and lg.get("enabled", True):
+            times = list(lg.get("odds_at_et") or [])
+    def clock(t):
+        hh, mm = (int(x) for x in str(t).split(":"))
+        if hh == 12 and mm == 0:
+            return "noon"
+        return f"{hh % 12 or 12}" + (f":{mm:02d}" if mm else "") + (" PM" if hh >= 12 else " AM")
+    words = [clock(t) for t in times]
+    if len(words) > 1:
+        words = ", ".join(words[:-1]) + " and " + words[-1]
+    else:
+        words = "".join(words)
+    nba = (f"NBA picks usually show after the odds checks at {words}" if words
+           else "NBA picks usually show in the afternoon")
+    gd = (((cfg.get("picks") or {}).get("practice_only") or {}).get("game_day_series") or ())
+    nfl = " and ".join(x[2:] if x.startswith("KX") else x for x in gd)
+    nfl = f"{nfl} picks on game day" if nfl else ""
+    return nba + (f", and {nfl}" if nfl else "") + ". New picks come with each hourly update."
+
+
 def render_picks(g, cfg, today):
     """Picks as three lists you switch between: Bet now, You have, Skipped. Each is grouped
     by day, then by start time, one line a pick."""
@@ -2631,8 +2656,7 @@ def render_picks(g, cfg, today):
                                  or (hide_weak and p["category"] in weak))]
     g["hidden_today"] = []
     if not picks and not likely and not held:
-        h.append("<div class='card'>No picks right now. Nothing clears the bar after fees "
-                 f"({cfg['picks']['min_ev_cents']}¢ a contract for weather).</div>")
+        h.append("<div class='card'>No picks right now. " + _when_picks_come(cfg) + "</div>")
         h.append(_picks_explainer(g, cfg, cut, weak, hide_weak) + "</section>")
         return "".join(h)
     all_items = ([("pick", p) for p in picks] + [("likely", n) for n in likely]
@@ -2669,7 +2693,10 @@ def render_picks(g, cfg, today):
     h.append(_seg("picks", PICK_VIEWS, tot, live=True))
     h.append("<p class='sub' id='gonenote' hidden></p>")
     oc = (cfg.get("picks") or {}).get("order") or {}
-    h.append("<p class='muted' data-pane='picks:now'>Each pick shows what to enter on Kalshi. "
+    # Dec 7: the rules used to sit above every pick and filled the phone screen. Picks come first now;
+    # the rules, and the details behind Paused and Stepped up, fold into "How picks work" under them.
+    rules = []
+    rules.append("<p class='muted'>Each pick shows what to enter on Kalshi. "
              f"<b>Shares</b>: {int(oc.get('no_props_shares', 3))} on No player props"
              + _series_shares_note(oc)
              + ", "
@@ -2698,16 +2725,17 @@ def render_picks(g, cfg, today):
         stats = "; ".join(f"{d['name']}: {d['n']} bets, price moved {d['cents']:+.1f}¢ on average, "
                           f"${d['pnl']:+.2f}" for d in ps)
         h.append(f"<p class='warnline' data-pane='picks:now'><b>Paused for now</b>: smaller bets on {E(names)}. "
-                 "Before games start, Kalshi's price hasn't moved toward the app on these, and they've lost "
-                 f"money ({E(stats)}). The app keeps tracking them as practice and brings them back "
-                 "once that changes.</p>")
+                 "They've lost money, so they're practice only until that changes.</p>")
+        rules.append(f"<p class='muted'><b>Why {E(names)} is paused</b>: before games start, Kalshi's price "
+                     f"hasn't moved toward the app on these, and they've lost money ({E(stats)}). The app keeps "
+                     "tracking them as practice and brings them back once that changes.</p>")
     if g.get("proven"):
         ps = sorted(g["proven"].values(), key=lambda d: d["name"])
         names = " and ".join(f"{d['name']} No" for d in ps)
         stats = "; ".join(f"{d['name']}: {d['n']} bets, price moved {d['cents']:+.1f}¢ on average, "
                           f"${d['pnl']:+.2f}" for d in ps)
         n_up = int(((cfg.get("picks") or {}).get("step_up") or {}).get("shares", 2))
-        h.append(f"<p class='muted' data-pane='picks:now'><b>Stepped up to {n_up} shares</b>: smaller bets on "
+        rules.append(f"<p class='muted'><b>Stepped up to {n_up} shares</b>: smaller bets on "
                  f"{E(names)}. Before games start, Kalshi's price has tended to move toward the app on these, "
                  f"and they've made money ({E(stats)}). They drop back to 1 share by themselves if either "
                  "slips.</p>")
@@ -2717,7 +2745,7 @@ def render_picks(g, cfg, today):
     h.append("<p class='muted' data-pane='picks:skip' hidden>These dropped off the list before you bet them, "
              "or Kalshi's price moved so they're no longer worth it, so don't buy them now. They still count in "
              "the app's record at the price first shown.</p>")
-    for v, msg in (("now", "Nothing to bet right now. New picks come with the next update."),
+    for v, msg in (("now", "Nothing to bet right now. " + _when_picks_come(cfg)),
                    ("have", "None of these picks are in your Kalshi account yet."),
                    ("skip", "Nothing skipped: no pick dropped off before you bet it.")):
         h.append(f"<div class='card muted segnone' data-segnone='picks' data-v='{v}'"
@@ -2742,6 +2770,8 @@ def render_picks(g, cfg, today):
                                     game=_game_of(g, p["ticker"])))
             h.append("</div>")
         h.append("</div>")
+    h.append("<details class='more' data-pane='picks:now'><summary>How picks work</summary>"
+             + "".join(rules) + "</details>")
     hid = g["hidden_today"]
     if hid:
         kinds = sorted({CATEGORY_NAMES.get(p["category"], p["category"]).lower() for p in hid})
@@ -3035,18 +3065,20 @@ def _picks_explainer(g, cfg, cut, weak, hide_weak):
                 f"sorted by game time, games already under way come first.{E(_bets_asof(g.get('bets')))}</p>")
     gone = hidden_kinds(cfg)
     if gone:
-        short = {"props-yes": "Yes prop", "props-no": "No prop", "sports": "game"}
-        names = " and ".join(short.get(k, k) for k in sorted(gone, key=lambda k: k != "weather"))
         shown = (cfg.get("picks") or {}).get("shown_series") or {}
         ys = shown.get("props-yes") or ()
         three = isinstance(ys, dict) and ys.get("KXNBA3PT")
-        what = ("NBA points" + (f" and NBA threes at {round(float(three) * 100)}c and up" if three else
-                                (" and NBA threes" if "KXNBA3PT" in ys else "")))
-        extra = (f" Yes props on {what} are the exception: they show as 1-share bets."
-                 if "KXNBAPTS" in ys and "props-yes" in gone else "")
-        bits.append(f"<p class='muted'>{E(names[0].upper() + names[1:])} picks are hidden because they're behind "
-                    f"so far.{E(extra)} The app still tracks them as practice. <a href='#record'>See how each kind "
-                    "is doing</a>.</p>")
+        keep_yes = "KXNBAPTS" in ys and "props-yes" in gone
+        # Dec 7: the old wording ("hidden because they're behind") read as if the Yes props on Bet now
+        # were behind too. Say which ones show and that they show because they're ahead.
+        short = {"props-yes": "most Yes prop" if keep_yes else "Yes prop", "props-no": "No prop", "sports": "game"}
+        names = " and ".join(short.get(k, k) for k in sorted(gone, key=lambda k: k != "weather"))
+        what = ("NBA points Yes" + (f" and NBA threes Yes at {round(float(three) * 100)}c and up" if three else
+                                    (" and NBA threes Yes" if "KXNBA3PT" in ys else "")))
+        extra = (f" {what} show as 1-share bets because their practice record is ahead." if keep_yes else "")
+        bits.append(f"<p class='muted'>{E(names[0].upper() + names[1:])} picks are practice only because they've "
+                    f"lost money so far.{E(extra)} The app still tracks them all. <a href='#record'>See how each "
+                    "kind is doing</a>.</p>")
     weak_shown = {c for c in weak if c not in gone}
     if weak_shown:
         names = " and ".join(CATEGORY_NAMES.get(c, c).lower() for c in sorted(weak_shown))
