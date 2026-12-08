@@ -207,7 +207,10 @@ def gather(db, cfg):
             "results": results, "totals": totals, "open": open_n, "calibration": calibration(db),
             "bets": bets, "by_cat": by_cat, "by_kind": by_kind, "yes_props": yes_props, "by_band": by_band, "my_combos": my_combos, "odds_meta": odds_meta,
             "closest": closest, "mine": mine, "waiting": waiting, "earlier": earlier, "starts": starts,
-            "finished_picks": db.q("SELECT ticker, side, pnl_dollars FROM picks WHERE result IS NOT NULL")}
+            "finished_picks": db.q("SELECT ticker, side, pnl_dollars FROM picks WHERE result IS NOT NULL"),
+            # Dec 8: results of the last few weeks' picks, so the page can grade the picks she saw.
+            "seen_results": db.q("""SELECT ticker, side, result FROM picks WHERE result IN ('won','lost')
+                                    AND category != 'weather' AND market_date >= date('now', '-45 day')""")}
 
 
 def earlier_status(p, cfg, held=False):
@@ -618,27 +621,28 @@ display:flex;flex-direction:column;align-items:center;line-height:1.2;min-height
 .sortable:empty{display:none}details.longterm .list{border:0;box-shadow:none;padding:0;margin:0}
 details.prow,details.brow{background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:0;margin:0;box-shadow:none}
 details.prow:last-child,details.brow:last-child{border-bottom:0}
-.prs{list-style:none;display:flex;gap:12px;align-items:center;padding:12px 26px 12px 0;min-height:0!important;cursor:pointer}
-.prs::after{right:4px}.prow>.prs{align-items:flex-start}.prow>.prs::after{top:22px}
+.prs{list-style:none;display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10px;row-gap:1px;align-items:start;padding:10px 26px 10px 0;min-height:0!important;cursor:pointer}
+.prm{display:contents}.prs>.prm>.prt{grid-column:1;grid-row:1}.prs>.prr{grid-column:2;grid-row:1}.prs>.prm>:not(.prt){grid-column:1/-1}
+.brow>.prs{padding-left:17px}.brow>.prs>.dot{position:absolute;left:0;top:16px}
+.prs::after{right:4px;top:20px}
 .prs::-webkit-details-marker{display:none}
-.prm{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
 .prk{font-size:13px;color:var(--mute);font-weight:500}.prl3{font-size:13px;color:var(--mute)}.prl3 .edge{color:var(--good)}.prt .newb{margin-left:6px;padding:0 7px;font-size:10px;vertical-align:2px}
 .prt{font-weight:650;font-size:15px;line-height:1.3;overflow-wrap:anywhere}
 .prsub{font-size:13px;color:var(--mute);font-weight:400}
 .prord{font-weight:600;color:var(--ink)}.sortable.bet .prord,.sortable.skip .prord,.sortable.bet .prl3 .sep,.sortable.skip .prl3 .sep{display:none}
 .prmine{margin-top:3px}.prmine .mine{font-size:12px;padding:1px 8px}
-.prr{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:4px;text-align:right;font-weight:400}
+.prr{display:flex;flex-direction:column;align-items:flex-end;gap:4px;text-align:right;font-weight:400}
 .prr .side{white-space:nowrap}
 .edge{font-size:12px;font-weight:700;color:var(--good);white-space:nowrap}
 .pick.stale .edge{color:var(--warn)}.pick.stale .lc{text-decoration:line-through}
 .pbody{padding:2px 0 14px}.pbody .stats{margin-top:10px}
-.flags{display:flex;gap:4px;flex-wrap:wrap;margin-top:3px}
+.flags{display:flex;gap:4px;flex-wrap:wrap;margin-top:3px}.prl3 .flags{display:inline-flex;margin:0 0 0 6px;vertical-align:1px}
 .flag{display:inline-block;font-size:11px;font-weight:750;border-radius:999px;padding:1px 8px}
 .flag-small,.flag-have,.flag-early{background:var(--accentbg);color:var(--accent)}.flag-have{background:var(--goodbg);color:var(--good)}
 .flag-ls,.flag-weak,.flag-stop,.flag-drop{background:var(--warnbg);color:var(--warn)}
 .prk .newb{margin-left:6px;padding:0 7px;font-size:10px}
 .tgrp{font-size:12px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.04em;padding:12px 0 2px;border-bottom:1px solid var(--line)}
-.tgrp.tgame{color:var(--ink);text-transform:none;letter-spacing:0;font-size:13px}
+.tgrp.tgame{color:var(--mute);text-transform:none;letter-spacing:0;font-size:12px;font-weight:650;padding:10px 0 2px}
 .lbl{font-size:17px;font-weight:700;letter-spacing:-.01em;color:var(--ink);margin:26px 2px 8px}
 .lbl span{font-weight:500;margin-left:6px;color:var(--mute);font-size:15px}
 .kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
@@ -652,6 +656,8 @@ details.prow:last-child,details.brow:last-child{border-bottom:0}
 .vp-good{background:var(--good);color:var(--card)}.vp-bad{background:var(--bad);color:var(--card)}
 .vp-quiet{border:1px solid var(--line);color:var(--mute)}
 .bigtot{display:flex;flex-direction:column;gap:4px}.bigtot b{font-size:32px;line-height:1.1}.bigtot>span:last-child{font-size:14px;color:var(--mute)}
+.bigtot>.seensub{font-size:14px;color:var(--mute)}.seensplit{border-top:1px solid var(--line);margin-top:8px;padding-top:6px}.seensplit b{font-size:15px}.seensplit small{color:var(--mute);font-size:13px}
+.allprac{display:flex;justify-content:space-between;align-items:center;gap:12px}.allprac>span{display:flex;flex-direction:column;font-size:14px}.allprac small{color:var(--mute);font-size:13px}.allprac>b{font-size:17px;white-space:nowrap}
 .bars{margin:10px 0}.barrow{margin:8px 0}.barhd{display:flex;justify-content:space-between;font-size:14px}
 .hbar{height:6px;background:var(--line);border-radius:3px;margin-top:4px}.hbar span{display:block;height:6px;border-radius:3px}
 .hbar .up{background:var(--good)}.hbar .down{background:var(--bad)}
@@ -1138,6 +1144,52 @@ def render_by_kind(kinds):
 FOLD_BAR = ("<div class='foldbar'><button type='button' data-act='shut'>Fold all days</button>"
             "<button type='button' data-act='open'>Open all</button></div>")
 
+SEEN_JS = r"""<script>(function(){
+/* Dec 8: notes each Bet now pick that stays on screen 2 seconds, on this phone only, with the
+   shares and price it showed then. The Record's first card grades those, plus app picks you bet. */
+var KEY='kw-seen-v1',RATE=__RATE__,st;
+try{st=JSON.parse(localStorage.getItem(KEY)||'null');}catch(e){st=null;}
+if(!st||!st.seen){st={start:new Date().toISOString(),seen:{}};}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(st));}catch(e){}}
+save();
+function feeTot(p,n){return Math.ceil(Number((RATE*n*p*(1-p)*100).toFixed(6)))/100;}
+function mark(el){var k=el.dataset.tk+'|'+el.dataset.side;if(!el.dataset.tk||st.seen[k])return;
+ var od=el.querySelector('.prord'),lc=el.querySelector('.lc');
+ var n=od?parseInt(od.textContent,10):1,p=lc?parseInt(lc.textContent,10)/100:Number(el.dataset.price);
+ if(!(n>0))n=1;if(!(p>0&&p<1))p=Number(el.dataset.price);
+ st.seen[k]={t:new Date().toISOString(),n:n,p:p};save();}
+if('IntersectionObserver' in window){
+ var io=new IntersectionObserver(function(es){es.forEach(function(e){var el=e.target;
+  if(e.isIntersecting&&e.intersectionRatio>=0.5){if(!el._seenT)el._seenT=setTimeout(function(){
+    el._seenT=0;var r=el.getBoundingClientRect();if(r.bottom>0&&r.top<innerHeight&&el.offsetParent)mark(el);},2000);}
+  else if(el._seenT){clearTimeout(el._seenT);el._seenT=0;}});},{threshold:[0,0.5]});
+ document.querySelectorAll("[data-pane='picks:now'] [data-live='pick']").forEach(function(el){io.observe(el);});}
+function money(v){return (v>=0?'+':'−')+'$'+Math.abs(v).toFixed(2);}
+var card=document.getElementById('seencard'),dn=document.getElementById('seendata');
+if(!card||!dn)return;
+var D;try{D=JSON.parse(dn.textContent);}catch(e){return;}
+var day=st.start.slice(0,10),bk={};
+(D.bets||[]).forEach(function(b){if(String(b.at).slice(0,10)<day)return;(bk[b.k]=bk[b.k]||[]).push(b);});
+var keys={},k;for(k in st.seen)keys[k]=1;for(k in bk)keys[k]=1;
+var B={n:0,pnl:0,paid:0},S={n:0,pnl:0,paid:0},wait=0;
+for(k in keys){var bs=bk[k];
+ if(bs){if(bs.some(function(b){return !b.done;})){wait++;continue;}
+  B.n++;bs.forEach(function(b){B.pnl+=b.pnl||0;B.paid+=b.paid||0;});continue;}
+ var s=st.seen[k],r=D.res[k];if(r===undefined){wait++;continue;}
+ S.n++;S.pnl+=s.n*(r-s.p)-feeTot(s.p,s.n);S.paid+=s.n*s.p;}
+var since=new Date(st.start).toLocaleDateString('en-US',{month:'short',day:'numeric'});
+var tot=B.pnl+S.pnl,n=B.n+S.n,tb=card.querySelector('.seentot'),sub=card.querySelector('.seensub');
+if(!n){if(st.start.slice(0,10)!==new Date().toISOString().slice(0,10))tb.textContent='Nothing finished yet';sub.textContent='Counting since '+since+'. '+(wait?wait+' still waiting to finish. ':'')+'Bet now picks that stay on your screen for 2 seconds count here once their games finish, along with any app pick you bet.';return;}
+tb.textContent=money(tot);tb.className='seentot '+(tot>=0?'won':'lost');
+sub.textContent=n+' finished since '+since+' · $'+(B.paid+S.paid).toFixed(2)+' paid · after fees'+(wait?' · '+wait+' waiting':'');
+var sp=card.querySelector('.seensplit');sp.hidden=false;
+card.querySelector('.sbn').textContent=B.n;card.querySelector('.ssn').textContent=S.n;
+var bv=card.querySelector('.sbv'),sv=card.querySelector('.ssv');
+bv.textContent=money(B.pnl);bv.className='sbv '+(B.pnl>=0?'won':'lost');
+sv.textContent=money(S.pnl);sv.className='ssv '+(S.pnl>=0?'won':'lost');
+})();</script>"""
+
+
 FOLD_JS = r"""<script>(function(){
 /* Tap a heading to fold its part away; the page remembers what you folded. */
 var KEY='kw-shut-v1',shut={};try{shut=JSON.parse(localStorage.getItem(KEY)||'{}')||{};}catch(e){}
@@ -1253,10 +1305,12 @@ function apply(prices){
       else{el.classList.remove('stale');park(el,false);
         var fp=el.dataset.firstprob?Number(el.dataset.firstprob):null,
           moved=fp!=null&&Math.round((fp-prob)*100)>=Math.max(2,fell/2);
-        note(el,low?'Price fell to '+c(ask)+' from '+c(first)+' since first shown. '+(moved?
+        var why=low?'Price fell to '+c(ask)+' from '+c(first)+' since first shown. '+(moved?
           'The app’s chance fell too ('+pct(fp)+' to '+pct(prob)+'), so the sportsbooks moved the same way and nothing looks hidden. 1 share for now.':
           'The app’s chance didn’t move, so this may be news it hasn’t caught yet. 1 share only, or skip it.'):
-          Math.abs(ask-was)>=0.01?'Price now '+c(ask)+', was '+c(was)+'.':'',low);}
+          Math.abs(ask-was)>=0.01?'Price now '+c(ask)+', was '+c(was)+'.':'';
+        /* Dec 8: the why goes inside the pick's fold so the row stays 3 lines; the Price fell flag stays on the row. */
+        var dw=q(el,'.dropwhy');if(dw){dw.hidden=!why;dw.textContent=why;note(el,'',false);}else note(el,why,low);}
     }else{
       var bid=yes?m.yb:m.nb,n=Number(el.dataset.n)||0,paid=el.dataset.paid===''?null:Number(el.dataset.paid);
       var cp=el.dataset.compact==='1';  // Game day: what it's worth now and the gain, top right
@@ -1646,7 +1700,8 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
     d = describe(p, _stations(cfg))
     side = p["side"]
     keys = p.keys() if hasattr(p, "keys") else []
-    when = E(d["time"].split(" ", 1)[-1]) if d["time"] else ""
+    # Dec 8: "ET" dropped from the row (every time on the page is Eastern) so the line fits.
+    when = E(d["time"].split(" ", 1)[-1].replace(" ET", "")) if d["time"] else ""
     new = 0 if dropped else (1 if _is_new(p) else 0)
     held = _bet_on(mine, p)
     flags = []
@@ -1691,13 +1746,13 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
          f"<span class='prk'>{_kind_short(p, when)} · App {_pct(p['prob'])} vs Kalshi "
          f"<span class='lp'>{_pct(p['price'])}</span></span>"
          f"<span class='prl3'>{order}{'<span class=\'sep\'> · </span>' if order else ''}"
-         f"<span class='edge le'>{_edge_words(p['ev_cents'])}</span></span>"
+         f"<span class='edge le'>{_edge_words(p['ev_cents'])}</span>"
          + (f"<span class='flags'>{flag_html}</span>" if flag_html else "")
-         + drop_html
+         + drop_html + "</span>"
          + (f"<span class='prmine{' held' if held else ''}'>{note}</span>" if note else "")
          + "<span class='livenote' hidden></span></span>"
          f"<span class='prr'><span class='side {side}'>{side.upper()} <span class='lc'>{_c(p['price'])}</span></span>"
-         "</span></summary><div class='pbody'>"]
+         "</span></summary><div class='pbody'><p class='sub dropwhy' hidden></p>"]
     if dropped:
         h.append(f"<p class='sub'>{E(earlier_status(p, cfg, held)[1])} First shown at {_c(p['logged_price'])}; "
                  "it counts in the app's record at that price.</p>")
@@ -2337,6 +2392,32 @@ def _fold_practice(html, line):
             + (f"<span>{E(line)}</span>" if line else "") + f"</summary>{body}</details>")
 
 
+def _seen_card(g):
+    """Record: the picks she saw on Bet now (her phone notes them, SEEN_JS) and the app picks she
+    bet, graded at her share size after fees: real results for the ones she bet, what the rest
+    would have made. The page fills the numbers in; this is the shell and the data it needs."""
+    from .kinds import same_market
+    res = {f"{r['ticker']}|{r['side']}": 1 if r["result"] == "won" else 0 for r in (g.get("seen_results") or [])}
+    bets = []
+    for r in ((g.get("bets") or {}).get("rows") or []):
+        if not r["followed_pick"] or (r["kind"] or "") == "weather" or not r["ticker"]:
+            continue
+        done = r["status"] in ("won", "lost", "sold")
+        bets.append({"k": f"{same_market(r['ticker'])}|{r['side']}", "at": r["at"] or r["day"] or "",
+                     "done": 1 if done else 0, "pnl": r["pnl"] if done else None,
+                     "paid": round((r["price"] or 0) * (r["contracts"] or 0), 2)})
+    data = json.dumps({"res": res, "bets": bets}, separators=(",", ":")).replace("</", "<\\/")
+    return ("<div class='card bigtot seencard' id='seencard'><span class='mini'>Picks you saw, at your share size</span>"
+            "<b class='seentot'>Starts today</b>"
+            "<span class='seensub'>Bet now picks that stay on your screen for 2 seconds count here once their "
+            "games finish, along with any app pick you bet.</span>"
+            "<div class='split seensplit' hidden>"
+            "<div><span>You bet <span class='sbn'></span> <small>real</small></span><b class='sbv'></b></div>"
+            "<div><span>You skipped <span class='ssn'></span> <small>would have</small></span><b class='ssv'></b></div>"
+            "</div></div>"
+            f"<script type='application/json' id='seendata'>{data}</script>")
+
+
 def render_practice(g, cfg):
     """Record: the app's practice total, what to trust, you against the app, the latest
     results, and two folds for the math checks and the experiments."""
@@ -2350,9 +2431,12 @@ def render_practice(g, cfg):
     t = g["totals"]
     if t["n"]:
         pnl = t["pnl"] or 0
-        out.append(f"<div class='card bigtot'><span class='mini'>App's practice, {stake} contracts a pick</span>"
-                   f"<b class='{'won' if pnl >= 0 else 'lost'}'>{_money(pnl)}</b>"
-                   f"<span>Won {t['w']} of {t['n']} finished · {g['open']} still waiting</span></div>")
+        # Dec 8: the record that matches real life comes first: the Bet now picks she saw on this
+        # phone, plus app picks she bet, at her share size. Practice on every pick moves under it.
+        out.append(_seen_card(g))
+        out.append(f"<div class='card allprac'><span>Every pick, including ones you never saw"
+                   f"<small>Practice, {stake} contracts a pick · won {t['w']} of {t['n']} · {g['open']} waiting</small></span>"
+                   f"<b class='{'won' if pnl >= 0 else 'lost'}'>{_money(pnl)}</b></div>")
     else:
         out.append(f"<div class='card'><p class='plain'>No results yet. {g['open']} practice bet(s) are waiting "
                    "to finish (weather the morning after, games once they end).</p></div>")
@@ -3426,6 +3510,7 @@ def render_html(g, cfg, demo=False):
         f"<span>{n}</span></a>" for i, n, d in TABS
         if i != "combos" or (cfg.get("combos") or {}).get("enabled")) + "</nav>")
     h.append(GD_JS + LIVE_JS.replace("__RATE__", str(float(cfg["picks"].get("fee_rate", 0.07))))
+             + SEEN_JS.replace("__RATE__", str(float(cfg["picks"].get("fee_rate", 0.07))))
              + FOLD_JS + SORT_JS + SEG_JS + MENU_JS + TAB_JS + "</body></html>")
     return "".join(h)
 
