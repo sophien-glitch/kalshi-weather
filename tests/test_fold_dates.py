@@ -42,3 +42,12 @@ class Folding(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_single_day_never_folds_and_arrows_sit_right():
+    from kweather.digest import FOLD_JS, CSS
+    # One day alone can't be folded: there'd be no Open all to bring it back.
+    assert ".length<2)return;" in FOLD_JS
+    assert "if(!h._set)return;" in FOLD_JS
+    # Fold arrows sit on the right like every other fold on the page.
+    assert ".fold::after{" in CSS and ".fold::before" not in CSS
