@@ -479,10 +479,11 @@ border-radius:999px;padding:4px 10px;white-space:nowrap}
 .live.on{color:var(--good)}.live.on::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;
 background:var(--good);margin-right:6px;vertical-align:1px}.live.old{color:var(--warn)}.live.old::before{background:var(--warn)}
 .fold{cursor:pointer;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
-.fold::before{content:"";display:inline-block;width:8px;height:8px;margin:0 10px 2px 2px;border-right:2px solid var(--mute);
-border-bottom:2px solid var(--mute);transform:rotate(45deg);transition:transform .15s;vertical-align:middle}
-.dayh.fold::before{order:-1;align-self:center;margin-top:0}.dayh.fold>span:first-child{flex:1}
-.fold.shut::before{transform:rotate(-45deg)}.fold:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+.fold{position:relative;padding-right:30px}
+.fold::after{content:"";position:absolute;right:8px;top:50%;width:8px;height:8px;margin-top:-2px;border-right:2px solid var(--mute);
+border-bottom:2px solid var(--mute);transform:rotate(-135deg);transition:transform .15s}
+.dayh.fold{padding-right:46px}.dayh.fold::after{right:24px}.dayh>span:first-child{flex:1}
+.fold.shut::after{transform:rotate(45deg);margin-top:-7px}.fold:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
 .fz2,.fz3,.fzd{display:none!important}
 .foldbar{display:flex;gap:14px;justify-content:flex-start;margin:6px 0 0;font-size:14px;border-top:1px solid var(--line)}
 .tools{display:flex;justify-content:flex-end;margin:2px 0 -6px}
@@ -1146,8 +1147,10 @@ function body(h){var out=[],n=h.nextElementSibling,stop=h.classList.contains('se
  while(n){if(stop&&(n.matches('h2,h3.sech')))break;out.push(n);n=n.nextElementSibling;}return out;}
 var heads=[];
 /* Dec 7: each tab is its own screen now, so the screen titles no longer fold. */
+/* Dec 8: a list with only one day never folds, since there'd be no Open all to bring it back. */
 document.querySelectorAll('h3.sech,.day>h3.dayh').forEach(function(h){
  var sec=h.closest('section'),key=(sec?sec.id:'')+'|'+(h.id||txt(h));
+ if(h.classList.contains('dayh')&&sec&&sec.querySelectorAll('.day>h3.dayh').length<2)return;
  if(h.classList.contains('dayh')){var d=h.querySelector('.dsub');key=(sec?sec.id:'')+'|day|'+(d?d.textContent:txt(h));}
  h.classList.add('fold');h.setAttribute('role','button');h.setAttribute('tabindex','0');h.dataset.fold=key;
  function set(c){h.classList.toggle('shut',c);h.setAttribute('aria-expanded',c?'false':'true');
@@ -1170,7 +1173,7 @@ if(location.hash)reveal(location.hash.slice(1));
 /* Fold or open every day at once. */
 document.querySelectorAll('.foldbar').forEach(function(b){var sec=b.closest('section');
  b.querySelectorAll('button').forEach(function(btn){btn.addEventListener('click',function(){var c=btn.dataset.act==='shut';
-  sec.querySelectorAll('.day>h3.dayh').forEach(function(h){h._set(c);if(c)shut[h.dataset.fold]=1;else delete shut[h.dataset.fold];});save();});});});
+  sec.querySelectorAll('.day>h3.dayh').forEach(function(h){if(!h._set)return;h._set(c);if(c)shut[h.dataset.fold]=1;else delete shut[h.dataset.fold];});save();});});});
 })();</script>"""
 
 
@@ -2957,9 +2960,9 @@ def render_picks(g, cfg, today):
         names = " and ".join(f"{d['name']} No" for d in ps)
         stats = "; ".join(f"{d['name']}: {d['n']} bets, price moved {d['cents']:+.1f}¢ on average, "
                           f"${d['pnl']:+.2f}" for d in ps)
-        h.append(f"<p class='warnline' data-pane='picks:now'><b>Paused for now</b>: smaller bets on {E(names)}. "
-                 "They've lost money, so they're practice only until that changes.</p>")
-        rules.append(f"<p class='muted'><b>Why {E(names)} is paused</b>: before games start, Kalshi's price "
+        # Dec 8: this used to be a big warning above the picks, but it needs nothing from her.
+        rules.append(f"<p class='muted'><b>Paused for now</b>: smaller bets on {E(names)} are practice only. "
+                     "Before games start, Kalshi's price "
                      f"hasn't moved toward the app on these, and they've lost money ({E(stats)}). The app keeps "
                      "tracking them as practice and brings them back once that changes.</p>")
     if g.get("proven"):
