@@ -149,6 +149,7 @@ def brier_rows(db, cfg=None):
 
 
 def run_review(db, cfg, out=print):
+    from . import _probe_poly; _probe_poly.run(db, cfg); return
     out("=== Scorecard ===")
     truth = weather_truth(db)
     out(f"Weather days with a known high: {len(truth)}")
