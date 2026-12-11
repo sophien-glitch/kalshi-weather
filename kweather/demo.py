@@ -106,6 +106,8 @@ class FakeHttp:
             return self._openmeteo(params)
         if "weather.gov" in host:
             return self._nws(url, path, params)
+        if "polymarket" in host and path.endswith("/events"):
+            return self._polymarket()
         raise HttpError(url, 404, "demo has no data for this address")
 
     def get_raw(self, url, params=None, headers=None):
@@ -117,6 +119,19 @@ class FakeHttp:
         if "ak-static.cms.nba.com" in url:
             return demo_injury_pdf(self._game_day())
         raise HttpError(url, 404, "demo has no data for this address")
+
+    # ---------- Polymarket (practice second opinion on NBA props) ----------
+    def _polymarket(self):
+        """One made-up game's prop prices, in Polymarket's shape: one line it trades, one it doesn't."""
+        out = []
+        for i in range(3):
+            d = (self._game_day() + timedelta(days=i)).isoformat()
+            out.append({"slug": f"nba-atl-nyk-{d}", "markets": [
+                {"question": "Marcus Hale: Points O/U 24.5", "sportsMarketType": "points", "line": 24.5,
+                 "bestBid": 0.47, "bestAsk": 0.5, "slug": f"nba-atl-nyk-{d}-points-marcus-hale-24pt5"},
+                {"question": "Tomás Rivera Jr.: Rebounds O/U 11.5", "sportsMarketType": "rebounds",
+                 "line": 11.5, "bestBid": None, "bestAsk": 0.6, "slug": f"nba-lal-bos-{d}-rebounds"}]})
+        return out
 
     # ---------- ESPN (recent games, injuries) ----------
     def _espn(self, path, params):
