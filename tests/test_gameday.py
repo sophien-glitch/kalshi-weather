@@ -130,6 +130,30 @@ class Matching(unittest.TestCase):
         b = gameday.load(self.db)["bets"][0]
         self.assertEqual((b["n"], b["wait"], b["player"]), (0, 2.0, "Michael Porter Jr."))
 
+    def test_twin_listing_and_unnamed_order_still_show(self):
+        # Dec 10: props on Kalshi's twin listing (KXNBAPTSPROT) and a waiting order with no
+        # label used to drop off Game day without a word.
+        self.bet("a", "KXNBAPTSPROT-26NOV28BOSNYK-BOSJBROWN7-25", "yes", "Jaylen Brown: 25+", 0.55, 1)
+        self.db.x("""INSERT INTO waiting_orders (ticker, title, side, action, price, remaining)
+                     VALUES (?,?,?,?,?,?)""", ("KXNBA3PTPROT-26NOV28BKNCHA-BKNMPORTER17-3", "", "no", "buy", 0.40, 1))
+        self.bet("c", "KXNBASTLPROT-26NOV28BKNCHA-BKNX-2", "yes", "Someone: 2+", 0.30, 1)
+        counts = gameday.refresh(Up(self.db))
+        data = gameday.load(self.db)
+        by = {b["tk"]: b for b in data["bets"]}
+        brown = by["KXNBAPTSPROT-26NOV28BOSNYK-BOSJBROWN7-25"]
+        self.assertEqual((brown["game"], brown["player"], brown["stat"]), ("basketball/nba|402", "Jaylen Brown", "points"))
+        porter = by["KXNBA3PTPROT-26NOV28BKNCHA-BKNMPORTER17-3"]
+        self.assertEqual((porter["game"], porter["player"], porter["wait"]), ("basketball/nba|401", "M Porter", 1.0))
+        # A sports bet the app can't read yet is listed, never dropped.
+        self.assertEqual([u["tk"] for u in data["unmatched"]], ["KXNBASTLPROT-26NOV28BKNCHA-BKNX-2"])
+        self.assertEqual(counts["bets"], 2)
+
+    def test_player_from_order_title_or_ticker(self):
+        self.assertEqual(gameday._label_player("Will he? (Rhamondre Stevenson: 5+)"), "Rhamondre Stevenson")
+        self.assertEqual(gameday._label_player("No colon here"), "")
+        self.assertEqual(gameday._ticker_player("NERSTEVENSON38", "MINNE"), "R Stevenson")
+        self.assertEqual(gameday._ticker_player("CHACWHITE3", "BKNCHA"), "C White")
+
     def test_combo_legs(self):
         combo = "KXMVENBASINGLEGAME-S2026ABC-1"
         self.bet("k", combo, "yes", "yes Michael Porter Jr.: 3+,yes American", 0.20, 1)

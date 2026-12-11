@@ -132,7 +132,9 @@ def cmd_demo(cfg, open_page):
     cities = [c for c in cfg["cities"]]
     for c in cities:
         c["enabled"] = c["name"] in ("New York", "Chicago") or c.get("enabled")
-    now = datetime.now(timezone.utc).replace(microsecond=0)
+    # Noon Eastern today, whatever the clock says: the app reads some odds only at set hours,
+    # so a demo built late at night lost its Pinnacle and NBA examples (Dec 10).
+    now = datetime.now(timezone.utc).replace(hour=17, minute=0, second=0, microsecond=0)
     up = None
     for i, when in enumerate([now - timedelta(days=2), now - timedelta(days=1), now]):
         up = Updater(cfg, FakeHttp(when, cities), db, now_utc=when,

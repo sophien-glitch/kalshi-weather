@@ -12,7 +12,7 @@ import re
 import unicodedata
 from datetime import datetime, timedelta, timezone
 
-from .kinds import is_combo_ticker, series_of
+from .kinds import SPORTS_STARTS, is_combo_ticker, same_market, series_of
 from .sources import espn
 from .sports import EASTERN, _norm, game_date, team_matches
 
@@ -79,8 +79,33 @@ def prop_line(ticker):
         return None
 
 
+def _label_player(label):
+    """'Jalen Brunson: 20+' -> 'Jalen Brunson'. A waiting order's title can carry the label in
+    brackets at the end; anything without a colon isn't a player label."""
+    label = (label or "").strip()
+    m = re.search(r"\(([^()]*:[^()]*)\)\s*$", label)
+    if m:
+        label = m.group(1)
+    return label.split(":")[0].strip() if ":" in label else ""
+
+
+def _ticker_player(part, codes):
+    """'NERSTEVENSON38' in game 'MINNE' -> 'R Stevenson': the team code comes off the front and the
+    number off the end, leaving the first initial and last name. Game day matches players on
+    first initial and last name, so that's enough."""
+    core = re.sub(r"\d+$", "", part or "").upper()
+    for n in (4, 3, 2):
+        tc = core[:n]
+        rest = core[n:]
+        if len(rest) >= 3 and codes and (codes.startswith(tc) or codes.endswith(tc)):
+            return rest[0] + " " + rest[1:].capitalize()
+    return ""
+
+
 def parse_bet(ticker, label):
-    """What a sports ticker is about: {kind, sport, league, date, codes, team|player, stat, line}, or None."""
+    """What a sports ticker is about: {kind, sport, league, date, codes, team|player, stat, line}, or None.
+    A bet on Kalshi's twin listing (KXNBAPTSPROT-...) reads as the same market (Dec 10)."""
+    ticker = same_market(ticker)
     s = series_of(ticker)
     parts = (ticker or "").split("-")
     if len(parts) < 3:
@@ -93,7 +118,8 @@ def parse_bet(ticker, label):
                 "codes": m.group(1) if m else "", "team": (label or "").strip(), "code": parts[2]}
     if s in PROP_SERIES:
         sport, stat, league = PROP_SERIES[s]
-        player = (label or "").split(":")[0].strip()
+        codes = m.group(1) if m else ""
+        player = _label_player(label) or _ticker_player(parts[2], codes)
         line = prop_line(ticker)
         if not player or line is None:
             return None
@@ -192,13 +218,15 @@ def _open_bets(db):
         b = out.setdefault((r["ticker"], r["side"]), {"tk": r["ticker"], "side": r["side"], "label": "",
                                                      "n": 0.0, "cost": 0.0, "wait": 0.0, "pick": 0})
         b["wait"] += float(r["remaining"] or 0)
+        b.setdefault("title", r["title"] or "")
     for b in out.values():
         if not b["label"]:
             try:
                 m = db.q("SELECT label FROM bet_markets WHERE ticker=?", (b["tk"],))
             except Exception:
                 m = []
-            b["label"] = (m[0]["label"] if m else "") or ""
+            b["label"] = (m[0]["label"] if m else "") or _label_player(b.get("title")) and b.get("title") or ""
+        b.pop("title", None)
         b["paid"] = round(b["cost"] / b["n"], 4) if b["n"] else None
         b["n"] = round(b["n"], 2)
         b["wait"] = round(b["wait"], 2)
@@ -250,6 +278,11 @@ def _weather(up, bet):
             "high": up.obs_max(city, today), "forecast": up.nws_high(city, today)}
 
 
+def _looks_sports(ticker):
+    s = series_of(same_market(ticker))
+    return s in GAME_SERIES or s in PROP_SERIES or s.startswith(SPORTS_STARTS)
+
+
 def refresh(up):
     """Matches your open bets to games and saves what the page needs. Returns counts."""
     db = up.db
@@ -278,6 +311,12 @@ def refresh(up):
         info = parse_bet(t, b["label"])
         if info:
             items.append((b, info))
+        elif _looks_sports(t):
+            # A sports bet the app can't read yet: list it under "couldn't match" so it never
+            # drops off silently (Dec 10: twin listings were vanishing).
+            d = game_date(f"{series_of(t)}-{(t.split('-') + [''])[1]}")
+            if d is None or d >= today - timedelta(days=1):
+                unmatched.append({"tk": t, "side": b["side"], "label": b["label"], "kind": "other"})
     need = {}
     for b, info in items + [(l, l["info"]) for _, legs in combos for l in legs if l["info"]]:
         if info["date"] in near:
