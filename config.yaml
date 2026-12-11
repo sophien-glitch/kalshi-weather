@@ -439,6 +439,10 @@ props:
   min_alt_books: 1            # one book's own price at the exact line beats stretching a line with a bell curve
   min_ev_cents: 5              # smallest expected gain per contract, after fees
   max_picks_per_player: 1      # per game: picks on one player mostly win or lose together
+  # Practice only (Dec 11 to Dec 25): Polymarket's price for the same NBA player, stat and
+  # line, read free with no account and noted beside each NBA prop pick. A price counts only
+  # when Polymarket's best buy and sell are within max_spread_cents. Never changes Bet now.
+  polymarket: {enabled: true, since: "2026-12-11", until: "2026-12-25", max_spread_cents: 10, series_id: "10345"}
   # The app's chance on a No (under) has run high: across 189 settled No props it
   # said 82%, they won 76%, Kalshi's prices said 71%. This keeps 70% of the app's
   # gap over Kalshi's price on a No (1 = trust it fully). Yes props are untouched.

@@ -178,6 +178,13 @@ def gather(db, cfg):
     except Exception:
         pin = {}
     try:
+        from . import polymarket
+        poly = polymarket.stats(db, cfg) if polymarket.enabled(cfg) else {}
+        _POLY.clear()
+        _POLY.update(polymarket.page_prices(db))
+    except Exception:
+        poly = {}
+    try:
         tennis = db.q("SELECT * FROM tennis_trials ORDER BY logged_at DESC")
     except Exception:
         tennis = []
@@ -203,7 +210,7 @@ def gather(db, cfg):
         hourlyp = hourly_stats(db, cfg)
     except Exception:
         hourlyp = {}
-    return {"closing": closing_grade, "waitp": waitp, "hourlyp": hourlyp, "safer": safer, "sure5": sure5, "paused": paused, "proven": proven, "cut": cut, "cut_back": cut_back, "pinnacle": pin, "likely_winners": lwin, "sure_things": sure, "orders": orders, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
+    return {"closing": closing_grade, "waitp": waitp, "hourlyp": hourlyp, "safer": safer, "sure5": sure5, "paused": paused, "proven": proven, "cut": cut, "cut_back": cut_back, "pinnacle": pin, "poly": poly, "likely_winners": lwin, "sure_things": sure, "orders": orders, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
             "results": results, "totals": totals, "open": open_n, "calibration": calibration(db),
             "bets": bets, "by_cat": by_cat, "by_kind": by_kind, "yes_props": yes_props, "by_band": by_band, "my_combos": my_combos, "odds_meta": odds_meta,
             "closest": closest, "mine": mine, "waiting": waiting, "earlier": earlier, "starts": starts,
@@ -1690,6 +1697,27 @@ def early_until(p, cfg, start_ms):
     return int(start_ms - float(hours) * 3600 * 1000)
 
 
+# Polymarket's price for NBA prop picks, by (ticker, side), filled in by gather(). Practice only.
+_POLY = {}
+
+
+def _poly_line(p):
+    """One line in an NBA prop pick's detail: Polymarket's price for the same line, if noted."""
+    try:
+        got = _POLY.get((p["ticker"], p["side"]))
+    except Exception:
+        return ""
+    if not got:
+        return ""
+    price, verdict = got
+    if price is None:
+        return ("<p class='sub'>Polymarket lists this line but it barely trades, so its price "
+                "doesn't count. Practice test only; it doesn't change this pick.</p>")
+    return (f"<p class='sub'>Polymarket: {price * 100:.0f}¢ for the same line, "
+            f"{'higher' if verdict == 'higher' else 'not higher'} than Kalshi when the app first showed it. "
+            "Practice test only; it doesn't change this pick.</p>")
+
+
 def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropped=False, start_ms=None,
                kind=None, game=None):
     """One pick as a one-line row (kind, what, the app's chance against Kalshi's, side, price
@@ -1797,6 +1825,7 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
     thin = thin_market(p, cfg)
     if thin:
         h.append(thin)
+    h.append(_poly_line(p))
     if fell:
         moved, was_p, now_p = app_moved_too(p, fell)
         if moved:
@@ -2361,6 +2390,47 @@ def render_pinnacle_practice(g, cfg):
     return "".join(out)
 
 
+def render_polymarket_practice(g, cfg):
+    """Record: NBA prop picks grouped by what Polymarket's price said about them, to see
+    whether picks Polymarket priced higher than Kalshi win more often. Practice only."""
+    from .polymarket import settings, enabled
+    if not enabled(cfg):
+        return ""
+    st = settings(cfg)
+    d = g.get("poly") or {}
+
+    def day(s):
+        try:
+            return date.fromisoformat(str(s)).strftime("%b %-d")
+        except ValueError:
+            return str(s)
+    out = ["<div class='lbl'>Polymarket second opinion, practice only</div><div class='card'>",
+           f"<p class='plain'>From {day(st.get('since'))} to {day(st.get('until'))}, when the app shows an NBA "
+           "player prop pick, it also looks up Polymarket's price for the same player, stat and line, free and "
+           "with no account. Below, the app's own prop picks are split by what Polymarket said, with each "
+           "pick's practice result after Kalshi's fee. If picks Polymarket priced higher win clearly more, "
+           "it could become a filter. It doesn't change Bet now.</p>"]
+    names = (("higher", "Polymarket higher than Kalshi"), ("lower", "Polymarket the same or lower"),
+             ("thin", "On Polymarket but barely trading"), ("none", "Not on Polymarket"))
+    if not any(d.get(k, {}).get("n") for k, _ in names):
+        waiting = sum(d.get(k, {}).get("open") or 0 for k, _ in names)
+        out.append(f"<p class='plain'>Nothing finished yet. {waiting} waiting.</p></div>"
+                   if waiting else "<p class='plain'>Nothing logged yet.</p></div>")
+        return "".join(out)
+    out.append("<div class='list'>")
+    for k, label in names:
+        x = d.get(k) or {}
+        if not (x.get("n") or x.get("open")):
+            continue
+        pnl = x.get("pnl") or 0
+        out.append(f"<div class='vrow'><span class='prm'><span class='prt'>{E(label)}</span>"
+                   f"<span class='prsub'>Won {x.get('won') or 0} of {x.get('n') or 0}"
+                   + (f" · {x['open']} waiting" if x.get("open") else "") + "</span></span>"
+                   f"<span class='prr'><b class='{'won' if pnl >= 0 else 'lost'}'>{_money(pnl)}</b></span></div>")
+    out.append("</div></div>")
+    return "".join(out)
+
+
 def _money_word(pnl):
     return f"{_money(pnl)} total, {'ahead' if (pnl or 0) > 0 else 'behind'} after fees"
 
@@ -2394,6 +2464,14 @@ def _practice_headline(name, g):
     elif name == "sure5":
         d = g.get("sure5") or {}
         n, pnl = d.get("n") or 0, d.get("pnl") or 0
+    elif name == "polymarket":
+        d = g.get("poly") or {}
+        hi, rest = d.get("higher") or {}, [d.get(k) or {} for k in ("lower", "thin", "none")]
+        n = (hi.get("n") or 0) + sum(x.get("n") or 0 for x in rest)
+        if n:
+            return (f"{n} finished · Polymarket higher {_money(hi.get('pnl'))}, "
+                    f"the rest {_money(sum(x.get('pnl') or 0 for x in rest))}")
+        pnl = 0
     else:
         return ""
     if not n:
@@ -2499,7 +2577,8 @@ def render_practice(g, cfg):
     tests = []
     for name, fn in (("cut", render_cut_practice), ("safer", render_safer_practice),
                      ("waiting", render_waiting_practice), ("hourly", render_hourly_practice),
-                     ("sure5", render_sure5_practice), ("pinnacle", render_pinnacle_practice)):
+                     ("sure5", render_sure5_practice), ("pinnacle", render_pinnacle_practice),
+                     ("polymarket", render_polymarket_practice)):
         try:
             html = fn(g, cfg)
         except Exception:
