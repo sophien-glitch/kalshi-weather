@@ -1873,6 +1873,23 @@ def _waiting_now(p, cfg):
     return round((p["stake"] or 0) * (now - p["price"]), 2), now
 
 
+def _own_by_price(b):
+    """Dec 11: your own bets split by the price you paid, under 70c and 70c and up. Kalshi's fee
+    takes a bigger bite of cheaper bets, and her own bets under 70c lost most of her money."""
+    split = b.get("own_by_price") or {}
+    rows = [("Under 70¢", split.get("under70") or {}), ("70¢ and up", split.get("over70") or {})]
+    rows = [(name, t) for name, t in rows if t.get("n")]
+    if not rows:
+        return ""
+    h = ["<h3>Your own bets by price paid</h3><div class='split'>"]
+    for name, t in rows:
+        h.append(f"<div><span>{name} ({t['ahead']} of {t['n']} came out ahead)</span>"
+                 f"<b class='{'won' if t['pnl'] >= 0 else 'lost'}'>{_money(t['pnl'])}</b></div>")
+    h.append("</div><p class='muted'>Kalshi's fee takes a bigger share of cheaper bets: about 4¢ of "
+             "every dollar at 50¢, and about 1¢ at 90¢.</p>")
+    return "".join(h)
+
+
 def _record_mine(g, cfg):
     """How the app's picks you actually bet did, next to your own calls."""
     mine = g.get("mine") or {}
@@ -1892,7 +1909,9 @@ def _record_mine(g, cfg):
         if o.get("n"):
             out.append(f"<div><span>Your own bets ({o['ahead']} of {o['n']} came out ahead)</span>"
                        f"<b class='{'won' if o['pnl'] >= 0 else 'lost'}'>{_money(o['pnl'])}</b></div>")
-        out.append("</div><p class='muted'>Your real results, after fees, from your Kalshi account. Each "
+        out.append("</div>")
+        out.append(_own_by_price(b))
+        out.append("<p class='muted'>Your real results, after fees, from your Kalshi account. Each "
                    "bet is in <a href='#mine'>Your finished bets</a>.</p>")
     out.append("</div>")
     return "".join(out)

@@ -736,6 +736,9 @@ def _grade_one(row, res, cities, today, rate):
     return b
 
 
+OWN_PRICE_SPLIT = 0.70   # Record splits your own bets at this price paid (dollars)
+
+
 def summary(db):
     rows = db.q("SELECT * FROM bet_results ORDER BY COALESCE(at, day) DESC, day DESC, line DESC")
     done = [r for r in rows if r["status"] in ("won", "lost", "sold")]
@@ -773,6 +776,13 @@ def summary(db):
     return {"rows": rows, "all": tot(done), "by_kind": by_kind(),
             "followed": tot([r for r in done if r["followed_pick"]]),
             "own": tot([r for r in done if not r["followed_pick"]]),
+            # Dec 11: her own bets split by price paid. Under 70c lost most of her money
+            # since Nov 20, so Record shows the two halves side by side.
+            "own_by_price": {
+                "under70": tot([r for r in done if not r["followed_pick"]
+                                and r["price"] is not None and r["price"] < OWN_PRICE_SPLIT]),
+                "over70": tot([r for r in done if not r["followed_pick"]
+                               and r["price"] is not None and r["price"] >= OWN_PRICE_SPLIT])},
             "open": sum(1 for r in rows if r["status"] in ("open", "waiting")),
             "partial": sum(1 for r in rows if r["status"] == "partial"),
             "source": (db.q("SELECT source FROM bet_meta") or [{"source": "csv"}])[0]["source"],
