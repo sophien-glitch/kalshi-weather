@@ -1,0 +1,230 @@
+"""One-off backtest (not part of the app): did NBA prop picks that Polymarket priced higher
+than Kalshi win more often than the rest?
+
+For each finished NBA prop pick since START, it finds Polymarket's market for the same player,
+stat and line (Polymarket's public market list), then reads Polymarket's best buy and sell
+price at the moment the pick was first shown, from PMXT's free hourly archive of every
+Polymarket order book change. Prints totals only. Reads the saved database, changes nothing,
+and never touches any account.
+
+    python tools/poly_backtest.py data/weather.db
+"""
+import json
+import os
+import sqlite3
+import sys
+import tempfile
+import time
+from collections import defaultdict
+from datetime import datetime, timedelta, timezone
+
+import requests
+
+sys.path.insert(0, ".")
+from kweather.kinds import same_market  # noqa: E402
+from kweather.polymarket import NBA_SERIES, parse_market, pick_key, price_for  # noqa: E402
+
+START = os.environ.get("PB_START", "2026-12-05")
+GAMMA = "https://gamma-api.polymarket.com"
+ARCHIVE = ["https://r2v2.pmxt.dev/{n}", "https://r2v2.pmxt.dev/Polymarket/v2/{n}",
+           "https://archive.pmxt.dev/Polymarket/v2/{n}"]
+MAX_SPREAD = 0.10
+UA = {"user-agent": "kalshi-weather-backtest (read-only)", "accept": "application/json"}
+S = requests.Session()
+S.headers.update(UA)
+
+
+def ts(s):
+    return datetime.fromisoformat(str(s).replace("Z", "+00:00")).astimezone(timezone.utc)
+
+
+def get(url, params=None, tries=3):
+    for i in range(tries):
+        try:
+            r = S.get(url, params=params, timeout=60)
+            if r.status_code == 200:
+                return r.json()
+            print(f"  {url} answered {r.status_code}")
+        except requests.RequestException as e:
+            print(f"  {url}: {e}")
+        time.sleep(2 * (i + 1))
+    return None
+
+
+# ---------- the app's finished NBA prop picks ----------
+db = sqlite3.connect(sys.argv[1] if len(sys.argv) > 1 else "data/weather.db")
+db.row_factory = sqlite3.Row
+picks = []
+for r in db.execute("""SELECT ticker, side, label, price, created_at, result, pnl_dollars FROM picks
+                       WHERE category='props' AND created_at >= ? AND result IN ('won','lost')""", (START,)):
+    if not NBA_SERIES.get(same_market(r["ticker"]).split("-")[0]):
+        continue
+    key = pick_key(r["ticker"], r["label"])
+    if key:
+        picks.append(dict(r, key=key, at=ts(r["created_at"])))
+print(f"Finished NBA prop picks since {START}: {len(picks)}")
+if not picks:
+    sys.exit(0)
+
+# ---------- Polymarket's markets for those games ----------
+days = sorted({p["key"][3] for p in picks})
+lo = (datetime.fromisoformat(days[0]) - timedelta(days=1)).strftime("%Y-%m-%dT00:00:00Z")
+hi = (datetime.fromisoformat(days[-1]) + timedelta(days=2)).strftime("%Y-%m-%dT00:00:00Z")
+events = {}
+for closed in ("true", "false"):
+    off = 0
+    while True:
+        page = get(GAMMA + "/events", {"series_id": "10345", "closed": closed, "limit": 50, "offset": off,
+                                       "end_date_min": lo, "end_date_max": hi})
+        if not page:
+            break
+        for e in page:
+            events[e.get("slug")] = e
+        if len(page) < 50:
+            break
+        off += 50
+print(f"Polymarket NBA games between {lo[:10]} and {hi[:10]}: {len(events)}")
+
+token = {}   # (player, stat, line, day) -> Yes outcome token id
+for e in events.values():
+    for m in e.get("markets") or []:
+        row = parse_market(m, e.get("slug") or "")
+        if not row:
+            continue
+        try:
+            outs, toks = json.loads(m.get("outcomes") or "[]"), json.loads(m.get("clobTokenIds") or "[]")
+            yes = toks[[o.lower() for o in outs].index("yes")]
+        except (ValueError, IndexError, TypeError):
+            continue
+        token[(row["player"], row["stat"], row["line"], row["game_day"])] = str(yes)
+print(f"Polymarket prop lines found: {len(token)}")
+for p in picks:
+    p["tok"] = token.get(p["key"])
+listed = [p for p in picks if p["tok"]]
+print(f"Picks with the same line on Polymarket: {len(listed)} of {len(picks)}")
+
+# ---------- prices at the moment each pick was shown ----------
+import pyarrow.parquet as pq  # noqa: E402
+
+work = tempfile.mkdtemp()
+url_form = None
+
+
+def hour_file(h):
+    """Downloads one hour's archive file; returns its path or None."""
+    global url_form
+    name = f"polymarket_orderbook_{h.strftime('%Y-%m-%dT%H')}.parquet"
+    forms = [url_form] if url_form else ARCHIVE
+    for f in forms:
+        url = f.format(n=name)
+        try:
+            with S.get(url, stream=True, timeout=120, headers={"accept": "*/*"}) as r:
+                if r.status_code != 200:
+                    print(f"  {url} answered {r.status_code}")
+                    continue
+                path = os.path.join(work, name)
+                with open(path, "wb") as out:
+                    for chunk in r.iter_content(1 << 20):
+                        out.write(chunk)
+            url_form = f
+            return path
+        except requests.RequestException as e:
+            print(f"  {url}: {e}")
+    return None
+
+
+def quotes(path, toks):
+    """{token: [(time, best_bid, best_ask)]} from one hour file, sorted by time."""
+    cols = ["timestamp", "asset_id", "event_type", "best_bid", "best_ask", "bids", "asks"]
+    t = pq.read_table(path, columns=cols, filters=[("asset_id", "in", list(toks))]).to_pylist()
+    out = defaultdict(list)
+    for r in t:
+        bb, ba = r["best_bid"], r["best_ask"]
+        if (bb is None or ba is None) and r["event_type"] == "book":
+            try:
+                bids = [float(x["price"]) for x in json.loads(r["bids"] or "[]")]
+                asks = [float(x["price"]) for x in json.loads(r["asks"] or "[]")]
+                bb, ba = (max(bids) if bids else None), (min(asks) if asks else None)
+            except (ValueError, TypeError, KeyError):
+                pass
+        if bb is None and ba is None:
+            continue
+        when = r["timestamp"]
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=timezone.utc)
+        out[r["asset_id"]].append((when, None if bb is None else float(bb), None if ba is None else float(ba)))
+    for v in out.values():
+        v.sort()
+    return out
+
+
+first = True
+todo = listed
+for back in range(0, 3):   # the pick's own hour, then up to 2 hours before it
+    need = defaultdict(set)
+    for p in todo:
+        need[(p["at"] - timedelta(hours=back)).replace(minute=0, second=0, microsecond=0)].add(p["tok"])
+    print(f"Pass {back + 1}: {len(todo)} picks across {len(need)} archive hours")
+    got = {}
+    for h in sorted(need):
+        path = hour_file(h)
+        if not path:
+            continue
+        if first:
+            sch = pq.read_schema(path)
+            print("  archive columns:", ", ".join(f"{f.name}:{f.type}" for f in sch))
+            first = False
+        got[h] = quotes(path, need[h])
+        os.remove(path)
+    left = []
+    for p in todo:
+        h = (p["at"] - timedelta(hours=back)).replace(minute=0, second=0, microsecond=0)
+        rows = [q for q in got.get(h, {}).get(p["tok"], []) if q[0] <= p["at"]]
+        if rows:
+            p["bid"], p["ask"] = rows[-1][1], rows[-1][2]
+            p["age_min"] = (p["at"] - rows[-1][0]).total_seconds() / 60
+        else:
+            left.append(p)
+    todo = left
+    if not todo:
+        break
+print(f"Picks with a Polymarket quote found: {len([p for p in listed if 'bid' in p])}")
+
+# ---------- results ----------
+groups = defaultdict(lambda: {"n": 0, "won": 0, "pnl": 0.0, "paid": 0.0})
+
+
+def add(name, p):
+    g = groups[name]
+    g["n"] += 1
+    g["won"] += p["result"] == "won"
+    g["pnl"] += p["pnl_dollars"] or 0
+
+
+for p in picks:
+    if not p["tok"]:
+        v = "not listed"
+    elif "bid" not in p:
+        v = "no quote found"
+    else:
+        poly = price_for({"bid": p["bid"], "ask": p["ask"]}, p["side"], MAX_SPREAD)
+        p["poly"] = poly
+        v = "barely trading" if poly is None else ("higher" if poly > p["price"] else "same or lower")
+        if poly is not None:
+            add(f"higher by 3c+ ({p['side']})" if poly >= p["price"] + 0.03 else
+                f"within 3c or lower ({p['side']})", p)
+    add(v, p)
+    add(f"{v} / {p['side'].upper()}", p)
+
+print("\nRESULTS (practice result after Kalshi's fee, as graded by the app)")
+for name in sorted(groups):
+    g = groups[name]
+    print(f"  {name:32s} won {g['won']:3d} of {g['n']:3d} ({g['won'] / g['n'] * 100:4.0f}%)  {g['pnl']:+8.2f}")
+diffs = [p["poly"] - p["price"] for p in picks if p.get("poly") is not None]
+if diffs:
+    diffs.sort()
+    print(f"\nPolymarket minus Kalshi, cents: median {diffs[len(diffs) // 2] * 100:+.1f}, "
+          f"low {diffs[0] * 100:+.0f}, high {diffs[-1] * 100:+.0f}, n {len(diffs)}")
+ages = sorted(p["age_min"] for p in picks if "age_min" in p)
+if ages:
+    print(f"Quote age at the pick, minutes: median {ages[len(ages) // 2]:.0f}, max {ages[-1]:.0f}")

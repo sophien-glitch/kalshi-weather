@@ -1,0 +1,33 @@
+# One-off: Polymarket backtest on past NBA prop picks (tools/poly_backtest.py).
+# Reads a copy of the saved database and public Polymarket data. Publishes nothing,
+# saves nothing, never touches any account. Runs by hand only.
+name: Polymarket backtest (one-off)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/project-thread-6aigbw]
+    paths: [tools/poly_backtest.py, .github/workflows/poly-backtest.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install -r requirements.txt pyarrow
+      - name: Copy of the saved database (read only)
+        uses: actions/cache/restore@v6
+        with:
+          path: data/weather.db
+          key: weather-db-none
+          restore-keys: weather-db-
+      - name: Backtest
+        run: python tools/poly_backtest.py data/weather.db
