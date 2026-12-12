@@ -180,6 +180,8 @@ def gather(db, cfg):
     try:
         from . import polymarket
         poly = polymarket.stats(db, cfg) if polymarket.enabled(cfg) else {}
+        if poly:
+            poly["_late"] = polymarket.stats(db, cfg, late=True)
         _POLY.clear()
         _POLY.update(polymarket.page_prices(db))
     except Exception:
@@ -1709,12 +1711,14 @@ def _poly_line(p):
         return ""
     if not got:
         return ""
-    price, verdict = got
+    price, verdict = got[0], got[1]
+    late = len(got) > 2 and got[2]
+    when = "close to tip-off" if late else "when the app first showed it"
     if price is None:
-        return ("<p class='sub'>Polymarket lists this line but it barely trades, so its price "
+        return (f"<p class='sub'>Polymarket lists this line but it barely traded {when}, so its price "
                 "doesn't count. Practice test only; it doesn't change this pick.</p>")
     return (f"<p class='sub'>Polymarket: {price * 100:.0f}¢ for the same line, "
-            f"{'higher' if verdict == 'higher' else 'not higher'} than Kalshi when the app first showed it. "
+            f"{'higher' if verdict == 'higher' else 'not higher'} than Kalshi's price for this pick, {when}. "
             "Practice test only; it doesn't change this pick.</p>")
 
 
@@ -2410,6 +2414,7 @@ def render_polymarket_practice(g, cfg):
            "with no account. Below, the app's own prop picks are split by what Polymarket said, with each "
            "pick's practice result after Kalshi's fee. If picks Polymarket priced higher win clearly more, "
            "it could become a filter. It doesn't change Bet now.</p>"]
+    late = d.get("_late") or {}
     names = (("higher", "Polymarket higher than Kalshi"), ("lower", "Polymarket the same or lower"),
              ("thin", "On Polymarket but barely trading"), ("none", "Not on Polymarket"))
     if not any(d.get(k, {}).get("n") for k, _ in names):
@@ -2417,17 +2422,25 @@ def render_polymarket_practice(g, cfg):
         out.append(f"<p class='plain'>Nothing finished yet. {waiting} waiting.</p></div>"
                    if waiting else "<p class='plain'>Nothing logged yet.</p></div>")
         return "".join(out)
-    out.append("<div class='list'>")
-    for k, label in names:
-        x = d.get(k) or {}
-        if not (x.get("n") or x.get("open")):
-            continue
-        pnl = x.get("pnl") or 0
-        out.append(f"<div class='vrow'><span class='prm'><span class='prt'>{E(label)}</span>"
-                   f"<span class='prsub'>Won {x.get('won') or 0} of {x.get('n') or 0}"
-                   + (f" · {x['open']} waiting" if x.get("open") else "") + "</span></span>"
-                   f"<span class='prr'><b class='{'won' if pnl >= 0 else 'lost'}'>{_money(pnl)}</b></span></div>")
-    out.append("</div></div>")
+    def rows(src, labels):
+        out.append("<div class='list'>")
+        for k, label in labels:
+            x = src.get(k) or {}
+            if not (x.get("n") or x.get("open")):
+                continue
+            pnl = x.get("pnl") or 0
+            out.append(f"<div class='vrow'><span class='prm'><span class='prt'>{E(label)}</span>"
+                       f"<span class='prsub'>Won {x.get('won') or 0} of {x.get('n') or 0}"
+                       + (f" · {x['open']} waiting" if x.get("open") else "") + "</span></span>"
+                       f"<span class='prr'><b class='{'won' if pnl >= 0 else 'lost'}'>{_money(pnl)}</b></span></div>")
+        out.append("</div>")
+    out.append("<p class='plain'><b>When the app first showed the pick</b></p>")
+    rows(d, names)
+    if any((late.get(k) or {}).get("n") or (late.get(k) or {}).get("open") for k, _ in names[:3]):
+        out.append(f"<p class='plain'><b>Checked again close to tip-off</b> (the last check in the "
+                   f"{int(float(st.get('late_minutes', 120)))} minutes before the game)</p>")
+        rows(late, names[:3] + (("none", "Not checked close to tip-off"),))
+    out.append("</div>")
     return "".join(out)
 
 

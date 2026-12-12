@@ -82,13 +82,13 @@ class Polymarket(unittest.TestCase):
                                 _market("Jaylen Brown: Assists O/U 5.5", "assists", 5.5, None, 0.5))])
         now = datetime(2026, 12, 11, 17, 0, tzinfo=timezone.utc)
         up = SimpleNamespace(cfg=CFG, http=http, db=self.db, now=now, now_iso=now.isoformat(timespec="seconds"))
-        self.assertEqual(pm.run(up), {"markets": 3, "checked": 3})
+        self.assertEqual(pm.run(up), {"markets": 3, "checked": 3, "near_tipoff": 0})
         self.assertEqual(http.params["series_id"], "10345")
         self.assertEqual(pm.run(up)["checked"], 0)   # noted once, at the first price
         got = pm.page_prices(self.db)
         self.assertEqual(got[("KXNBAPTS-26DEC11SASBOS-BOSPPRITCHARD11-15", "yes")][1], "higher")
         self.assertEqual(got[("KXNBAREB-26DEC11SASBOS-SASVWEMBANYAMA1-12", "no")][1], "lower")  # 28c vs 40c
-        self.assertEqual(got[("KXNBAAST-26DEC11SASBOS-BOSJBROWN7-6", "yes")], (None, "thin"))
+        self.assertEqual(got[("KXNBAAST-26DEC11SASBOS-BOSJBROWN7-6", "yes")], (None, "thin", False))
 
         self.db.x("UPDATE picks SET result='won', pnl_dollars=4.66 WHERE ticker LIKE 'KXNBAPTS-26DEC11%'")
         self.db.x("UPDATE picks SET result='lost', pnl_dollars=-4.17 WHERE ticker LIKE 'KXNBAREB%'")
@@ -110,10 +110,48 @@ class Polymarket(unittest.TestCase):
         _POLY.clear()
         _POLY.update(got)
         line = _poly_line({"ticker": "KXNBAPTS-26DEC11SASBOS-BOSPPRITCHARD11-15", "side": "yes"})
-        self.assertIn("Polymarket: 57¢ for the same line, higher than Kalshi", line)
-        self.assertIn("barely trades", _poly_line({"ticker": "KXNBAAST-26DEC11SASBOS-BOSJBROWN7-6", "side": "yes"}))
+        self.assertIn("Polymarket: 57¢ for the same line, higher than Kalshi's price for this pick, when the app", line)
+        self.assertIn("barely traded when the app first showed it", _poly_line({"ticker": "KXNBAAST-26DEC11SASBOS-BOSJBROWN7-6", "side": "yes"}))
         self.assertEqual(_poly_line({"ticker": "OTHER", "side": "yes"}), "")
         _POLY.clear()
+
+    def test_checks_again_close_to_tipoff_and_keeps_the_last(self):
+        self._pick("KXNBAPTS-26DEC11SASBOS-BOSPPRITCHARD11-15", "yes",
+                   "Payton Pritchard (Boston) 15+ points, San Antonio at Boston", 0.50)
+        self.db.commit()
+        thin = _event("2026-12-11", _market("Payton Pritchard: Points O/U 14.5", "points", 14.5, None, 0.59))
+        thin["endDate"] = "2026-12-12T00:30:00Z"   # 7:30 PM ET tip-off
+
+        def run_at(hour, minute, event):
+            now = datetime(2026, 12, 11, hour, minute, tzinfo=timezone.utc)
+            return pm.run(SimpleNamespace(cfg=CFG, http=FakeHttp([event]), db=self.db, now=now,
+                                          now_iso=now.isoformat(timespec="seconds")))
+        self.assertEqual(run_at(15, 0, thin)["near_tipoff"], 0)     # 9.5 hours out: first check only
+        self.assertEqual(run_at(22, 45, thin)["near_tipoff"], 1)    # 105 minutes out: thin then too
+        busy = _event("2026-12-11", _market("Payton Pritchard: Points O/U 14.5", "points", 14.5, 0.60, 0.62))
+        busy["endDate"] = thin["endDate"]
+        self.assertEqual(run_at(23, 50, busy)["near_tipoff"], 1)    # 40 minutes out: now trading
+        got = pm.page_prices(self.db)[("KXNBAPTS-26DEC11SASBOS-BOSPPRITCHARD11-15", "yes")]
+        self.assertAlmostEqual(got[0], 0.61)
+        self.assertEqual(got[1:], ("higher", True))
+
+        self.db.x("UPDATE picks SET result='won', pnl_dollars=4.66")
+        self.db.commit()
+        first, late = pm.stats(self.db, CFG), pm.stats(self.db, CFG, late=True)
+        self.assertEqual((first["thin"]["n"], late["higher"]["n"]), (1, 1))
+        html = render_polymarket_practice({"poly": dict(first, _late=late)}, CFG)
+        self.assertIn("Checked again close to tip-off", html)
+        _POLY.clear()
+        _POLY.update(pm.page_prices(self.db))
+        self.assertIn("61¢ for the same line, higher than Kalshi's price for this pick, close to tip-off",
+                      _poly_line({"ticker": "KXNBAPTS-26DEC11SASBOS-BOSPPRITCHARD11-15", "side": "yes"}))
+        _POLY.clear()
+
+    def test_adds_new_columns_to_an_old_table(self):
+        self.db.x("""CREATE TABLE poly_check (ticker TEXT, side TEXT, checked_at TEXT, kalshi_price REAL,
+                     poly_bid REAL, poly_ask REAL, poly_price REAL, verdict TEXT, PRIMARY KEY (ticker, side))""")
+        self.db.x("INSERT INTO poly_check VALUES ('T','yes','x',0.5,NULL,0.6,NULL,'thin')")
+        self.assertEqual(pm.page_prices(self.db)[("T", "yes")], (None, "thin", False))
 
     def test_off_after_the_last_day(self):
         now = datetime(2026, 12, 26, 17, 0, tzinfo=timezone.utc)

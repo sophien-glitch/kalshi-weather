@@ -442,7 +442,7 @@ props:
   # Practice only (Dec 11 to Dec 25): Polymarket's price for the same NBA player, stat and
   # line, read free with no account and noted beside each NBA prop pick. A price counts only
   # when Polymarket's best buy and sell are within max_spread_cents. Never changes Bet now.
-  polymarket: {enabled: true, since: "2026-12-11", until: "2026-12-25", max_spread_cents: 10, series_id: "10345"}
+  polymarket: {enabled: true, since: "2026-12-11", until: "2026-12-25", max_spread_cents: 10, series_id: "10345", late_minutes: 120}
   # The app's chance on a No (under) has run high: across 189 settled No props it
   # said 82%, they won 76%, Kalshi's prices said 71%. This keeps 70% of the app's
   # gap over Kalshi's price on a No (1 = trust it fully). Yes props are untouched.
