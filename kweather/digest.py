@@ -3645,13 +3645,41 @@ def render_text(g, cfg):
     return "\n".join(lines)
 
 
+def _page_timer():
+    """Prints how long each part of writing the page took, as it finishes (log lines only)."""
+    import time
+    last = [time.monotonic()]
+
+    def tick(label):
+        now = time.monotonic()
+        print(f"[time] page: {label}: {now - last[0]:.0f}s", flush=True)
+        last[0] = now
+    return tick
+
+
 def write_digest(db, cfg, out_path, demo=False):
+    import faulthandler
+    import sys
+    tick = _page_timer()
+    # Every 3 minutes, print which function the page is in right now (code names only,
+    # no data), so a slow or stuck page shows where it is even if the run is cut off.
+    faulthandler.dump_traceback_later(180, repeat=True, file=sys.stderr)
+    try:
+        return _write_digest(db, cfg, out_path, demo, tick)
+    finally:
+        faulthandler.cancel_dump_traceback_later()
+
+
+def _write_digest(db, cfg, out_path, demo, tick):
     g = gather(db, cfg)
+    tick("picks and bets")
     if g is not None:
         g.update(gather_tests(db))
+        tick("practice tests")
         g["gameday"] = gameday_load(db)
         since = (datetime.fromisoformat(g["run"]["started_at"]).astimezone(EASTERN).date() - timedelta(days=1))
         g["game_names"] = game_names(db, since.isoformat())
+        tick("game day and game names")
     if not g:
         return None, None
     folder = os.path.dirname(os.path.abspath(out_path))
@@ -3661,8 +3689,10 @@ def write_digest(db, cfg, out_path, demo=False):
         # The share counts read which smaller-bet types have proven themselves from here.
         pk = cfg.get("picks") or {}
         cfg = dict(cfg, picks=dict(pk, order=dict(pk.get("order") or {}, _proven=set(g["proven"]))))
+    html = render_html(g, cfg, demo)
+    tick("building the page")
     with open(out_path, "w") as f:
-        f.write(render_html(g, cfg, demo))
+        f.write(html)
     return out_path, g
 
 
