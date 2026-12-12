@@ -102,6 +102,9 @@ jobs:
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
           # Optional free player-prop odds key (sportsgameodds.com) for player props.
           SPORTSGAMEODDS_API_KEY: ${{ secrets.SPORTSGAMEODDS_API_KEY }}
+          # Print each line as it happens, so the log's timestamps show which part of an
+          # update is slow (updates take 35 to 41 minutes against a 45-minute limit).
+          PYTHONUNBUFFERED: "1"
         run: python run.py
 
       # A plain file check: hashFiles() here sometimes timed out after 2 minutes and
