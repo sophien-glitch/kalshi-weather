@@ -42,7 +42,7 @@ def ts(s):
 def get(url, params=None, tries=3):
     for i in range(tries):
         try:
-            r = S.get(url, params=params, timeout=60)
+            r = S.get(url, params=params, timeout=30)
             if r.status_code == 200:
                 return r.json()
             print(f"  {url} answered {r.status_code}")
@@ -79,9 +79,11 @@ for closed in ("true", "false"):
                                        "end_date_min": lo, "end_date_max": hi})
         if not page:
             break
+        before = len(events)
         for e in page:
             events[e.get("slug")] = e
-        if len(page) < 50:
+        print(f"  closed={closed} offset {off}: {len(page)} games, {len(events) - before} new")
+        if len(page) < 50 or len(events) == before or off >= 1500:
             break
         off += 50
 print(f"Polymarket NBA games between {lo[:10]} and {hi[:10]}: {len(events)}")
