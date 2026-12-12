@@ -30,4 +30,4 @@ jobs:
           key: weather-db-none
           restore-keys: weather-db-
       - name: Backtest
-        run: python tools/poly_backtest.py data/weather.db
+        run: python -u tools/poly_backtest.py data/weather.db

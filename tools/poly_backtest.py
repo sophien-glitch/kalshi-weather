@@ -16,6 +16,7 @@ import sys
 import tempfile
 import time
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 import requests
@@ -166,16 +167,28 @@ for back in range(0, 3):   # the pick's own hour, then up to 2 hours before it
         need[(p["at"] - timedelta(hours=back)).replace(minute=0, second=0, microsecond=0)].add(p["tok"])
     print(f"Pass {back + 1}: {len(todo)} picks across {len(need)} archive hours")
     got = {}
-    for h in sorted(need):
+
+    def one(h):
+        global first
         path = hour_file(h)
         if not path:
-            continue
-        if first:
-            sch = pq.read_schema(path)
-            print("  archive columns:", ", ".join(f"{f.name}:{f.type}" for f in sch))
-            first = False
-        got[h] = quotes(path, need[h])
-        os.remove(path)
+            return h, None
+        try:
+            if first:
+                first = False
+                sch = pq.read_schema(path)
+                print("  archive columns:", ", ".join(f"{f.name}:{f.type}" for f in sch))
+            return h, quotes(path, need[h])
+        finally:
+            os.remove(path)
+
+    hours = sorted(need)
+    with ThreadPoolExecutor(4) as pool:
+        for i, (h, q) in enumerate(pool.map(one, hours), 1):
+            if q is not None:
+                got[h] = q
+            if i % 10 == 0 or i == len(hours):
+                print(f"  {i} of {len(hours)} hours read ({h:%b %d %H}:00 UTC)")
     left = []
     for p in todo:
         h = (p["at"] - timedelta(hours=back)).replace(minute=0, second=0, microsecond=0)
