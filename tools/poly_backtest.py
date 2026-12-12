@@ -52,6 +52,20 @@ def get(url, params=None, tries=3):
     return None
 
 
+if os.environ.get("PB_SOURCE") == "probe":
+    for host in ("https://r2v2.pmxt.dev", "https://r2.pmxt.dev", "https://archive.pmxt.dev", "https://pmxt.dev"):
+        for path in ("/", "/Polymarket/v2", "/polymarket_orderbook_2026-04-14T12.parquet",
+                     "/polymarket_orderbook_2026-11-20T12.parquet", "/polymarket_orderbook_2026-12-05T12.parquet",
+                     "/Polymarket/v2/polymarket_orderbook_2026-12-05T12.parquet"):
+            try:
+                r = S.get(host + path, timeout=20, stream=True, headers={"accept": "*/*"})
+                body = r.raw.read(400, decode_content=True) if r.status_code != 200 or "html" in r.headers.get("content-type", "") else b""
+                print(f"{host}{path}: {r.status_code} {r.headers.get('content-type')} {r.headers.get('content-length')} {body[:400]!r}")
+                r.close()
+            except requests.RequestException as e:
+                print(f"{host}{path}: {type(e).__name__}")
+    sys.exit(0)
+
 # ---------- the app's finished NBA prop picks ----------
 db = sqlite3.connect(sys.argv[1] if len(sys.argv) > 1 else "data/weather.db")
 db.row_factory = sqlite3.Row

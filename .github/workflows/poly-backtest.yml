@@ -31,5 +31,5 @@ jobs:
           restore-keys: weather-db-
       - name: Backtest
         env:
-          PB_SOURCE: clob
+          PB_SOURCE: probe
         run: python -u tools/poly_backtest.py data/weather.db
