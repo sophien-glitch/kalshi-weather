@@ -105,7 +105,27 @@ listed = [p for p in picks if p["tok"]]
 print(f"Picks with the same line on Polymarket: {len(listed)} of {len(picks)}")
 
 # ---------- prices at the moment each pick was shown ----------
-import pyarrow.parquet as pq  # noqa: E402
+if os.environ.get("PB_SOURCE") == "clob":
+    # Polymarket's own minute-by-minute price history (mid price, no buy/sell spread).
+    n = 0
+    for p in listed:
+        at = int(p["at"].timestamp())
+        h = get("https://clob.polymarket.com/prices-history",
+                {"market": p["tok"], "startTs": at - 3 * 3600, "endTs": at + 60, "fidelity": 1})
+        pts = [x for x in (h or {}).get("history") or [] if x.get("t", 0) <= at]
+        n += 1
+        if n <= 2:
+            print(f"  sample history answer: {str(h)[:300]}")
+        if pts:
+            last = pts[-1]
+            p["bid"] = p["ask"] = float(last["p"])
+            p["age_min"] = (at - last["t"]) / 60
+    print(f"Picks with a Polymarket price found (price history): {len([p for p in listed if 'bid' in p])}")
+    listed_done = True
+else:
+    listed_done = False
+if not listed_done:
+    import pyarrow.parquet as pq  # noqa: E402
 
 work = tempfile.mkdtemp()
 url_form = None
@@ -160,7 +180,7 @@ def quotes(path, toks):
 
 
 first = True
-todo = listed
+todo = [] if listed_done else listed
 for back in range(0, 3):   # the pick's own hour, then up to 2 hours before it
     need = defaultdict(set)
     for p in todo:
@@ -201,7 +221,8 @@ for back in range(0, 3):   # the pick's own hour, then up to 2 hours before it
     todo = left
     if not todo:
         break
-print(f"Picks with a Polymarket quote found: {len([p for p in listed if 'bid' in p])}")
+if not listed_done:
+    print(f"Picks with a Polymarket quote found: {len([p for p in listed if 'bid' in p])}")
 
 # ---------- results ----------
 groups = defaultdict(lambda: {"n": 0, "won": 0, "pnl": 0.0, "paid": 0.0})
