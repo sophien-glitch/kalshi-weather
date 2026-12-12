@@ -57,7 +57,15 @@ if os.environ.get("PB_SOURCE") == "live":
     for q in ("SELECT COUNT(*), MAX(fetched_at) FROM poly_props",
               "SELECT verdict, COUNT(*) FROM poly_check GROUP BY verdict",
               """SELECT c.verdict, p.result, COUNT(*) FROM poly_check c JOIN picks p
-                 ON p.ticker=c.ticker AND p.side=c.side GROUP BY 1, 2"""):
+                 ON p.ticker=c.ticker AND p.side=c.side GROUP BY 1, 2""",
+              "SELECT bid IS NULL, ask IS NULL, COUNT(*) FROM poly_props GROUP BY 1, 2",
+              """SELECT CASE WHEN ask-bid <= 0.02 THEN 'a <=2c' WHEN ask-bid <= 0.05 THEN 'b <=5c'
+                 WHEN ask-bid <= 0.10 THEN 'c <=10c' WHEN ask-bid <= 0.30 THEN 'd <=30c' ELSE 'e >30c' END,
+                 COUNT(*), ROUND(AVG(volume)), ROUND(AVG(last), 2) FROM poly_props
+                 WHERE bid IS NOT NULL AND ask IS NOT NULL GROUP BY 1""",
+              "SELECT stat, COUNT(*), SUM(ask-bid <= 0.10) FROM poly_props GROUP BY 1",
+              "SELECT * FROM poly_props ORDER BY fetched_at DESC LIMIT 4",
+              "SELECT * FROM poly_check LIMIT 3"):
         try:
             print(q.split()[1:4], d.execute(q).fetchall())
         except sqlite3.Error as e:
