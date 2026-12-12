@@ -10,7 +10,13 @@ higher than Kalshi win more than the rest.
 Many Polymarket props barely trade, so a price counts only when someone is both buying and
 selling within `max_spread_cents`. Nothing here changes Bet now or places anything: it is a
 two-week test of one question, whether Polymarket's price is worth using as a filter.
+
+Most Polymarket props had no buyers when picks first showed up (Dec 12: a usable price for 1
+of 69), so from Dec 12 each open pick is also checked again in every run in the last
+`late_minutes` before tip-off. The last of those checks is kept, and the Record tab splits
+results by it too.
 """
+from datetime import datetime
 import re
 from datetime import date, timedelta
 
@@ -32,6 +38,17 @@ LINES_SCHEMA = """CREATE TABLE IF NOT EXISTS poly_props (
 CHECK_SCHEMA = """CREATE TABLE IF NOT EXISTS poly_check (
   ticker TEXT, side TEXT, checked_at TEXT, kalshi_price REAL, poly_bid REAL, poly_ask REAL,
   poly_price REAL, verdict TEXT, PRIMARY KEY (ticker, side))"""
+LATE_COLUMNS = (("late_at", "TEXT"), ("late_bid", "REAL"), ("late_ask", "REAL"), ("late_price", "REAL"),
+                ("late_verdict", "TEXT"))
+
+
+def _check_table(db):
+    """poly_check, with the near-tip-off columns added to a table made before Dec 12."""
+    db.x(CHECK_SCHEMA)
+    have = {r[1] for r in db.q("PRAGMA table_info(poly_check)")}
+    for name, kind in LATE_COLUMNS:
+        if name not in have:
+            db.x(f"ALTER TABLE poly_check ADD COLUMN {name} {kind}")
 
 
 def settings(cfg):
@@ -65,7 +82,8 @@ def parse_market(m, slug=""):
     return {"player": norm_name(q.split(":")[0]), "stat": stat, "line": line,
             "game_day": day.group(1) if day else None, "bid": _num(m.get("bestBid")),
             "ask": _num(m.get("bestAsk")), "last": _num(m.get("lastTradePrice")),
-            "volume": _num(m.get("volumeNum")), "slug": m.get("slug") or ""}
+            "volume": _num(m.get("volumeNum")), "slug": m.get("slug") or "",
+            "starts": m.get("gameStartTime") or m.get("endDate")}
 
 
 def fetch(http, now, series_id="10345", hours=36):
@@ -82,6 +100,7 @@ def fetch(http, now, series_id="10345", hours=36):
                 continue
             r = parse_market(m, e.get("slug") or "")
             if r:
+                r["starts"] = r.get("starts") or e.get("endDate") or e.get("startTime")
                 rows.append(r)
     return rows
 
@@ -130,10 +149,22 @@ def save_rows(db, now_iso, rows):
               r["last"], r["volume"], r["slug"]))
 
 
+def _minutes_to_start(starts, now_iso):
+    try:
+        a = datetime.fromisoformat(str(starts).replace("Z", "+00:00").replace(" ", "T"))
+        b = datetime.fromisoformat(str(now_iso).replace("Z", "+00:00"))
+        if a.tzinfo is None or b.tzinfo is None:
+            return None
+        return (a - b).total_seconds() / 60
+    except (TypeError, ValueError):
+        return None
+
+
 def check_picks(db, cfg, now_iso, rows):
     """Notes Polymarket's price the first time each open NBA prop pick since the test began
-    can be matched. Returns how many were noted."""
-    db.x(CHECK_SCHEMA)
+    can be matched, and again in every run in the last `late_minutes` before its game starts
+    (each later check replaces the one before). Returns how many first checks were noted."""
+    _check_table(db)
     st = settings(cfg)
     since = str(st.get("since") or "2026-12-11")
     spread = float(st.get("max_spread_cents", 10)) / 100
@@ -148,10 +179,24 @@ def check_picks(db, cfg, now_iso, rows):
         if not row:
             continue
         poly = price_for(row, p["side"], spread)
-        db.x("INSERT OR IGNORE INTO poly_check VALUES (?,?,?,?,?,?,?,?)",
+        db.x("""INSERT OR IGNORE INTO poly_check (ticker, side, checked_at, kalshi_price, poly_bid,
+                poly_ask, poly_price, verdict) VALUES (?,?,?,?,?,?,?,?)""",
              (p["ticker"], p["side"], now_iso, p["price"], row["bid"], row["ask"], poly,
               verdict(poly, p["price"] or 0)))
         n += 1
+    late = float(st.get("late_minutes", 120))
+    for p in db.q("""SELECT p.ticker, p.side, p.price, p.label FROM picks p
+                     JOIN poly_check c ON c.ticker=p.ticker AND c.side=p.side
+                     WHERE p.category='props' AND p.result IS NULL AND p.created_at >= ?""", (since,)):
+        key = pick_key(p["ticker"], p["label"])
+        row = by.get(key) if key else None
+        mins = _minutes_to_start(row.get("starts"), now_iso) if row else None
+        if mins is None or not 0 <= mins <= late:
+            continue
+        poly = price_for(row, p["side"], spread)
+        db.x("""UPDATE poly_check SET late_at=?, late_bid=?, late_ask=?, late_price=?, late_verdict=?
+                WHERE ticker=? AND side=?""",
+             (now_iso, row["bid"], row["ask"], poly, verdict(poly, p["price"] or 0), p["ticker"], p["side"]))
     return n
 
 
@@ -163,19 +208,24 @@ def run(up):
     try:
         rows = fetch(up.http, up.now, str(settings(up.cfg).get("series_id") or "10345"))
         save_rows(up.db, up.now_iso, rows)
-        return {"markets": len(rows), "checked": check_picks(up.db, up.cfg, up.now_iso, rows)}
+        out = {"markets": len(rows), "checked": check_picks(up.db, up.cfg, up.now_iso, rows)}
+        out["near_tipoff"] = up.db.q("SELECT COUNT(*) AS n FROM poly_check WHERE late_at=?",
+                                     (up.now_iso,))[0]["n"]
+        return out
     except Exception as e:
         return {"error": str(e)[:120]}
 
 
-def stats(db, cfg):
+def stats(db, cfg, late=False):
     """Finished NBA prop picks since the test began, by what Polymarket said: higher than
     Kalshi's price, same or lower, too thin to price, or not listed. Money is the picks'
-    own practice result after fees."""
-    db.x(CHECK_SCHEMA)
+    own practice result after fees. With `late`, by the last check before tip-off instead
+    ("none" is then picks that weren't checked near tip-off)."""
+    _check_table(db)
+    col = "c.late_verdict" if late else "c.verdict"
     since = str(settings(cfg).get("since") or "2026-12-11")
     out = {k: {"n": 0, "won": 0, "pnl": 0.0, "open": 0} for k in ("higher", "lower", "thin", "none")}
-    for r in db.q("""SELECT p.ticker, p.result, p.pnl_dollars, c.verdict FROM picks p
+    for r in db.q(f"""SELECT p.ticker, p.result, p.pnl_dollars, {col} AS verdict FROM picks p
                      LEFT JOIN poly_check c ON c.ticker=p.ticker AND c.side=p.side
                      WHERE p.category='props' AND p.created_at >= ?""", (since,)):
         if not NBA_SERIES.get(same_market(r["ticker"]).split("-")[0]):
@@ -193,9 +243,12 @@ def stats(db, cfg):
 
 
 def page_prices(db):
-    """{(ticker, side): (Polymarket's price or None, verdict)} for the pick cards."""
+    """{(ticker, side): (Polymarket's price or None, verdict, near tip-off)} for the pick cards:
+    the check near tip-off when there is one, else the first."""
     try:
-        return {(r["ticker"], r["side"]): (r["poly_price"], r["verdict"])
-                for r in db.q("SELECT ticker, side, poly_price, verdict FROM poly_check")}
+        _check_table(db)
+        return {(r["ticker"], r["side"]): (r["late_price"], r["late_verdict"], True) if r["late_verdict"]
+                else (r["poly_price"], r["verdict"], False)
+                for r in db.q("SELECT * FROM poly_check")}
     except Exception:
         return {}
