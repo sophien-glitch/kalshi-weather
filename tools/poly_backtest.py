@@ -52,6 +52,18 @@ def get(url, params=None, tries=3):
     return None
 
 
+if os.environ.get("PB_SOURCE") == "live":
+    d = sqlite3.connect(sys.argv[1] if len(sys.argv) > 1 else "data/weather.db")
+    for q in ("SELECT COUNT(*), MAX(fetched_at) FROM poly_props",
+              "SELECT verdict, COUNT(*) FROM poly_check GROUP BY verdict",
+              """SELECT c.verdict, p.result, COUNT(*) FROM poly_check c JOIN picks p
+                 ON p.ticker=c.ticker AND p.side=c.side GROUP BY 1, 2"""):
+        try:
+            print(q.split()[1:4], d.execute(q).fetchall())
+        except sqlite3.Error as e:
+            print("error:", e)
+    sys.exit(0)
+
 if os.environ.get("PB_SOURCE") == "probe":
     for host in ("https://r2v2.pmxt.dev", "https://r2.pmxt.dev", "https://archive.pmxt.dev", "https://pmxt.dev"):
         for path in ("/", "/Polymarket/v2", "/polymarket_orderbook_2026-04-14T12.parquet",
