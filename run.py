@@ -40,6 +40,7 @@ def cmd_update(cfg, open_page):
     up = Updater(cfg, Http(user_agent(cfg)), db, root=ROOT)
     up.run()
     path, g = write_digest(db, cfg, PAGE_PATH)
+    up.tick("Writing the page")
     summarize(up, g)
     print(send_email(cfg, g, open(path).read(), os.path.join(ROOT, "data", "email_sent.txt")))
     print(f"Page: {path}")

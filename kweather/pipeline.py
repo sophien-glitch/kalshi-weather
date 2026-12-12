@@ -1,5 +1,6 @@
 """One update: collect -> model -> flag -> settle. Each source can fail on its
 own without stopping the rest; failures are listed on the summary page."""
+import time
 from datetime import date, datetime, timedelta, timezone
 
 from . import MODEL_VERSION
@@ -439,7 +440,18 @@ class Updater:
             if n:
                 self.counts["_pruned"] = {"raw_replies": n}
 
+    def tick(self, label):
+        """Print how long the part that just finished took, as it finishes, so the
+        update log shows where the time goes. Log lines only; changes nothing else."""
+        now = time.monotonic()
+        if getattr(self, "_t_start", None) is None:
+            self._t_start = self._t_last = now
+            return
+        print(f"[time] {label}: {now - self._t_last:.0f}s (total {now - self._t_start:.0f}s)", flush=True)
+        self._t_last = now
+
     def run(self):
+        self.tick("start")
         run_id = self.db.start_run(self.now_iso, "update")
         we.setup(self.db)
         for city in enabled_cities(self.cfg):
@@ -452,6 +464,7 @@ class Updater:
                 self.problems.append(f"{city['name']}: Kalshi prices unavailable ({e})")
                 markets = []
             c["markets"] = len(markets)
+            self.tick(f"{city['name']}: Kalshi markets")
             if markets:
                 try:
                     warn, status = we.check_rules(self.db, city, markets, self.now_iso)
@@ -464,21 +477,28 @@ class Updater:
                     c["long_shots"] = log_longshots(self, city, markets, today)
                 except Exception as e:
                     self.problems.append(f"{city['name']}: long-shot test couldn't run ({e})")
+            self.tick(f"{city['name']}: rules and long shots")
             c["forecast_values"] = self.collect_forecasts(run_id, city, days)
+            self.tick(f"{city['name']}: forecasts")
             c["noaa_values"] = self.collect_noaa(run_id, city, days)
+            self.tick(f"{city['name']}: NOAA")
             c["readings"] = self.collect_nws(run_id, city, today)
             self.db.commit()
+            self.tick(f"{city['name']}: weather readings")
             c["picks"] = self.model_and_flag(run_id, city, markets, today) if markets else 0
             self.db.commit()
+            self.tick(f"{city['name']}: weather picks")
         try:
             self.counts["_sports"] = run_sports(self, run_id, self.environ)
         except Exception as e:
             self.problems.append(f"Sports: couldn't finish ({e})")
+        self.tick("Sports games")
         self.db.commit()
         try:
             self.counts["_props"] = run_props(self, run_id, self.environ)
         except Exception as e:
             self.problems.append(f"Player props: couldn't finish ({e})")
+        self.tick("Player props")
         self.db.commit()
         try:
             from .digest import hidden_kinds
@@ -486,84 +506,99 @@ class Updater:
             self.counts["_smaller"] = top_up(self, run_id, hidden_kinds(self.cfg))
         except Exception as e:
             self.problems.append(f"Smaller bets: couldn't finish ({e})")
+        self.tick("Smaller bets")
         self.db.commit()
         try:
             from .props import record_safer_lines
             self.counts["_safer_practice"] = record_safer_lines(self)
         except Exception as e:
             self.problems.append(f"Safer-line practice: couldn't finish ({e})")
+        self.tick("Safer-line practice")
         self.db.commit()
         try:
             from .waiting_practice import record_waiting
             self.counts["_waiting_practice"] = record_waiting(self)
         except Exception as e:
             self.problems.append(f"Waiting-order practice: couldn't finish ({e})")
+        self.tick("Waiting-order practice")
         self.db.commit()
         try:
             from .hourly_practice import record_hourly
             self.counts["_hourly_practice"] = record_hourly(self)
         except Exception as e:
             self.problems.append(f"Hourly weather practice: couldn't finish ({e})")
+        self.tick("Hourly weather practice")
         self.db.commit()
         try:
             from .sure5 import record_sure5
             self.counts["_sure5"] = record_sure5(self, run_id)
         except Exception as e:
             self.problems.append(f"Five sure things practice combo: couldn't finish ({e})")
+        self.tick("Five sure things combo")
         self.db.commit()
         try:
             from .polymarket import run as run_polymarket
             self.counts["_polymarket"] = run_polymarket(self)
         except Exception as e:
             self.problems.append(f"Polymarket practice: couldn't finish ({e})")
+        self.tick("Polymarket check")
         self.db.commit()
         # Your open combos come from the last time your bets were graded (an hour ago at most).
         try:
             self.counts["_combos"] = run_combos(self, run_id)
         except Exception as e:
             self.problems.append(f"Combos: couldn't finish ({e})")
+        self.tick("Combos")
         self.db.commit()
         try:
             from .tennis import run_tennis
             self.counts["_tennis"] = run_tennis(self, self.now_iso)
         except Exception as e:
             self.problems.append(f"Tennis comeback test: couldn't finish ({e})")
+        self.tick("Tennis test")
         self.db.commit()
         try:
             from .marks import mark_open_picks
             self.counts["_marks"] = mark_open_picks(self.db, self.kalshi, self.now_iso)
         except Exception as e:
             self.problems.append(f"Couldn't check where waiting picks stand ({e})")
+        self.tick("Waiting picks")
         try:
             c = settle_pending(self.db, self.kalshi, self.now, self.cfg)
             self.counts["_settled"] = c
         except Exception as e:
             self.problems.append(f"Couldn't check results ({e})")
+        self.tick("Results (settling)")
         try:
             self.prune_raw()
         except Exception as e:
             self.problems.append(f"Couldn't clear old raw replies ({e})")
+        self.tick("Clearing old replies")
         if self.root or self.bets_path:
             try:
                 self.counts["_bets"] = grade_bets(self.db, self.kalshi, self.cfg, self.now,
                                                   self.root, self.bets_path)
             except Exception as e:
                 self.problems.append(f"Couldn't grade your bets ({e})")
+            self.tick("Grading your bets")
             try:
                 from .bet_types import breakdown
                 self.counts["_bet_types"] = breakdown(self.db, self.kalshi)
             except Exception as e:
                 self.problems.append(f"Couldn't split your bets by kind ({e})")
+            self.tick("Splitting bets by kind")
         try:
             from .gameday import refresh as gameday_refresh
             self.counts["_gameday"] = gameday_refresh(self)
         except Exception as e:
             self.problems.append(f"Couldn't match your bets to today's games ({e})")
+        self.tick("Game day matching")
         try:
             from .longshot import grade_longshots
             self.counts["_long_shots"] = grade_longshots(self.db, self.cfg, self.now_iso)
         except Exception as e:
             self.problems.append(f"Couldn't grade the long-shot test ({e})")
+        self.tick("Long-shot grading")
         self.counts["_weather"] = self.weather_notes
         self.db.finish_run(run_id, {"problems": self.problems, "counts": self.counts})
         return run_id
