@@ -103,6 +103,7 @@ for closed in ("true", "false"):
 print(f"Polymarket NBA games between {lo[:10]} and {hi[:10]}: {len(events)}")
 
 token = {}   # (player, stat, line, day) -> Yes outcome token id
+cond = {}    # Yes token -> condition id
 for e in events.values():
     for m in e.get("markets") or []:
         row = parse_market(m, e.get("slug") or "")
@@ -114,6 +115,7 @@ for e in events.values():
         except (ValueError, IndexError, TypeError):
             continue
         token[(row["player"], row["stat"], row["line"], row["game_day"])] = str(yes)
+        cond[str(yes)] = m.get("conditionId")
 print(f"Polymarket prop lines found: {len(token)}")
 for p in picks:
     p["tok"] = token.get(p["key"])
@@ -121,7 +123,50 @@ listed = [p for p in picks if p["tok"]]
 print(f"Picks with the same line on Polymarket: {len(listed)} of {len(picks)}")
 
 # ---------- prices at the moment each pick was shown ----------
-if os.environ.get("PB_SOURCE") == "clob":
+if os.environ.get("PB_SOURCE") == "trades":
+    # Polymarket's public trade history: the last trade before the pick was shown.
+    cache = {}
+    for i, p in enumerate(listed, 1):
+        c = cond.get(p["tok"])
+        if not c:
+            continue
+        at = int(p["at"].timestamp())
+        if c not in cache:
+            rows = []
+            for off in range(0, 3000, 500):
+                page = get("https://data-api.polymarket.com/trades",
+                           {"market": c, "limit": 500, "offset": off, "takerOnly": "false"})
+                if not page:
+                    break
+                rows += page
+                if len(page) < 500:
+                    break
+            cache[c] = rows
+            if len(cache) <= 2:
+                print(f"  sample trade: {str(rows[:1])[:400]}")
+        yes = []
+        for t in cache[c]:
+            try:
+                ts_, pr = int(t["timestamp"]), float(t["price"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            pr = pr if str(t.get("asset")) == p["tok"] else 1 - pr
+            yes.append((ts_, pr))
+        yes.sort()
+        before = [x for x in yes if x[0] <= at]
+        p["trades_3h"] = len([x for x in before if x[0] >= at - 3 * 3600])
+        p["trades_all"] = len(yes)
+        if before:
+            p["bid"] = p["ask"] = before[-1][1]
+            p["age_min"] = (at - before[-1][0]) / 60
+        if i % 100 == 0:
+            print(f"  {i} of {len(listed)} picks looked up")
+    print(f"Picks with a Polymarket trade before the pick: {len([p for p in listed if 'bid' in p])}")
+    tr = sorted(p["trades_3h"] for p in listed if "trades_3h" in p)
+    if tr:
+        print(f"Trades in the 3 hours before a pick: median {tr[len(tr) // 2]}, none for {tr.count(0)} picks")
+    listed_done = True
+elif os.environ.get("PB_SOURCE") == "clob":
     # Polymarket's own minute-by-minute price history (mid price, no buy/sell spread).
     n = 0
     for p in listed:
@@ -258,6 +303,8 @@ for p in picks:
         v = "no quote found"
     else:
         poly = price_for({"bid": p["bid"], "ask": p["ask"]}, p["side"], MAX_SPREAD)
+        if p.get("age_min", 0) > 180:   # no trade in the 3 hours before the pick
+            poly = None
         p["poly"] = poly
         v = "barely trading" if poly is None else ("higher" if poly > p["price"] else "same or lower")
         if poly is not None:
