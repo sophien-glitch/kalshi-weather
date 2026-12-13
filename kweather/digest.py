@@ -1546,6 +1546,10 @@ def order_plan(p, cfg, kind, warn=False):
             n = min(n, int(oc["series_shares"][series]))
     else:
         n = int(oc.get("shares", 1))
+        series = ((p["ticker"] if "ticker" in p.keys() else "") or "").split("-")[0]
+        if p["category"] == "props" and p["side"] == "yes" and not warn:
+            # Dec 13: NBA points Yes, the steadiest kind (+4.6c a share over 253 practice picks).
+            n = max(n, int((oc.get("yes_series_shares") or {}).get(series, n)))
     price = round((p["price"] or 0) * 100)
     under = int(oc.get("under_cents", 1)) if (p["ev_cents"] or 0) < float(oc.get("thin_edge_cents", 5)) else 0
     limit = max(1, price - under)
@@ -1553,7 +1557,7 @@ def order_plan(p, cfg, kind, warn=False):
     return n, limit, expires
 
 
-SERIES_SHARE_NAMES = {"KXNFLRECYDS": "NFL receiving yards", "KXNBAREB": "NBA rebounds", "KXNBAAST": "NBA assists"}
+SERIES_SHARE_NAMES = {"KXNFLRECYDS": "NFL receiving yards", "KXNBAREB": "NBA rebounds", "KXNBAPTS": "NBA points", "KXNBAAST": "NBA assists"}
 
 
 def _series_shares_note(oc):
@@ -3174,7 +3178,9 @@ def render_picks(g, cfg, today):
              + ", "
              f"{int(oc.get('no_props_smaller_shares', 2))} on smaller No props"
              + (" (more on the proven kinds listed below)" if oc.get("_proven") else "") + ", "
-             f"{int(oc.get('shares', 1))} on everything else or anything with a warning, including a price that "
+             + "".join(f"{int(v)} on {SERIES_SHARE_NAMES.get(k, k)} Yes, "
+                       for k, v in (oc.get("yes_series_shares") or {}).items())
+             + f"{int(oc.get('shares', 1))} on everything else or anything with a warning, including a price that "
              f"fell {int(oc.get('price_drop_cents', 3))}¢ or more since the app first showed it. "
              + _coin_flip_note(cfg)
              + ("<b>Limit</b>: Kalshi's price, so the order fills right away. " if int(oc.get('under_cents', 1)) <= 0 else
