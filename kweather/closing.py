@@ -349,6 +349,26 @@ def form_against(row, po):
     return side_rate <= float(row["price"]) - float(pts) / 100
 
 
+def too_pricey(row, po):
+    """True when price plus the fee per share is at least po['max_entry_cents']. Uses the
+    row's own fee when it has one, else Kalshi's taker fee on 1 share."""
+    cut = po.get("max_entry_cents")
+    if cut is None:
+        return False
+    try:
+        price = float(row["price"])
+    except (KeyError, IndexError, TypeError, ValueError):
+        return False
+    try:
+        fee = row["fee"]
+    except (KeyError, IndexError):
+        fee = None
+    if fee is None:
+        from .fees import fee_per_contract
+        fee = fee_per_contract(price, 1)
+    return (price + float(fee)) * 100 >= float(cut) - 1e-9
+
+
 def practice_only(row, cfg, shown_at=None):
     """True for a pick that stays off Bet now and is only tracked as practice (still logged,
     graded and shown on Record):
@@ -370,10 +390,15 @@ def practice_only(row, cfg, shown_at=None):
       prices implied about 61, -$2.33 a share; on game day 64 of 74 vs about 58, +$5.11).
     - player props whose last games point the other way (form_against; Dec 13: 63 such picks
       lost 3.6c a share, 39 since Dec 5 lost 5.5c; practice first to check).
+    - props and games costing picks.practice_only.max_entry_cents or more, price plus fee
+      (too_pricey; Dec 13: practice picks at 93 to 96c after the fee won 54 of 62 when prices
+      implied about 58, -7.0c a share; 86 to 93c +1.3c over 486).
     `shown_at` is when the pick was first shown, if the row doesn't carry it."""
     if coin_flip(row, cfg):
         return True
     po = (cfg.get("picks") or {}).get("practice_only") or {}
+    if po and row["category"] in ("props", "sports") and too_pricey(row, po):
+        return True
     if po and row["category"] == "props" and stale_odds(row, po):
         return True
     if po and row["category"] == "props" and before_game_day(row, po):

@@ -1589,6 +1589,9 @@ def _coin_flip_note(cfg):
     if po.get("form_against_points") is not None:
         bits.append(f"player props whose last games point the other way (hit rate {float(po['form_against_points']):g}+ "
                     "points below the price)")
+    if po.get("max_entry_cents") is not None:
+        bits.append(f"props and games costing {float(po['max_entry_cents']):g}¢ or more with the fee "
+                    "(one loss wipes out many small wins)")
     if po.get("max_odds_age_hours") is not None and po.get("odds_series"):
         hrs = float(po["max_odds_age_hours"])
         leagues = " and ".join(s[2:] if s.startswith("KX") else s for s in po["odds_series"])
