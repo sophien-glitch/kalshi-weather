@@ -647,7 +647,7 @@ details.prow:last-child,details.brow:last-child{border-bottom:0}
 .pbody{padding:2px 0 14px}.pbody .stats{margin-top:10px}
 .flags{display:flex;gap:4px;flex-wrap:wrap;margin-top:3px}.prl3 .flags{display:inline-flex;margin:0 0 0 6px;vertical-align:1px}
 .flag{display:inline-block;font-size:11px;font-weight:750;border-radius:999px;padding:1px 8px}
-.flag-small,.flag-have,.flag-early{background:var(--accentbg);color:var(--accent)}.flag-have{background:var(--goodbg);color:var(--good)}
+.flag-small,.flag-have,.flag-early,.flag-add{background:var(--accentbg);color:var(--accent)}.flag-have{background:var(--goodbg);color:var(--good)}
 .flag-ls,.flag-weak,.flag-stop,.flag-drop{background:var(--warnbg);color:var(--warn)}
 .prk .newb{margin-left:6px;padding:0 7px;font-size:10px}
 .tgrp{font-size:12px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.04em;padding:12px 0 2px;border-bottom:1px solid var(--line)}
@@ -1323,7 +1323,8 @@ function apply(prices){
       var ec=ev*100;set(el,'.le',ev>0?'+'+(ec>=1?Math.round(ec):ec.toFixed(1))+'¢ edge':'no edge now');
       var od=q(el,'.prord');
       if(od){var lc=Math.round(ask*100)-(ec<Number(od.dataset.thin)?Number(od.dataset.under):0);
-        var sh=low?1:Number(od.dataset.n);od.textContent=sh+(sh===1?' share':' shares')+' · limit '+Math.max(1,lc)+'¢';}
+        var sh=low?1:Number(od.dataset.n);od.textContent=sh+(sh===1?' share':' shares')+' · limit '+Math.max(1,lc)+'¢';
+        var ad=q(el,'.flag-add');if(ad){var mo=sh-Number(ad.dataset.held||0);ad.style.display=mo>0?'':'none';ad.textContent='Add '+mo+' more';}}
       if(ev<=0){el.classList.add('stale');note(el,'At '+c(ask)+' it’s no longer worth it (it was a pick at '+c(was)+').',true);park(el,true);}
       else{el.classList.remove('stale');park(el,false);
         var fp=el.dataset.firstprob?Number(el.dataset.firstprob):null,
@@ -1527,7 +1528,7 @@ def risk_line(p):
     return f"Risk {cost}¢ to win {100 - cost}¢ a contract (fee included)"
 
 
-def order_plan(p, cfg, kind, warn=False):
+def order_plan(p, cfg, kind, warn=False, thin=False):
     """What to type into Kalshi for a pick: (shares, limit price in cents, expiration or None).
     No player props have the app's best record, so full picks get 3 shares and smaller ones 2
     (any No prop in a series listed under series_shares gets at most that many, e.g. 2 for NFL
@@ -1536,6 +1537,13 @@ def order_plan(p, cfg, kind, warn=False):
     is worth asking a cent less for; a bigger one pays Kalshi's price so it fills. Games and
     props expire at the event start, so an order that never fills cancels itself."""
     oc = (cfg.get("picks") or {}).get("order") or {}
+    series = ((p["ticker"] if "ticker" in p.keys() else "") or "").split("-")[0]
+    yes_extra = (oc.get("yes_series_shares") or {}) if p["category"] == "props" and p["side"] == "yes" else {}
+    if thin and series not in yes_extra:
+        # A thin market (thin_market) counts as a warning, except on the Yes props listed under
+        # yes_series_shares (Dec 13, on her yes: Kalshi's prop markets are nearly always thin,
+        # and the points Yes practice record behind the 2 shares was made on them).
+        warn = True
     if p["category"] == "props" and p["side"] == "no" and not warn and kind in ("pick", "small"):
         n = int(oc.get("no_props_smaller_shares", 2)) if kind == "small" else int(oc.get("no_props_shares", 3))
         series = ((p["ticker"] if "ticker" in p.keys() else "") or "").split("-")[0]
@@ -1546,10 +1554,9 @@ def order_plan(p, cfg, kind, warn=False):
             n = min(n, int(oc["series_shares"][series]))
     else:
         n = int(oc.get("shares", 1))
-        series = ((p["ticker"] if "ticker" in p.keys() else "") or "").split("-")[0]
-        if p["category"] == "props" and p["side"] == "yes" and not warn:
+        if not warn and series in yes_extra:
             # Dec 13: NBA points Yes, the steadiest kind (+4.6c a share over 253 practice picks).
-            n = max(n, int((oc.get("yes_series_shares") or {}).get(series, n)))
+            n = max(n, int(yes_extra[series]))
     price = round((p["price"] or 0) * 100)
     under = int(oc.get("under_cents", 1)) if (p["ev_cents"] or 0) < float(oc.get("thin_edge_cents", 5)) else 0
     limit = max(1, price - under)
@@ -1803,11 +1810,18 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
     fell = price_fall_cents(p, cfg) if kind in ("pick", "small", "likely") else 0
     drop_html = ""
     if kind in ("pick", "small", "likely"):
-        warn = bool(long_shot or weak or thin_market(p, cfg) or big_gap(p, cfg))
+        warn = bool(long_shot or weak or big_gap(p, cfg))
+        thin = bool(thin_market(p, cfg))
         # data-n is the shares before any price-drop warning, so the live prices can put the
         # 1-share rule on or take it off as Kalshi's price moves between updates.
-        n_base = order_plan(p, cfg, kind, warn)[0]
-        n, limit, expires = order_plan(p, cfg, kind, warn or bool(fell))
+        n_base = order_plan(p, cfg, kind, warn, thin)[0]
+        n, limit, expires = order_plan(p, cfg, kind, warn or bool(fell), thin)
+        have_n = _held_count(mine, p)
+        if have_n and not dropped:
+            # Dec 13, on her yes: you hold fewer than the pick now suggests (live prices keep it current).
+            more = n - have_n
+            flag_html += (f"<span class='flag flag-add' data-held='{have_n:g}'"
+                          f"{'' if more > 0 else ' style=\'display:none\''}>Add {max(more, 0):g} more</span>")
         oc = (cfg.get("picks") or {}).get("order") or {}
         drop_html = (f"<span class='flags fdrop'{'' if fell else ' hidden'}>"
                      f"<span class='flag flag-drop'>Price fell {fell}¢</span></span>")
@@ -2964,6 +2978,12 @@ def _held_other_line(mine, p):
     return None
 
 
+def _held_count(mine, p):
+    """Shares of this pick in your account now: held plus orders waiting to fill (0 if none)."""
+    m = (mine or {}).get((p["ticker"], p["side"])) or {}
+    return float(m.get("open") or 0) + float(m.get("waiting") or 0)
+
+
 def _have(mine, p):
     """Goes under You have: you bet this pick, or the same player, stat and side at another line."""
     return _bet_on(mine, p) or bool(_held_other_line(mine, p))
@@ -3178,7 +3198,7 @@ def render_picks(g, cfg, today):
              + ", "
              f"{int(oc.get('no_props_smaller_shares', 2))} on smaller No props"
              + (" (more on the proven kinds listed below)" if oc.get("_proven") else "") + ", "
-             + "".join(f"{int(v)} on {SERIES_SHARE_NAMES.get(k, k)} Yes, "
+             + "".join(f"{int(v)} on {SERIES_SHARE_NAMES.get(k, k)} Yes (a thin market alone doesn't lower it), "
                        for k, v in (oc.get("yes_series_shares") or {}).items())
              + f"{int(oc.get('shares', 1))} on everything else or anything with a warning, including a price that "
              f"fell {int(oc.get('price_drop_cents', 3))}¢ or more since the app first showed it. "
@@ -3218,7 +3238,8 @@ def render_picks(g, cfg, today):
                  f"and they've made money ({E(stats)}). They drop back to 1 share by themselves if either "
                  "slips.</p>")
     h.append("<p class='muted' data-pane='picks:have' hidden>Picks already in your Kalshi account. "
-             "<b>Still a pick</b>: still on the list at Kalshi's price now. <b>Don't buy more</b>: it dropped "
+             "<b>Still a pick</b>: still on the list at Kalshi's price now. <b>Add 1 more</b> (or more): you hold fewer "
+             "shares than the pick suggests now. <b>Don't buy more</b>: it dropped "
              "off the list, so don't add to it; keeping or selling is your call.</p>")
     h.append("<p class='muted' data-pane='picks:skip' hidden>These dropped off the list before you bet them, "
              "or Kalshi's price moved so they're no longer worth it, so don't buy them now. They still count in "

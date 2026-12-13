@@ -59,3 +59,24 @@ class PointsYesShares(unittest.TestCase):
     def test_threes_yes_stays_one(self):
         p = pick(side="yes", ticker="KXNBA3PT-26DEC13HOUCHI-CHIX-3")
         self.assertEqual(order_plan(p, self.cfg, "pick")[0], 1)
+
+
+class ThinMarket(unittest.TestCase):
+    """Dec 13: a thin market alone doesn't lower points Yes; it still counts as a warning elsewhere."""
+    cfg = load_config()
+
+    def test_thin_points_yes_keeps_two(self):
+        p = pick(side="yes", ticker="KXNBAPTS-26DEC13TOROKC-OKCAMARA15-5")
+        self.assertEqual(order_plan(p, self.cfg, "pick", thin=True)[0], 2)
+
+    def test_thin_points_yes_with_other_warning_gets_one(self):
+        p = pick(side="yes", ticker="KXNBAPTS-26DEC13TOROKC-OKCAMARA15-5")
+        self.assertEqual(order_plan(p, self.cfg, "pick", warn=True, thin=True)[0], 1)
+
+    def test_thin_no_prop_gets_one(self):
+        p = pick(ticker="KXNBA3PT-26DEC13HOUCHI-CHIX-3")
+        self.assertEqual(order_plan(p, self.cfg, "pick", thin=True)[0], 1)
+
+    def test_thin_points_no_gets_one(self):
+        p = pick(ticker="KXNBAPTS-26DEC13HOUCHI-CHIX-20")
+        self.assertEqual(order_plan(p, self.cfg, "pick", thin=True)[0], 1)
