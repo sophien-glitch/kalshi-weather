@@ -115,7 +115,7 @@ def summarize(up, g):
         for p in sorted(g["picks"], key=lambda p: -p["prob"]):
             print(f"  {p['prob']:.0%} {p['side'].upper()} {p['city']} {p['market_date']}: {p['label']} "
                   f"at {p['price'] * 100:.0f}c, +{p['ev_cents']:.1f}c"
-                  + (" [you bet this]" if _held(g, p) else ""))
+                  + (" [you bet this]" if _held(g, p) and not hide_my_bets() else ""))
         t = g["totals"]
         print(f"Practice record: {t['w'] or 0} of {t['n']} won, {t['pnl'] or 0:+.2f} dollars after fees, "
               f"{g['open']} open.")
