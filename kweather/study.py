@@ -241,8 +241,10 @@ def sec_weeks(rows, out):
 def sec_paths(db, rows, out):
     out("=== S13/S8 Price paths after the pick (from saved Kalshi prices) ===")
     have = 0
+    sub = defaultdict(list)
     res = defaultdict(lambda: [0, 0.0, 0])
     stop = defaultdict(lambda: [0, 0.0])
+    tk = defaultdict(lambda: [0.0, 0.0, 0.0])
     for r in rows:
         snaps = db.q("""SELECT fetched_at, yes_bid, yes_ask, no_bid, no_ask FROM ps
                         WHERE ticker=? AND fetched_at>? AND fetched_at<=? ORDER BY fetched_at""",
@@ -250,6 +252,7 @@ def sec_paths(db, rows, out):
         if len(snaps) < 2:
             continue
         have += 1
+        sub[("weather" if r["category"] == "weather" else "props/games")].append(r)
         side = r["side"]
         asks = [s[f"{side}_ask"] for s in snaps if s[f"{side}_ask"] is not None]
         bids = [s[f"{side}_bid"] for s in snaps if s[f"{side}_bid"] is not None]
@@ -264,6 +267,10 @@ def sec_paths(db, rows, out):
             if filled:  # resting buy at target, no maker fee on most markets
                 res[k][0] += 1
                 res[k][1] += (1 if won else 0) - target
+                tk[k][0] += r["cps"]
+                tk[k][2] += r["fee_ps"]
+            else:
+                tk[k][1] += r["cps"]
         # stop-loss: sell the first time the bid falls under 10c; take-profit at 95c+
         for name, hit in (("cut under 10c", lambda b: b < .10), ("sell at 95c+", lambda b: b >= .95)):
             first = next((b for b in bids if hit(b)), None)
@@ -279,11 +286,20 @@ def sec_paths(db, rows, out):
         base = [r for r in rows if (r["category"] == "weather") == (grp == "weather")]
         tak = sum(r["cps"] for r in base)
         out(f"  {grp}: taking the price as the app did: {_c(tak, len(base)):+.1f}c/share over {len(base)}")
+        sb = sub[grp]
+        if sb:
+            w = sum(1 for r in sb if r["result"] == "won")
+            out(f"    same picks that have saved prices, taking the price: {_c(sum(r['cps'] for r in sb), len(sb)):+.1f}c/share "
+                f"over {len(sb)}, won {w}, avg taker fee {100 * sum(r['fee_ps'] for r in sb) / len(sb):.2f}c/share, "
+                f"dates {min(str(r['created_at'])[:10] for r in sb)} to {max(str(r['created_at'])[:10] for r in sb)}")
         for d in (1, 2, 3, 5):
             f, pnl, n = res[(grp, d)]
             if n:
+                a, b, fe = tk[(grp, d)]
                 out(f"    resting order {d}c under the price: filled {f} of {n} ({f / n:.0%}); "
-                    f"filled ones {_c(pnl, f):+.1f}c/share (no fee)")
+                    f"filled ones {_c(pnl, f):+.1f}c/share (no fee) vs {_c(a, f):+.1f}c taking those same picks "
+                    f"(fee {100 * fe / max(f, 1):.2f}c); missed ones {_c(b, n - f):+.1f}c taking; "
+                    f"limit plan total {100 * pnl:+.0f}c vs taking all {100 * (a + b):+.0f}c (per share)")
         for name in ("cut under 10c", "sell at 95c+"):
             n, diff = stop[(grp, name)]
             if n:
@@ -344,9 +360,7 @@ def run_study(db, cfg, out=print):
         out(f"saved price rows for pick markets: {db.q('SELECT COUNT(*) n FROM ps')[0]['n']}")
     except Exception as e:
         out(f"  temp table failed: {e}")
-    for f in (lambda: sec_stations(db, cfg, out), lambda: sec_bands(rows, out), lambda: sec_hourly(db, out),
-              lambda: sec_weather(db, rows, out), lambda: sec_demote(rows, out), lambda: sec_weeks(rows, out),
-              lambda: sec_paths(db, rows, out), lambda: sec_poly(out)):
+    for f in (lambda: sec_paths(db, rows, out),):
         try:
             f()
         except Exception as e:
