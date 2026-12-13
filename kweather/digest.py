@@ -1258,16 +1258,30 @@ function ago(){
   live.className='live on'+(s>300?' old':'');
 }
 // A pick whose market Kalshi has closed (usually because the game started) leaves the list.
-function gone(el){
+// So does a Bet now pick once its game starts or its sportsbook odds pass 3 hours old, even
+// between updates: its chance was worked out before the game, and Kalshi's price after tip-off
+// already knows part of the result (Dec 12: Landry Shamet showed +$35 in the fourth quarter).
+var OFFN={closed:0,started:0,odds:0};
+function gone(el,why){
   if(el.hidden)return;
-  el.hidden=true;el.classList.add('gone');
+  el.hidden=true;el.classList.add('gone');OFFN[why||'closed']++;
   var d=el.closest('.day');
   if(d&&!d.querySelector('[data-live="pick"]:not([hidden]),[data-live="lw"]:not([hidden])'))d.hidden=true;
   var g=document.getElementById('gonenote');
-  if(g){var n=document.querySelectorAll('[data-live="pick"].gone').length;
-    g.hidden=false;g.textContent=n+(n===1?' pick':' picks')+' left the list because Kalshi closed '+(n===1?'its market':'their markets')+' (usually when the game starts).';}
+  if(g){var n=OFFN.closed+OFFN.started+OFFN.odds,p=[];
+    if(OFFN.started)p.push(OFFN.started+(OFFN.started===1?' because its game started':' because their games started'));
+    if(OFFN.odds)p.push(OFFN.odds+' because '+(OFFN.odds===1?'its':'their')+' sportsbook odds are over 3 hours old');
+    if(OFFN.closed)p.push(OFFN.closed+' because Kalshi closed '+(OFFN.closed===1?'its market':'their markets'));
+    g.hidden=false;g.textContent=n+(n===1?' pick':' picks')+' left the list: '+p.join('; ')+'.';}
   if(window.kwSeg)window.kwSeg();
+  moved=true;
 }
+function timed(){var now=Date.now();
+  document.querySelectorAll('[data-live="pick"]').forEach(function(el){
+    var box=el.parentElement;if(el.hidden||!box||!(box.classList.contains('notbet')||el.dataset.parked==='1'))return;
+    var s=+el.dataset.start||0,o=+el.dataset.oddsby||0;
+    if(s&&now>=s)gone(el,'started');else if(o&&now>=o)gone(el,'odds');});
+  settle();}
 // A pick Kalshi's price has moved past (no longer worth it) moves from Bet now to Skipped,
 // since you can't act on it, and back if the price comes back before the next update.
 var moved=false;
@@ -1447,8 +1461,8 @@ setTimeout(function(){
     localStorage.setItem(KEY,JSON.stringify(s));}catch(e){}
 },6000);
 // Prices every minute while the page is on screen; the whole page (new picks) every 20.
-refresh();mybets();
-setInterval(refresh,EVERY);setInterval(mybets,EVERY);setInterval(ago,15000);
+timed();refresh();mybets();
+setInterval(refresh,EVERY);setInterval(mybets,EVERY);setInterval(ago,15000);setInterval(timed,30000);
 setInterval(function(){if(!document.hidden&&navigator.onLine!==false)location.reload();},20*MIN);
 document.addEventListener('visibilitychange',function(){
   if(document.hidden)return;
@@ -1722,6 +1736,27 @@ def _poly_line(p):
             "Practice test only; it doesn't change this pick.</p>")
 
 
+def odds_deadline_ms(p, cfg):
+    """When this pick's sportsbook odds pass picks.practice_only.max_odds_age_hours (3), in ms,
+    for the props that rule covers (NBA); None otherwise. The page's live prices take the pick
+    off Bet now at that time even between updates (Dec 12: a Landry Shamet pick on 6:33 PM odds
+    stayed on Bet now into the fourth quarter at the in-game price)."""
+    po = (cfg.get("picks") or {}).get("practice_only") or {}
+    most, prefixes = po.get("max_odds_age_hours"), tuple(po.get("odds_series") or ())
+    keys = p.keys() if hasattr(p, "keys") else []
+    if most is None or not prefixes or "odds_at" not in keys or not p["odds_at"]:
+        return None
+    if not str(p["ticker"] or "").startswith(prefixes):
+        return None
+    try:
+        t = datetime.fromisoformat(str(p["odds_at"]).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if t.tzinfo is None:
+        t = t.replace(tzinfo=timezone.utc)
+    return int((t.timestamp() + float(most) * 3600) * 1000)
+
+
 def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropped=False, start_ms=None,
                kind=None, game=None):
     """One pick as a one-line row (kind, what, the app's chance against Kalshi's, side, price
@@ -1771,7 +1806,7 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
                  f" data-thin='{float(oc.get('thin_edge_cents', 5)):g}'>"
                  f"{E(order_words(n, limit))}</span>")
     h = [f"<details class='pick prow{' was' if dropped else ''}'{_live_attrs(p, 'pick')} data-new='{new}'"
-         f" data-start='{start_ms or ''}'"
+         f" data-start='{start_ms or ''}' data-oddsby='{odds_deadline_ms(p, cfg) or ''}'"
          + (f" data-game='{E(game[0])}' data-gname='{E(game[1])}'" if game and game[0] else "")
          + "><summary class='prs'><span class='prm'>"
          f"<span class='prt'>{E(d['title'])}<span class='newb'{'' if new else ' hidden'}>New</span></span>"
