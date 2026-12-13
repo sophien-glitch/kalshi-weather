@@ -136,6 +136,10 @@ CREATE TABLE IF NOT EXISTS combo_checks (
 CREATE TABLE IF NOT EXISTS settlements (
   ticker TEXT PRIMARY KEY, event_ticker TEXT, result TEXT, settled_value TEXT, recorded_at TEXT
 );
+-- Lookups by market and by run. Without these, the practice scorecard read every saved
+-- price once per pick, and by Dec 12 the page took over 37 minutes to build.
+CREATE INDEX IF NOT EXISTS evaluations_ticker ON evaluations (ticker, side, evaluated_at);
+CREATE INDEX IF NOT EXISTS evaluations_run ON evaluations (run_id, category);
 """
 
 
