@@ -1553,7 +1553,7 @@ def order_plan(p, cfg, kind, warn=False):
     return n, limit, expires
 
 
-SERIES_SHARE_NAMES = {"KXNFLRECYDS": "NFL receiving yards", "KXNBAREB": "NBA rebounds"}
+SERIES_SHARE_NAMES = {"KXNFLRECYDS": "NFL receiving yards", "KXNBAREB": "NBA rebounds", "KXNBAAST": "NBA assists"}
 
 
 def _series_shares_note(oc):
@@ -1586,6 +1586,9 @@ def _coin_flip_note(cfg):
     if po.get("game_day_series"):
         leagues = " and ".join(x[2:] if x.startswith("KX") else x for x in po["game_day_series"])
         bits.append(f"{leagues} props before game day (they come back on game day)")
+    if po.get("form_against_points") is not None:
+        bits.append(f"player props whose last games point the other way (hit rate {float(po['form_against_points']):g}+ "
+                    "points below the price)")
     if po.get("max_odds_age_hours") is not None and po.get("odds_series"):
         hrs = float(po["max_odds_age_hours"])
         leagues = " and ".join(s[2:] if s.startswith("KX") else s for s in po["odds_series"])
