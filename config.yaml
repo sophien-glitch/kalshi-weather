@@ -300,6 +300,9 @@ picks:
     form_against_points: 10     # player props whose last games point the other way: the player's hit rate
                                 # on this side is this many points or more below the price. Dec 13: 63 such
                                 # picks lost 3.6c a share (39 since Dec 5, -5.5c); practice first to check
+    max_entry_cents: 93         # props and games costing this much or more, price plus fee. Dec 13: practice
+                                # picks at 93-96c after the fee won 54 of 62 when prices implied about 58,
+                                # -7.0c a share (40 since Dec 5, -9.2c); 86-93c +1.3c over 486
     morning_series: [KXNBA]     # NBA No props first shown before this hour (Eastern). Dec 3: won 56 of 89
     morning_before_hour: 12     # when prices implied about 65, -$8.75 a share; after noon 153 of 201 vs
                                 # about 145, +$7.96. NFL mornings were about even (-$0.82 over 102), so
