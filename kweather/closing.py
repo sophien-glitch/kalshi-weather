@@ -13,6 +13,7 @@ hour before the start, not the very last trade.
 Any pick can use this: save its start with save_start (pipeline.record does it
 for any market that carries a 'starts_at'), and closing_price / grade read it back.
 """
+import re
 from collections import defaultdict
 from datetime import datetime, timezone
 
@@ -329,6 +330,25 @@ def before_game_day(row, po):
     return bool(day and game and day < game)
 
 
+FORM = re.compile(r"Last (\d+) games: \d+\+ in (\d+) of \d+")
+
+
+def form_against(row, po):
+    """True for a player prop whose recent games point the other way: the player's hit rate on
+    this pick's side over the last games (from the pick's reason) is po["form_against_points"]
+    or more points below the price paid (see practice_only)."""
+    pts = po.get("form_against_points")
+    keys = row.keys() if hasattr(row, "keys") else []
+    if pts is None or "reason" not in keys or not row["reason"] or row["price"] is None:
+        return False
+    m = FORM.search(str(row["reason"]))
+    if not m or not int(m.group(1)):
+        return False
+    rate = int(m.group(2)) / int(m.group(1))
+    side_rate = rate if row["side"] == "yes" else 1 - rate
+    return side_rate <= float(row["price"]) - float(pts) / 100
+
+
 def practice_only(row, cfg, shown_at=None):
     """True for a pick that stays off Bet now and is only tracked as practice (still logged,
     graded and shown on Record):
@@ -348,6 +368,8 @@ def practice_only(row, cfg, shown_at=None):
     - player props in picks.practice_only.game_day_series (NFL) seen before game day, Eastern
       (Dec 5: NFL prop picks first shown more than a day before kickoff won 60 of 79 when
       prices implied about 61, -$2.33 a share; on game day 64 of 74 vs about 58, +$5.11).
+    - player props whose last games point the other way (form_against; Dec 13: 63 such picks
+      lost 3.6c a share, 39 since Dec 5 lost 5.5c; practice first to check).
     `shown_at` is when the pick was first shown, if the row doesn't carry it."""
     if coin_flip(row, cfg):
         return True
@@ -355,6 +377,8 @@ def practice_only(row, cfg, shown_at=None):
     if po and row["category"] == "props" and stale_odds(row, po):
         return True
     if po and row["category"] == "props" and before_game_day(row, po):
+        return True
+    if po and row["category"] == "props" and form_against(row, po):
         return True
     if not po or row["category"] != "props" or row["side"] != "no":
         return False
