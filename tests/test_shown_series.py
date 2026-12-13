@@ -46,8 +46,11 @@ class ShownSeries(unittest.TestCase):
     def test_no_side_unchanged(self):
         self.assertFalse(is_hidden(self.pick("KXNBAPTS-26DEC06SASSAC-SASCASTLE5-20", side="no"), self.cfg))
 
-    def test_one_share(self):
+    def test_shares(self):
+        # Dec 13: points Yes gets 2 shares (picks.order.yes_series_shares); threes Yes stays at 1
         n, _limit, _exp = order_plan(self.pick("KXNBAPTS-26DEC06SASSAC-SASCASTLE5-20"), self.cfg, "pick")
+        self.assertEqual(n, 2)
+        n, _limit, _exp = order_plan(self.pick("KXNBA3PT-26DEC06SASSAC-SASCASTLE5-3"), self.cfg, "pick")
         self.assertEqual(n, 1)
 
     def test_off_without_setting(self):

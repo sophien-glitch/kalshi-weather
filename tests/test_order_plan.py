@@ -43,3 +43,19 @@ class OrderPlan(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PointsYesShares(unittest.TestCase):
+    cfg = load_config()
+
+    def test_points_yes_gets_two(self):
+        p = pick(side="yes", ticker="KXNBAPTS-26DEC13HOUCHI-CHIX-20")
+        self.assertEqual(order_plan(p, self.cfg, "pick")[0], 2)
+
+    def test_points_yes_with_warning_gets_one(self):
+        p = pick(side="yes", ticker="KXNBAPTS-26DEC13HOUCHI-CHIX-20")
+        self.assertEqual(order_plan(p, self.cfg, "pick", warn=True)[0], 1)
+
+    def test_threes_yes_stays_one(self):
+        p = pick(side="yes", ticker="KXNBA3PT-26DEC13HOUCHI-CHIX-3")
+        self.assertEqual(order_plan(p, self.cfg, "pick")[0], 1)

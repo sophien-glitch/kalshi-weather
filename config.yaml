@@ -257,6 +257,9 @@ picks:
     series_shares:             # full No picks in these markets get fewer shares
       KXNFLRECYDS: 2           # NFL receiving yards: won 53 of 71 to Nov 28, about 62 expected
       KXNBAREB: 1              # NBA rebounds (Dec 1): her real bets on these lost $2.27 over 18 (practice only since Dec 3)
+    yes_series_shares:         # Yes player props in these markets get this many (no warning on the pick)
+      KXNBAPTS: 2              # NBA points Yes (Dec 13, on her yes): +4.6c a share over 253 practice picks,
+                               # about +5c in each of the last two weeks
     shares: 1                  # everything else, and any pick with a warning
     thin_edge_cents: 5         # an edge under this...
     under_cents: 0             # ...asks this much under Kalshi's price. 0 since Nov 30: replaying 479
