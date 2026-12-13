@@ -73,9 +73,10 @@ class RecordOrder(unittest.TestCase):
     def test_each_test_folds_to_one_line(self):
         r = self.rec
         self.assertIn("<details class='fold2 ptest'><summary><b>Hourly weather</b><span>Nothing finished yet", r)
-        # The demo's one Pinnacle result depends on the day the test runs, so only its shape is checked.
-        self.assertRegex(r, r"<summary><b>Pinnacle check</b><span>1 finished · [+−]\$\d+\.\d\d total, "
-                            r"(ahead|behind) after fees")
+        # The demo's one Pinnacle result depends on the day and hour the test runs (late at night
+        # its made-up game hasn't finished yet), so only its shape is checked.
+        self.assertRegex(r, r"<summary><b>Pinnacle check</b><span>(1 finished · [+−]\$\d+\.\d\d total, "
+                            r"(ahead|behind) after fees|Nothing finished yet)")
         self.assertNotIn("<div class='lbl'>Cut picks, practice only</div>", r)
 
 
