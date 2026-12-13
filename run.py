@@ -119,6 +119,12 @@ def summarize(up, g):
         t = g["totals"]
         print(f"Practice record: {t['w'] or 0} of {t['n']} won, {t['pnl'] or 0:+.2f} dollars after fees, "
               f"{g['open']} open.")
+    try:
+        from kweather.nightly_log import last_day
+        for line in last_day(up.db, up.cfg):
+            print(line)
+    except Exception as e:  # the log is a convenience; never stop the update for it
+        print(f"  note: last-day practice log failed: {e}")
 
 
 def cmd_demo(cfg, open_page):
