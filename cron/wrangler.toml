@@ -1,0 +1,13 @@
+# Backup timer for the app's updates. Deployed by .github/workflows/timer.yml.
+name = "kalshi-update-timer"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = false   # no web address: it only runs on its timer
+preview_urls = false
+
+[triggers]
+# UTC, like kalshi.yml. GitHub tries at :07, :22, :37 and :52; this checks after them.
+# Hourly slots 05:00-23:59 UTC are checked at :40; the half-hour slots 00:00-04:59 UTC
+# (7-11 PM ET, when most games are on) at :25 and :55. Only 05-06 and 11-23 run hourly;
+# the app is off 07-10 UTC (2-6 AM ET), so nothing is checked then.
+crons = ["40 5-6,11-23 * * *", "25,55 0-4 * * *"]
