@@ -3730,7 +3730,7 @@ def _edge_words(ev):
 
 
 def kind_bar(rec, weak=False):
-    """The pick card's color bar: ahead (green), behind (amber), even (gray) or few (light gray)."""
+    """The pick card's color bar: ahead (green), behind (amber), not clearly either (gray) or few (light gray)."""
     if weak:
         return "behind"
     if not rec or rec.get("n", 0) < 30:
@@ -3803,7 +3803,7 @@ def _picks_explainer(g, cfg, cut, weak, hide_weak):
                 "The bar on the left says how this kind of pick has done over the last 3 weeks, after the fee: "
                 "<span class='kbkey' style='background:var(--good)'></span>ahead, "
                 "<span class='kbkey' style='background:var(--warn)'></span>behind, "
-                "<span class='kbkey' style='background:var(--mute)'></span>about even, "
+                "<span class='kbkey' style='background:var(--mute)'></span>not clearly ahead or behind, "
                 "<span class='kbkey' style='background:var(--line)'></span>too few finished picks to tell (under 30). "
                 "<b>You'd gain about N¢ a share</b>: what the app expects you to gain a share after Kalshi's fee. "
                 "<b>Go small</b>: ahead after the fee, by less than a full pick, so bet a little. "
