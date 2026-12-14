@@ -33,4 +33,4 @@ jobs:
         run: python run.py demo
 
       - name: Test the backup timer
-        run: node --test cron/
+        run: node --test cron/worker.test.mjs

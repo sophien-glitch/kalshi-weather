@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Test it
-        run: node --test cron/
+        run: node --test cron/worker.test.mjs
 
       - name: Deploy to Cloudflare
         env:
