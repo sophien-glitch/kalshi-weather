@@ -47,6 +47,12 @@ def cmd_update(cfg, open_page):
         print(f"  note: learning step log failed: {e}")
     path, g = write_digest(db, cfg, PAGE_PATH)
     up.tick("Writing the page")
+    try:  # Dec 14: the page must not disagree with itself (tags, shares, Record rows, combos).
+        from kweather.page_check import lines as page_lines
+        for line in page_lines(g, db):
+            print(line)
+    except Exception as e:
+        print(f"  note: page check failed: {e}")
     summarize(up, g)
     print(send_email(cfg, g, open(path).read(), os.path.join(ROOT, "data", "email_sent.txt")))
     print(f"Page: {path}")

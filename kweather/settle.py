@@ -77,5 +77,11 @@ def settle_pending(db, kalshi, now_utc, cfg):
                                int(cfg["picks"].get("paper_stake", 10)))
     except Exception:
         pass
+    # Combos the app built and showed (combo_log.py), Dec 14: its own try too.
+    try:
+        from .combo_log import settle as settle_built
+        graded += settle_built(db, now_utc.isoformat(timespec="seconds"))
+    except Exception:
+        pass
     db.commit()
     return {"ranges_recorded": recorded, "picks_graded": graded}

@@ -134,6 +134,10 @@ def gather(db, cfg):
     yes_props = db.q("""SELECT ticker, price, side, category, tier, result, pnl_dollars FROM picks
                         WHERE result IS NOT NULL AND category='props' AND side='yes'
                           AND COALESCE(tier, '') NOT IN ('smaller', 'eight')""")
+    # Dec 14: Record splits No props and games by market, so each row matches its picks' tags.
+    kind_rows = db.q("""SELECT ticker, price, side, category, tier, result, pnl_dollars FROM picks
+                        WHERE result IS NOT NULL AND category IN ('props', 'sports')
+                          AND COALESCE(tier, '') NOT IN ('smaller', 'eight')""")
     my_combos = db.q("""SELECT c.*, b.price AS paid, b.side AS my_side, b.contracts AS my_contracts
                         FROM combo_checks c JOIN bet_results b ON b.ticker=c.ticker
                         WHERE c.run_id=? AND c.mine=1 ORDER BY c.legs_prob DESC""", (rid,))
@@ -214,7 +218,7 @@ def gather(db, cfg):
         hourlyp = {}
     return {"closing": closing_grade, "waitp": waitp, "hourlyp": hourlyp, "safer": safer, "sure5": sure5, "paused": paused, "proven": proven, "cut": cut, "cut_back": cut_back, "pinnacle": pin, "poly": poly, "likely_winners": lwin, "sure_things": sure, "orders": orders, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
             "results": results, "totals": totals, "open": open_n, "calibration": calibration(db),
-            "bets": bets, "by_cat": by_cat, "by_kind": by_kind, "yes_props": yes_props, "by_band": by_band, "my_combos": my_combos, "odds_meta": odds_meta,
+            "bets": bets, "by_cat": by_cat, "by_kind": by_kind, "yes_props": yes_props, "kind_rows": kind_rows, "by_band": by_band, "my_combos": my_combos, "odds_meta": odds_meta,
             "closest": closest, "mine": mine, "waiting": waiting, "earlier": earlier, "starts": starts,
             "finished_picks": db.q("SELECT ticker, side, pnl_dollars FROM picks WHERE result IS NOT NULL"),
             # Dec 8: results of the last few weeks' picks, so the page can grade the picks she saw.
@@ -639,7 +643,7 @@ details.prow:last-child,details.brow:last-child{border-bottom:0}
 .prt{font-weight:650;font-size:15px;line-height:1.3;overflow-wrap:anywhere}
 .prsub{font-size:13px;color:var(--mute);font-weight:400}
 .prord{font-weight:600;color:var(--ink)}.sortable.bet .prord,.sortable.skip .prord,.sortable.bet .prl3 .sep,.sortable.skip .prl3 .sep{display:none}
-.prmine{margin-top:3px}.prmine .mine{font-size:12px;padding:1px 8px}
+.prkr{font-size:12px;color:var(--mute)}.prkr.behind{color:var(--warn)}.sortable.bet .prkr,.sortable.skip .prkr{display:none}.prmine{margin-top:3px}.prmine .mine{font-size:12px;padding:1px 8px}
 .prr{display:flex;flex-direction:column;align-items:flex-end;gap:4px;text-align:right;font-weight:400}
 .prr .side{white-space:nowrap}
 .edge{font-size:12px;font-weight:700;color:var(--good);white-space:nowrap}
@@ -1320,7 +1324,7 @@ function apply(prices){
       var ev=prob-ask-fee(ask,10),ten=ev*10/ask;
       set(el,'.lg',money(ten));
       el.querySelectorAll('.lg').forEach(function(g){g.className='lg '+(ten>=0?'won':'lost');});
-      var ec=ev*100;set(el,'.le',ev>0?'+'+(ec>=1?Math.round(ec):ec.toFixed(1))+'¢ edge':'no edge now');
+      var ec=ev*100;set(el,'.le',ev>0?'+'+(ec>=1?Math.round(ec):ec.toFixed(1))+'¢ this pick':'no edge now');
       var od=q(el,'.prord');
       if(od){var lc=Math.round(ask*100)-(ec<Number(od.dataset.thin)?Number(od.dataset.under):0);
         var sh=low?1:Number(od.dataset.n);od.textContent=sh+(sh===1?' share':' shares')+' · limit '+Math.max(1,lc)+'¢';
@@ -1500,7 +1504,7 @@ def _is_new(p):
 
 
 KIND_NAMES = {"props-no": "Player props, betting No", "props-yes": "Player props, betting Yes",
-              "sports": "Games", "weather": "Weather", "combo": "Combos",
+              "sports": "Games", "weather": "Weather", "combo": "Kalshi combos it found cheap",
               "smaller": "Smaller bets (thin days)", "eight": "Picks from 8¢ (new bar)"}
 
 
@@ -1676,9 +1680,40 @@ def is_hidden(p, cfg):
     return pick_kind(p) in kinds and not shown_anyway(p, cfg)
 
 
-def weak_categories(g):
-    """Pick types whose record says they aren't beating Kalshi."""
-    return {c for c, d in (g.get("vs_market") or {}).items() if d.get("verdict", "").startswith("Not beating")}
+def weak_kinds(g):
+    """Kinds of pick that are Behind lately (learning.kind_health): series and side, last 3 weeks.
+    Dec 14: this used to be whole categories ("all player props"), so NBA points Yes, which is
+    ahead, carried the props' loss, showed "Not beating Kalshi" beside its edge and fell to 1 share."""
+    return {k for k, st in (g.get("kind_health") or {}).items() if st.get("behind")}
+
+
+def is_weak(p, weak):
+    """True when this pick's kind is in weak (from weak_kinds)."""
+    if not weak:
+        return False
+    from .learning import health_kind
+    try:
+        return health_kind(p) in weak
+    except (KeyError, IndexError, TypeError):
+        return False
+
+
+def kind_record(g, p):
+    """This pick's kind's last-3-weeks record (learning.kind_health stats), or None."""
+    from .learning import health_kind
+    try:
+        return (g.get("kind_health") or {}).get(health_kind(p))
+    except (KeyError, IndexError, TypeError):
+        return None
+
+
+def kind_record_words(st):
+    """'NBA points Yes, last 3 weeks: won 131 of 150, +3.8¢ a share' (1 share, after the fee)."""
+    if not st or not st.get("n"):
+        return ""
+    few = " (few picks so far)" if st["n"] < 30 else ""
+    return (f"{st['name']}, last 3 weeks: won {st['won']} of {st['n']}, "
+            f"{st['avg_cents']:+.1f}¢ a share{few}")
 
 
 def big_gap(p, cfg):
@@ -1777,7 +1812,7 @@ def odds_deadline_ms(p, cfg):
 
 
 def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropped=False, start_ms=None,
-               kind=None, game=None):
+               kind=None, game=None, kind_rec=None, audit=None):
     """One pick as a one-line row (kind, what, the app's chance against Kalshi's, side, price
     and edge) that opens to the detail: when it wins, the risk, the bar and why."""
     today = today or datetime.now(EASTERN).date()
@@ -1802,7 +1837,7 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
     if long_shot:
         flags.append(("ls", "Long shot"))
     if weak:
-        flags.append(("weak", "Not beating Kalshi"))
+        flags.append(("weak", "Behind lately"))
     flag_html = "".join(f"<span class='flag flag-{c}'>{E(t)}</span>" for c, t in flags)
     until = early_until(p, cfg, start_ms) if kind in ("pick", "small") and not held else None
     if until and datetime.now(timezone.utc).timestamp() * 1000 < until:
@@ -1818,6 +1853,8 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
         # 1-share rule on or take it off as Kalshi's price moves between updates.
         n_base = order_plan(p, cfg, kind, warn, thin)[0]
         n, limit, expires = order_plan(p, cfg, kind, warn or bool(fell), thin)
+        if audit is not None:
+            audit.update(n=n_base, weak=bool(weak), other_warn=bool(long_shot or big_gap(p, cfg)), thin=thin)
         have_n = _held_count(mine, p)
         if have_n and not dropped:
             # Dec 13, on her yes: you hold fewer than the pick now suggests (live prices keep it current).
@@ -1842,6 +1879,8 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
          f"<span class='edge le'>{_edge_words(p['ev_cents'])}</span>"
          + (f"<span class='flags'>{flag_html}</span>" if flag_html else "")
          + drop_html + "</span>"
+         + (f"<span class='prkr{' behind' if weak else ''}'>{E(kind_record_words(kind_rec))}</span>"
+            if kind_record_words(kind_rec) and not dropped else "")
          + (f"<span class='prmine{' held' if held else ''}'>{note}</span>" if note else "")
          + "<span class='livenote' hidden></span></span>"
          f"<span class='prr'><span class='side {side}'>{side.upper()} <span class='lc'>{_c(p['price'])}</span></span>"
@@ -2085,7 +2124,9 @@ def render_vs_kalshi(g):
                  f"<b class='{cls}'>{E(d['verdict'])}</b></div>")
     h.append("</div><p class='muted'>Beating Kalshi means winning more often than Kalshi's price said, "
              "or Kalshi's price moving toward the pick after it was made. Under about 100 finished "
-             "picks, luck can swamp either way.</p>")
+             "picks, luck can swamp either way. These lump every kind of player prop (and every game) "
+             "together; the Behind lately tag on a pick goes by its own kind over the last 3 weeks, "
+             "shown under What to trust.</p>")
     return "".join(h)
 
 
@@ -2140,6 +2181,20 @@ def _series_label(series, cfg):
     return series
 
 
+def kind_shares(cfg, category, series, side, weak=False):
+    """Shares a full pick of this kind gets on Bet now, read from order_plan so Record and the
+    pick cards can't disagree: (n, exact). exact is False when a warning on the pick (a thin
+    market, a big gap) can lower it to 1, so Record says "up to"."""
+    r = {"category": category, "ticker": f"{series}-X", "side": side, "price": 0.8, "ev_cents": 10}
+    n = order_plan(r, cfg, "pick", weak, False)[0]
+    thin_n = order_plan(r, cfg, "pick", weak, True)[0]
+    return n, n == thin_n
+
+
+def shares_words(n, exact):
+    return f"{'' if exact or n == 1 else 'up to '}{n} share{'' if n == 1 else 's'}"
+
+
 def _yes_prop_parts(g, cfg):
     """Finished Yes prop picks split into the series on Bet now anyway (picks.shown_series) and
     the rest: [(name, won, n, pnl, on Bet now)]. None when Yes props aren't hidden or none show."""
@@ -2165,10 +2220,71 @@ def _yes_prop_parts(g, cfg):
         floor = keep.get(series) if isinstance(keep, dict) else None
         name = _series_label(series, cfg) + " Yes" + (f" at {round(float(floor) * 100)}¢ and up" if floor else "")
         w, n, pnl = acc[series]
-        out.append((name, w, n, round(pnl, 2), True))
+        out.append((name, w, n, round(pnl, 2), True, series))
     if None in acc:
         w, n, pnl = acc[None]
-        out.append(("Other Yes player props", w, n, round(pnl, 2), False))
+        out.append(("Other Yes player props", w, n, round(pnl, 2), False, None))
+    return out
+
+
+def _record_row(name, w, n, pnl, verdict, pill_cls, rec=None):
+    recent = (f" · last 3 weeks {rec['avg_cents']:+.1f}¢ a share over {rec['n']}"
+              if rec and rec.get("n") else "")
+    return (f"<div class='vrow'><span class='prm'><span class='prt'>{E(name)}</span>"
+            f"<span class='prsub'>won {w} of {n}, practice {_money(pnl or 0)}{E(recent)}</span></span>"
+            f"<span class='vp {pill_cls}'>{E(verdict)}</span></div>")
+
+
+RECORD_MIN_ROW = 15   # a market with fewer finished picks folds into "Other No props" / "Other games"
+
+
+def _split_rows(g, cfg, k):
+    """Dec 14 (her question: why one row for all No props?): Record rows for No player props
+    and games, one per market (NBA threes No, NFL rushing yards No...), with the same status the
+    pick cards use: Practice only, Behind lately or On Bet now with its shares. Markets with
+    under RECORD_MIN_ROW finished picks fold into one Other row.
+    Returns [(name, won, n, pnl, verdict, pill class, last-3-weeks record, kind key)]."""
+    from .learning import kind_name
+    cat, side = ("props", "no") if k == "props-no" else ("sports", None)
+    po = (cfg.get("picks") or {}).get("practice_only") or {}
+    acc = {}
+    for r in g.get("kind_rows") or []:
+        if r["category"] != cat or (side and r["side"] != side):
+            continue
+        series = str(r["ticker"]).split("-")[0]
+        a = acc.setdefault(series, [0, 0, 0.0])
+        a[0] += r["result"] == "won"
+        a[1] += 1
+        a[2] += r["pnl_dollars"] or 0
+    if not acc:
+        return []
+    health = g.get("kind_health") or {}
+    hidden = k in hidden_kinds(cfg) or cat in hidden_kinds(cfg)
+    out, other = [], [0, 0, 0.0]
+    for series, (w, n, pnl) in sorted(acc.items(), key=lambda kv: -kv[1][1]):
+        if n < RECORD_MIN_ROW:
+            other = [other[0] + w, other[1] + n, other[2] + pnl]
+            continue
+        hk = f"props|{series}|no" if cat == "props" else f"sports|{series}"
+        rec = health.get(hk)
+        weak = bool(rec and rec.get("behind"))
+        name = kind_name(hk)
+        if hidden:
+            verdict, cls = "Hidden, still tracked", "muted"
+        elif cat == "props" and series in (po.get("no_series") or ()):
+            verdict, cls = "Practice only", "muted"
+        elif weak:
+            verdict, cls = f"Behind lately, {shares_words(*kind_shares(cfg, cat, series, side or 'yes', True))}", "lost"
+        else:
+            sw = shares_words(*kind_shares(cfg, cat, series, side or "yes"))
+            cap = (po.get("no_series_from_cents") or {}).get(series) if cat == "props" else None
+            verdict = f"Under {int(cap)}¢ only, {sw}" if cap else f"On Bet now, {sw}"
+            cls = "won"
+        out.append((name, w, n, round(pnl, 2), verdict, cls, rec, hk))
+    if other[1]:
+        out.append(("Other No props" if cat == "props" else "Other games", other[0], other[1],
+                    round(other[2], 2), "Too few to judge", "muted", None,
+                    "props|OTHER|no" if cat == "props" else "sports|OTHER"))
     return out
 
 
@@ -2179,6 +2295,7 @@ def render_report_card(g, cfg):
         return ""
     order = ["props-no", "eight", "smaller", "props-yes", "sports", "combo", "weather"]
     pill = {"won": "vp-good", "lost": "vp-bad", "muted": "vp-quiet"}
+    audit = g.setdefault("_audit", {}).setdefault("record", {})
     h = ["<div class='card list'>"]
     for k in sorted(rows, key=lambda k: order.index(k) if k in order else 9):
         r = rows[k]
@@ -2186,16 +2303,45 @@ def render_report_card(g, cfg):
         if parts:
             # Dec 7: one "Hidden" row for every Yes prop read as if the winning ones were hidden too.
             # The parts on Bet now get their own rows; the rest stay hidden.
-            for name, w, n, pnl, live in parts:
-                verdict, cls = (("On Bet now, 1 share", "won") if live else ("Hidden, still tracked", "muted"))
-                h.append(f"<div class='vrow'><span class='prm'><span class='prt'>{E(name)}</span>"
-                         f"<span class='prsub'>won {w} of {n}, practice {_money(pnl)}</span></span>"
-                         f"<span class='vp {pill[cls]}'>{E(verdict)}</span></div>")
+            for name, w, n, pnl, live, series in parts:
+                rec = (g.get("kind_health") or {}).get(f"props|{series}|yes") if series else None
+                if live:
+                    weak = bool(rec and rec.get("behind"))
+                    verdict, cls = (f"{'Behind lately' if weak else 'On Bet now'}, "
+                                    f"{shares_words(*kind_shares(cfg, 'props', series, 'yes', weak))}",
+                                    "lost" if weak else "won")
+                else:
+                    verdict, cls = "Hidden, still tracked", "muted"
+                h.append(_record_row(name, w, n, pnl, verdict, pill[cls], rec))
+                audit[f"props|{series}|yes" if series else "props|OTHER|yes"] = verdict
             continue
+        if k in ("props-no", "sports") and g.get("kind_rows") is not None:
+            split = _split_rows(g, cfg, k)
+            if split:
+                for name, w, n, pnl, verdict, cls, rec, key in split:
+                    h.append(_record_row(name, w, n, pnl, verdict, pill[cls], rec))
+                    audit[key] = verdict
+                continue
         verdict, cls = kind_verdict(k, r["n"], r["pnl"], cfg)
+        audit[k] = verdict
         h.append(f"<div class='vrow'><span class='prm'><span class='prt'>{E(KIND_NAMES.get(k, k))}</span>"
                  f"<span class='prsub'>won {r['w']} of {r['n']}, practice {_money(r['pnl'] or 0)}</span></span>"
                  f"<span class='vp {pill[cls]}'>{E(verdict)}</span></div>")
+    from .combo_log import KINDS as _ck
+    for ck, cname in _ck:
+        d = (g.get("built_combos") or {}).get(ck)
+        if not d or not (d["n"] or d["open"]):
+            continue
+        wait = f", {d['open']} waiting" if d["open"] else ""
+        if d["n"]:
+            sub = f"won {d['won']} of {d['n']}, {_money(d['pnl'])} at 1 share{wait}"
+        else:
+            sub = f"none finished yet{wait}"
+        verdict, cls = (("Too early to tell", "muted") if d["n"] < 30 else
+                        ("Ahead so far", "won") if d["pnl"] > 0 else ("Behind so far", "lost"))
+        h.append(f"<div class='vrow'><span class='prm'><span class='prt'>{E(cname)}</span>"
+                 f"<span class='prsub'>{E(sub)} · tracked since {E(nice_day(d['first']) if d['first'] else 'Dec 14')}"
+                 f"</span></span><span class='vp {pill[cls]}'>{E(verdict)}</span></div>")
     h.append("</div><p class='muted'>A kind needs about 100 finished picks before its record means much. "
              "Hidden kinds stay off the picks list but keep their practice record here.</p>")
     return "".join(h)
@@ -2700,7 +2846,8 @@ def render_practice(g, cfg):
         out.append(f"<details class='more'><summary>{len(hid)} {' and '.join(E(k) for k in kinds)} "
                    f"pick{'s' if len(hid) != 1 else ''} hidden: practice only, still tracked</summary>"
                    "<div class='card list'>"
-                   + "".join(_pick_card(p, cfg, today, g.get("mine"), long_shot=p["prob"] < cut, weak=True)
+                   + "".join(_pick_card(p, cfg, today, g.get("mine"), long_shot=p["prob"] < cut,
+                                        weak=is_weak(p, weak_kinds(g)), kind_rec=kind_record(g, p))
                              for p in sorted(hid, key=lambda p: -p["ev_cents"]))
                    + "</div></details>")
     # Dec 7 (Laws of UX review): your own results come first; the practice tests follow, one line
@@ -3204,11 +3351,11 @@ def render_picks(g, cfg, today):
     cut = float(cfg["picks"].get("long_shot_below", 0.5))
     likely = g.get("likely") or []
     h = ["<section id='picks'><h2>Picks</h2>", _problems_banner(g)]
-    weak = weak_categories(g)
+    weak = weak_kinds(g)
     hide_weak = bool(cfg["picks"].get("hide_weak_types", True))
     held = [p for p in g.get("earlier") or []
             if p["held"] or not (is_hidden(p, cfg) or closing.practice_only(p, cfg)
-                                 or (hide_weak and p["category"] in weak))]
+                                 or (hide_weak and is_weak(p, weak)))]
     g["hidden_today"] = []
     if not picks and not likely and not held:
         h.append("<div class='card'>No picks right now. " + _when_picks_come(cfg) + "</div>")
@@ -3231,7 +3378,7 @@ def render_picks(g, cfg, today):
         # Practice-only No props (closing.practice_only: 40 to 60¢, morning, paused series) stay
         # off Bet now, unless you already hold them.
         hide = [p for p in ps if (closing.practice_only(p, cfg) and not _have(mine, p))
-                or (not is_smaller(p) and (is_hidden(p, cfg) or (hide_weak and p["category"] in weak)))]
+                or (not is_smaller(p) and (is_hidden(p, cfg) or (hide_weak and is_weak(p, weak))))]
         g["hidden_today"] += hide
         small = [p for p in ps if is_smaller(p) and p not in hide]
         ps = [p for p in ps if p not in hide and p not in small]
@@ -3321,10 +3468,13 @@ def render_picks(g, cfg, today):
             h.append(f"<div class='sortable {cls_of[v]}' data-pane='picks:{v}'{'' if v == 'now' else ' hidden'}>")
             for p, k in sorted(groups[v], key=lambda c: pick_order(c[0], _game_start_ms(g, c[0]["ticker"]), now_ms)
                                + (_game_of(g, c[0]["ticker"])[0] or "",)):
+                entry = {"pane": v, "card": k, "category": p["category"], "side": p["side"],
+                         "series": str(p["ticker"]).split("-")[0]}
                 h.append(_pick_card(p, cfg, today, mine, long_shot=p["prob"] < cut,
-                                    weak=k not in ("small", "likely") and p["category"] in weak,
+                                    weak=k not in ("small", "likely") and is_weak(p, weak),
                                     start_ms=_game_start_ms(g, p["ticker"]), kind=k,
-                                    game=_game_of(g, p["ticker"])))
+                                    game=_game_of(g, p["ticker"]), kind_rec=kind_record(g, p), audit=entry))
+                g.setdefault("_audit", {}).setdefault("cards", []).append(entry)
             h.append("</div>")
         h.append("</div>")
     h.append("<details class='more' data-pane='picks:now'><summary>How picks work</summary>"
@@ -3413,16 +3563,27 @@ def _build_row(c, cfg, mine, safer=False, day=""):
             f"Edge there: {_edge_txt(c['edge'])}.</div></div>")
 
 
+def todays_builds(g, cfg, today):
+    """(built, safer): the combos Build your own shows, worked out once per page so the ones
+    logged as practice (combo_log) are exactly the ones shown."""
+    if "_builds" not in g:
+        legs = _combo_legs(g, cfg)
+        day_of = lambda d: _day_of(d, today)  # noqa: E731
+        built = build_combos(legs, cfg, day_of)
+        g["_builds"] = (built, build_safer(legs, cfg, day_of, built))
+    return g["_builds"]
+
+
 def render_builds(g, cfg, today, why=""):
     """Combos the app builds itself from legs it likes, for you to build on Kalshi:
     ones with an edge, then safer ones that mix in sure things."""
     bc = (cfg.get("combos") or {}).get("build") or {}
     if not bc.get("enabled"):
         return ""
-    legs = _combo_legs(g, cfg)
-    day_of = lambda d: _day_of(d, today)  # noqa: E731
-    built = build_combos(legs, cfg, day_of)
-    safer = build_safer(legs, cfg, day_of, built)
+    built, safer = todays_builds(g, cfg, today)
+    from .combo_log import legs_key
+    g.setdefault("_audit", {})["combos"] = [(kind, legs_key(c)) for kind, by in (("edge", built), ("safer", safer))
+                                            for day, cs in by.items() if day is not None for c in cs]
     sc = bc.get("safer") or {}
     st = sc.get("sure") or {}
     bar = float(bc.get("bar_cents", 8))
@@ -3550,11 +3711,12 @@ def _kind_short(p, when=""):
 
 
 def _edge_words(ev):
-    """'+8¢ edge' from the expected gain a contract, in cents."""
+    """'+8¢ this pick' from the expected gain a contract, in cents. Dec 14: "this pick", so it
+    reads apart from the kind's record line under it."""
     ev = ev or 0
     if ev <= 0:
         return "no edge now"
-    return f"+{ev:.0f}¢ edge" if ev >= 1 else f"+{ev:.1f}¢ edge"
+    return f"+{ev:.0f}¢ this pick" if ev >= 1 else f"+{ev:.1f}¢ this pick"
 
 
 def _seg(group, opts, counts=None, live=False, cls=""):
@@ -3639,16 +3801,21 @@ def _picks_explainer(g, cfg, cut, weak, hide_weak):
         names = " and ".join(short.get(k, k) for k in sorted(gone, key=lambda k: k != "weather"))
         what = ("NBA points Yes" + (f" and NBA threes Yes at {round(float(three) * 100)}c and up" if three else
                                     (" and NBA threes Yes" if "KXNBA3PT" in ys else "")))
-        extra = (f" {what} show as 1-share bets because their practice record is ahead." if keep_yes else "")
+        extra = (f" {what} show on Bet now anyway because their practice record is ahead "
+                 "(the shares each one gets are on its card and on Record)." if keep_yes else "")
         bits.append(f"<p class='muted'>{E(names[0].upper() + names[1:])} picks are practice only because they've "
                     f"lost money so far.{E(extra)} The app still tracks them all. <a href='#record'>See how each "
                     "kind is doing</a>.</p>")
-    weak_shown = {c for c in weak if c not in gone}
-    if weak_shown:
-        names = " and ".join(CATEGORY_NAMES.get(c, c).lower() for c in sorted(weak_shown))
-        bits.append(f"<p class='warnline'>The app's {E(names)} picks haven't beaten Kalshi's own prices so far, "
-                    f"so {'they are tucked away as practice' if hide_weak else 'skip them or go tiny'}. "
-                    "<a href='#record'>See how each kind is doing</a>.</p>")
+    shown_weak = sorted({(g.get("kind_health") or {})[k]["name"] for k in weak
+                         if k in (g.get("kind_health") or {})
+                         and any(is_weak(p, {k}) for p in (g.get("picks") or []))})
+    if shown_weak:
+        names = " and ".join(shown_weak)
+        bits.append(f"<p class='warnline'><b>Behind lately</b>: {E(names)} picks lost money over the last 3 "
+                    f"weeks of practice, more than luck would explain, so "
+                    f"{'they are tucked away as practice' if hide_weak else 'they show at 1 share; skip them or go tiny'}. "
+                    "Each pick's own edge is the line that says this pick; the line under it is how its kind "
+                    "has done. <a href='#record'>See how each kind is doing</a>.</p>")
     sp = ((g.get("notes") or {}).get("counts") or {}).get("_sports") or {}
     if (cfg.get("sports") or {}).get("enabled") and g.get("notes") is not None and not sp.get("key"):
         bits.append("<p class='muted'>Sports picks are off: they need a free sportsbook-odds key "
@@ -3815,6 +3982,12 @@ def _write_digest(db, cfg, out_path, demo, tick):
             print(f"  note: learning step skipped: {e}")
             g["learning"] = None
         tick("learning step")
+        try:  # Dec 14: Behind lately tag and Record rows, per kind (series + side), last 3 weeks.
+            from .learning import kind_health
+            g["kind_health"] = kind_health(db, cfg)
+        except Exception as e:
+            print(f"  note: kind records skipped: {e}")
+            g["kind_health"] = {}
     if not g:
         return None, None
     folder = os.path.dirname(os.path.abspath(out_path))
@@ -3824,6 +3997,17 @@ def _write_digest(db, cfg, out_path, demo, tick):
         # The share counts read which smaller-bet types have proven themselves from here.
         pk = cfg.get("picks") or {}
         cfg = dict(cfg, picks=dict(pk, order=dict(pk.get("order") or {}, _proven=set(g["proven"]))))
+    try:  # Dec 14: every combo Build your own shows is logged once as practice and graded.
+        from . import combo_log
+        if ((cfg.get("combos") or {}).get("build") or {}).get("enabled") and g.get("run"):
+            day = datetime.fromisoformat(g["run"]["started_at"]).astimezone(EASTERN).date()
+            built, safer = todays_builds(g, cfg, day)
+            combo_log.record(db, built, safer, g["run"]["started_at"],
+                             float(cfg["picks"].get("fee_rate", 0.07)), int(cfg["picks"].get("paper_stake", 10)))
+            db.commit()
+        g["built_combos"] = combo_log.stats(db)
+    except Exception as e:
+        print(f"  note: combo log skipped: {e}")
     html = render_html(g, cfg, demo)
     tick("building the page")
     with open(out_path, "w") as f:

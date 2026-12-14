@@ -32,7 +32,8 @@ class PicksFirst(unittest.TestCase):
         self.assertNotIn("Kalshi weather</b>", self.page)
 
     def test_yes_props_note_says_which_show_and_why(self):
-        self.assertIn("NBA points Yes and NBA threes Yes at 75c and up show as 1-share bets because their "
+        # Dec 14: no share count here; points Yes gets 2, so "1-share bets" was wrong.
+        self.assertIn("NBA points Yes and NBA threes Yes at 75c and up show on Bet now anyway because their "
                       "practice record is ahead", self.page)
         self.assertNotIn("hidden because they&#x27;re behind", self.page)
         self.assertNotIn("hidden because they're behind", self.page)
