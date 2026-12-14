@@ -642,7 +642,13 @@ details.prow:last-child,details.brow:last-child{border-bottom:0}
 .prk{font-size:13px;color:var(--mute);font-weight:500}.prl3{font-size:13px;color:var(--mute)}.prl3 .edge{color:var(--good)}.prt .newb{margin-left:6px;padding:0 7px;font-size:10px;vertical-align:2px}
 .prt{font-weight:650;font-size:15px;line-height:1.3;overflow-wrap:anywhere}
 .prsub{font-size:13px;color:var(--mute);font-weight:400}
-.prord{font-weight:600;color:var(--ink)}.sortable.bet .prord,.sortable.skip .prord,.sortable.bet .prl3 .sep,.sortable.skip .prl3 .sep{display:none}
+.prord{font-size:13px;font-weight:600;color:var(--ink)}.plim{font-size:12px;color:var(--mute)}
+.buyb{display:none;flex-direction:column;align-items:flex-end;line-height:1.3}.buy,.buy.yes,.buy.no{font-size:15px;font-weight:700;background:none;color:var(--ink)}
+.sortable.notbet .buyb{display:flex}.sortable.notbet .sidealt{display:none}
+.prs>.prm>.prk{grid-column:1;grid-row:2}.prs>.prr{grid-row:1/span 2}
+details.prow[data-kb]{position:relative;padding-left:12px}details.prow[data-kb]::before{content:'';position:absolute;left:0;top:10px;bottom:10px;width:4px;border-radius:2px;background:var(--line)}
+details.prow[data-kb=ahead]::before{background:var(--good)}details.prow[data-kb=behind]::before{background:var(--warn)}details.prow[data-kb=even]::before{background:var(--mute)}
+.kbkey{display:inline-block;width:4px;height:12px;border-radius:2px;vertical-align:-1px;margin:0 4px 0 2px}
 .prkr{font-size:12px;color:var(--mute)}.prkr.behind{color:var(--warn)}.sortable.bet .prkr,.sortable.skip .prkr{display:none}.prmine{margin-top:3px}.prmine .mine{font-size:12px;padding:1px 8px}
 .prr{display:flex;flex-direction:column;align-items:flex-end;gap:4px;text-align:right;font-weight:400}
 .prr .side{white-space:nowrap}
@@ -1324,10 +1330,10 @@ function apply(prices){
       var ev=prob-ask-fee(ask,10),ten=ev*10/ask;
       set(el,'.lg',money(ten));
       el.querySelectorAll('.lg').forEach(function(g){g.className='lg '+(ten>=0?'won':'lost');});
-      var ec=ev*100;set(el,'.le',ev>0?'+'+(ec>=1?Math.round(ec):ec.toFixed(1))+'¢ this pick':'no edge now');
+      var ec=ev*100;set(el,'.le',ev>0?'You’d gain about '+(ec>=1?Math.round(ec):ec.toFixed(1))+'¢ a share':'no edge now');
       var od=q(el,'.prord');
       if(od){var lc=Math.round(ask*100)-(ec<Number(od.dataset.thin)?Number(od.dataset.under):0);
-        var sh=low?1:Number(od.dataset.n);od.textContent=sh+(sh===1?' share':' shares')+' · limit '+Math.max(1,lc)+'¢';
+        var sh=low?1:Number(od.dataset.n);od.textContent=sh+(sh===1?' share':' shares');set(el,'.plim','pay up to '+Math.max(1,lc)+'¢');
         var ad=q(el,'.flag-add');if(ad){var mo=sh-Number(ad.dataset.held||0);ad.style.display=mo>0?'':'none';ad.textContent='Add '+mo+' more';}}
       if(ev<=0){el.classList.add('stale');note(el,'At '+c(ask)+' it’s no longer worth it (it was a pick at '+c(was)+').',true);park(el,true);}
       else{el.classList.remove('stale');park(el,false);
@@ -1867,23 +1873,27 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
         order = (f"<span class='prord' data-n='{n_base}' data-drop='{int(oc.get('price_drop_cents', 3))}'"
                  f" data-under='{int(oc.get('under_cents', 1))}'"
                  f" data-thin='{float(oc.get('thin_edge_cents', 5)):g}'>"
-                 f"{E(order_words(n, limit))}</span>")
+                 f"{n} share{'' if n == 1 else 's'}</span><span class='plim'>pay up to {limit}¢</span>")
+    # Dec 14, on her yes: a color bar on the left says how this kind of pick has done lately, and
+    # the right side says what to do in words (Buy Yes, 2 shares, pay up to 82¢).
     h = [f"<details class='pick prow{' was' if dropped else ''}'{_live_attrs(p, 'pick')} data-new='{new}'"
+         f" data-kb='{kind_bar(kind_rec, weak)}'"
          f" data-start='{start_ms or ''}' data-oddsby='{odds_deadline_ms(p, cfg) or ''}'"
          + (f" data-game='{E(game[0])}' data-gname='{E(game[1])}'" if game and game[0] else "")
          + "><summary class='prs'><span class='prm'>"
          f"<span class='prt'>{E(d['title'])}<span class='newb'{'' if new else ' hidden'}>New</span></span>"
          f"<span class='prk'>{_kind_short(p, when)} · App {_pct(p['prob'])} vs Kalshi "
          f"<span class='lp'>{_pct(p['price'])}</span></span>"
-         f"<span class='prl3'>{order}{'<span class=\'sep\'> · </span>' if order else ''}"
-         f"<span class='edge le'>{_edge_words(p['ev_cents'])}</span>"
+         f"<span class='prl3'><span class='edge le'>{_edge_words(p['ev_cents'])}</span>"
          + (f"<span class='flags'>{flag_html}</span>" if flag_html else "")
          + drop_html + "</span>"
          + (f"<span class='prkr{' behind' if weak else ''}'>{E(kind_record_words(kind_rec))}</span>"
             if kind_record_words(kind_rec) and not dropped else "")
          + (f"<span class='prmine{' held' if held else ''}'>{note}</span>" if note else "")
          + "<span class='livenote' hidden></span></span>"
-         f"<span class='prr'><span class='side {side}'>{side.upper()} <span class='lc'>{_c(p['price'])}</span></span>"
+         "<span class='prr'>"
+         + (f"<span class='buyb'><b class='buy {side}'>Buy {side.capitalize()}</b>{order}</span>" if order else "")
+         + f"<span class='side {side} sidealt'>{side.upper()} <span class='lc'>{_c(p['price'])}</span></span>"
          "</span></summary><div class='pbody'><p class='sub dropwhy' hidden></p>"]
     if dropped:
         h.append(f"<p class='sub'>{E(earlier_status(p, cfg, held)[1])} First shown at {_c(p['logged_price'])}; "
@@ -3711,12 +3721,21 @@ def _kind_short(p, when=""):
 
 
 def _edge_words(ev):
-    """'+8¢ this pick' from the expected gain a contract, in cents. Dec 14: "this pick", so it
-    reads apart from the kind's record line under it."""
+    """"You'd gain about 8¢ a share" from the expected gain a contract after the fee, in cents.
+    Dec 14: plain words, so it reads apart from the kind's record line under it."""
     ev = ev or 0
     if ev <= 0:
         return "no edge now"
-    return f"+{ev:.0f}¢ this pick" if ev >= 1 else f"+{ev:.1f}¢ this pick"
+    return f"You'd gain about {ev:.0f}¢ a share" if ev >= 1 else f"You'd gain about {ev:.1f}¢ a share"
+
+
+def kind_bar(rec, weak=False):
+    """The pick card's color bar: ahead (green), behind (amber), even (gray) or few (light gray)."""
+    if weak:
+        return "behind"
+    if not rec or rec.get("n", 0) < 30:
+        return "few"
+    return "ahead" if rec.get("avg_cents", 0) > 0 else "even"
 
 
 def _seg(group, opts, counts=None, live=False, cls=""):
@@ -3780,7 +3799,13 @@ def _picks_explainer(g, cfg, cut, weak, hide_weak):
                     "Practice mode: nothing is bet for you.</p>")
     bits.append("<p class='muted'><b>Bet now</b>: picks that aren't in your Kalshi account yet, soonest game "
                 "first. Tap one for when it wins, the risk and why the app likes it. "
-                "<b>Edge</b>: what the app expects you to gain a contract after Kalshi's fee. "
+                "The right side says what to buy, how many shares, and the most to pay for one. "
+                "The bar on the left says how this kind of pick has done over the last 3 weeks, after the fee: "
+                "<span class='kbkey' style='background:var(--good)'></span>ahead, "
+                "<span class='kbkey' style='background:var(--warn)'></span>behind, "
+                "<span class='kbkey' style='background:var(--mute)'></span>about even, "
+                "<span class='kbkey' style='background:var(--line)'></span>too few finished picks to tell (under 30). "
+                "<b>You'd gain about N¢ a share</b>: what the app expects you to gain a share after Kalshi's fee. "
                 "<b>Go small</b>: ahead after the fee, by less than a full pick, so bet a little. "
                 f"<b>Long shot</b>: under {cut:.0%} to win. <b>New</b>: you haven't seen it on this phone yet. "
                 "<b>You have</b>: already in your Kalshi account. <b>Still a pick</b> means it's still on the "
