@@ -1564,7 +1564,7 @@ def order_plan(p, cfg, kind, warn=False, thin=False):
     return n, limit, expires
 
 
-SERIES_SHARE_NAMES = {"KXNFLRECYDS": "NFL receiving yards", "KXNBAREB": "NBA rebounds", "KXNBAPTS": "NBA points", "KXNBAAST": "NBA assists"}
+SERIES_SHARE_NAMES = {"KXNFLRECYDS": "NFL receiving yards", "KXNFLREC": "NFL receptions", "KXNBAREB": "NBA rebounds", "KXNBAPTS": "NBA points", "KXNBAAST": "NBA assists"}
 
 
 def _series_shares_note(oc):
@@ -1589,6 +1589,8 @@ def _coin_flip_note(cfg):
     series = list(po.get("no_series") or [])
     if series:
         bits.append(" and ".join(SERIES_SHARE_NAMES.get(k, k) + " No" for k in series))
+    for k, c in (po.get("no_series_from_cents") or {}).items():
+        bits.append(f"{SERIES_SHARE_NAMES.get(k, k)} No priced {float(c):g}¢ or more")
     if po.get("morning_before_hour") is not None and po.get("morning_series"):
         h = int(po["morning_before_hour"])
         when = "noon" if h == 12 else (f"{h % 12 or 12} {'AM' if h < 12 else 'PM'}")

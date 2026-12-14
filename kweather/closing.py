@@ -375,6 +375,9 @@ def practice_only(row, cfg, shown_at=None):
     - coin flips: No player props priced 40 to 60¢ (coin_flip);
     - No player props in picks.practice_only.no_series (Dec 3: NBA rebounds No won 54 of 78
       since Nov 20 when their prices implied about 57, -$2.64 a share);
+    - No player props in picks.practice_only.no_series_from_cents priced at or above that
+      series' cents (Dec 14: NFL receptions No at 70c+ won 31 of 41 in practice since Nov 20,
+      -$2.39 a share at 1 share, while under 70c won 17 of 26, +$1.57);
     - No player props in picks.practice_only.morning_series (NBA) first shown before
       picks.practice_only.morning_before_hour, Eastern (Dec 3: NBA ones first shown before noon
       won 56 of 89 since Nov 20 when prices implied about 65, -$8.75 a share, and the ones still
@@ -407,7 +410,11 @@ def practice_only(row, cfg, shown_at=None):
         return True
     if not po or row["category"] != "props" or row["side"] != "no":
         return False
-    if str(row["ticker"]).split("-")[0] in set(po.get("no_series") or []):
+    series = str(row["ticker"]).split("-")[0]
+    if series in set(po.get("no_series") or []):
+        return True
+    floor = (po.get("no_series_from_cents") or {}).get(series)
+    if floor is not None and row["price"] is not None and float(row["price"]) * 100 >= float(floor) - 1e-9:
         return True
     cut = po.get("morning_before_hour")
     prefixes = tuple(po.get("morning_series") or ())
