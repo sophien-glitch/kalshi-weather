@@ -323,6 +323,24 @@ picks:
   safer_practice:              # Practice only: each No prop pick also logged at the next safer line on the
     enabled: true              # same player and stat (No on 5+ threes for a No on 3+), 1 share, to see which wins more
 
+# Learning step (Dec 14, her yes): each update the app looks back over its own settled practice
+# picks and writes down what it would change. Watch-only for 2 weeks (to about Dec 28): Bet now
+# doesn't change; Record shows "What the app learned". Replayed on Nov 27-Dec 13 it would have kept
+# 1,006 picks (-$4.69 at 1 share) and hidden 979 (-$14.32); it also wrongly benched threes Yes once.
+learning:
+  enabled: true
+  mode: watch                  # watch = show only. Nothing reads this to change Bet now yet.
+  started: "2026-12-14"
+  window_days: 21              # look back this many days of practice picks
+  min_picks: 30                # a kind needs this many settled picks in the window to be judged
+  off_avg_cents: -2            # would move to practice: losing 2c a share or more after fees...
+  off_z: -1.5                  # ...and won clearly fewer times than its prices said (not luck)
+  on_picks: 40                 # would bring back: 40+ picks, +2c a share, z of 1.5 or more
+  on_avg_cents: 2
+  on_z: 1.5
+  bar_min_cents: 1             # raise the bar for a kind whose picks claimed this much more than they made
+  max_moves_week: 3            # at most this many moves suggested at once, clearest first
+
 # Tennis comeback test (practice only, never shown as a pick). When the
 # favorite (60%+ before the match) loses the first set, log a pretend bet on
 # them at that moment and grade it, to see whether the idea makes money.

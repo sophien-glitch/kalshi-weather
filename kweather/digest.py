@@ -2589,6 +2589,57 @@ def _seen_card(g):
             f"<script type='application/json' id='seendata'>{data}</script>")
 
 
+def render_learning(g):
+    """Dec 14: 'What the app learned · watching'. What the learning step would change, from the
+    app's own practice picks. Watch-only: Bet now doesn't change; this only shows the suggestions
+    and, once they've had time, how those kinds did after the app first said so."""
+    v = g.get("learning")
+    if not v:
+        return ""
+    from .learning import would_hide
+    rows = []
+    for m in v.get("moves") or []:
+        if m["action"] == "off":
+            badge, what = "Would move", "to practice only"
+        else:
+            badge, what = "Would add", "back to Bet now"
+        rows.append(f"<div class='vrow'><span class='prm'><span class='prt'>{E(m['name'])} {what}</span>"
+                    f"<span class='prsub'>Won {m['won']} of {m['n']} in {v['window']} days, "
+                    f"{_cents_word(m['avg_cents'])} a share after fees</span></span>"
+                    f"<span class='prr'><span class='{'lost' if m['action'] == 'off' else 'won'}'>{badge}</span>"
+                    "</span></div>")
+    if v.get("more"):
+        rows.append(f"<p class='muted'>{v['more']} more held back: at most 3 changes a week, the clearest first.</p>")
+    for b in (v.get("bars") or [])[:4]:
+        rows.append(f"<div class='vrow'><span class='prm'><span class='prt'>{E(b['name'])}: wants "
+                    f"{b['bar_cents']:.0f}¢ more edge</span><span class='prsub'>Its picks said "
+                    f"{_cents_word(b['ev_cents'])} a share, made {_cents_word(b['avg_cents'])} "
+                    f"({b['n']} picks)</span></span><span class='prr'><span class='muted'>Bar raised</span></span></div>")
+    hide = would_hide(v, g.get("picks"))
+    if hide:
+        rows.append(f"<p class='plain'>Right now the higher bar would hide {hide} of the picks on Bet now. "
+                    "They stay on Bet now while it's watching.</p>")
+    if not rows:
+        rows.append("<p class='plain'>Nothing it would change today.</p>")
+    graded_rows = [x for x in (g.get("learning_graded") or []) if x.get("n")]
+    if graded_rows:
+        rows.append("<h3>Since it first said so</h3>")
+        for x in graded_rows:
+            verb = "move" if x["action"] == "off" else "bring back"
+            rows.append(f"<div class='vrow'><span class='prm'><span class='prt'>{E(x['name'])} "
+                        f"(said {verb} {E(nice_day(x['first']))})</span><span class='prsub'>Won {x['won']} of "
+                        f"{x['n']} since</span></span><span class='prr'><span class='{'won' if x['pnl'] >= 0 else 'lost'}'>"
+                        f"{_cents_word(x['avg_cents'])} a share</span></span></div>")
+    return ("<details class='fold2'><summary><b>What the app learned · watching</b><span>What it would change "
+            "from its own practice picks. Bet now stays as it is for now.</span></summary><div class='card list'>"
+            + "".join(rows) + "</div></details>")
+
+
+def _cents_word(c):
+    c = round(float(c or 0), 1)
+    return f"+{c:g}¢" if c > 0 else (f"−{abs(c):g}¢" if c < 0 else "0¢")
+
+
 def render_practice(g, cfg):
     """Record: the app's practice total, what to trust, you against the app, the latest
     results, and two folds for the math checks and the experiments."""
@@ -2629,6 +2680,12 @@ def render_practice(g, cfg):
     if card:
         out.append("<details class='fold2'><summary><b>What to trust</b><span>How each kind of pick is doing, "
                    "and which ones show on Bet now</span></summary>" + card + "</details>")
+    try:
+        learned = render_learning(g)
+    except Exception:
+        learned = ""   # the learning card never stops the page from publishing
+    if learned:
+        out.append(learned)
     wait = render_waiting(g, cfg, today)
     if wait:
         import re as _re
@@ -3750,6 +3807,14 @@ def _write_digest(db, cfg, out_path, demo, tick):
         since = (datetime.fromisoformat(g["run"]["started_at"]).astimezone(EASTERN).date() - timedelta(days=1))
         g["game_names"] = game_names(db, since.isoformat())
         tick("game day and game names")
+        try:  # Dec 14: learning step, watch-only. Read-only; a failure never stops the page.
+            from .learning import review as learning_review, graded as learning_graded
+            g["learning"] = learning_review(db, cfg)
+            g["learning_graded"] = learning_graded(db, cfg)
+        except Exception as e:
+            print(f"  note: learning step skipped: {e}")
+            g["learning"] = None
+        tick("learning step")
     if not g:
         return None, None
     folder = os.path.dirname(os.path.abspath(out_path))

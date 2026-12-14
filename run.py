@@ -39,6 +39,12 @@ def cmd_update(cfg, open_page):
     db = DB(DB_PATH)
     up = Updater(cfg, Http(user_agent(cfg)), db, root=ROOT)
     up.run()
+    try:  # Dec 14: learning step, watch-only. Logs what it would change; Bet now is untouched.
+        from kweather.learning import log_today
+        for line in log_today(db, cfg):
+            print(line)
+    except Exception as e:
+        print(f"  note: learning step log failed: {e}")
     path, g = write_digest(db, cfg, PAGE_PATH)
     up.tick("Writing the page")
     summarize(up, g)
