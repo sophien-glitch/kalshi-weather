@@ -3,7 +3,7 @@ import tempfile
 import unittest
 
 from kweather.config import load_config
-from kweather.digest import render_picks, render_vs_kalshi, weak_categories
+from kweather.digest import render_picks, render_vs_kalshi, weak_kinds
 from kweather.market_check import scorecard, verdict
 from kweather.storage import DB
 
@@ -51,16 +51,28 @@ class Page(unittest.TestCase):
 
     def test_weak_types_are_flagged_and_tucked_away(self):
         g = self.g()
-        self.assertEqual(weak_categories(g), {"weather"})
+        # Dec 14: the tag goes by kind (series and side, last 3 weeks), not the whole category.
+        g["kind_health"] = {"weather": {"name": "Weather", "n": 40, "won": 10, "avg_cents": -6.0,
+                                        "z": -2.0, "behind": True}}
+        self.assertEqual(weak_kinds(g), {"weather"})
         from datetime import date
         cfg = load_config()
-        cfg["picks"]["hidden_kinds"] = []   # this checks the not-beating-Kalshi tuck-away
+        cfg["picks"]["hidden_kinds"] = []   # this checks the Behind lately tuck-away
         cfg["picks"]["hide_weak_types"] = True
         html = render_picks(g, cfg, date(2026, 11, 22))
-        self.assertIn("haven't beaten Kalshi", html)
+        self.assertIn("Behind lately", html)
         self.assertIn("hidden: practice only, still tracked", html)
         self.assertIn("Not beating Kalshi", render_vs_kalshi(g))
 
+    def test_category_verdict_alone_no_longer_tags_picks(self):
+        g = self.g()   # vs_market says weather isn't beating Kalshi, but no kind is behind
+        from datetime import date
+        cfg = load_config()
+        cfg["picks"]["hidden_kinds"] = []
+        cfg["picks"]["hide_weak_types"] = False
+        html = render_picks(g, cfg, date(2026, 11, 22))
+        self.assertNotIn("flag-weak", html)
+        self.assertNotIn("Not beating Kalshi", html)
 
 if __name__ == "__main__":
     unittest.main()

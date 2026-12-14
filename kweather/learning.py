@@ -26,7 +26,8 @@ from datetime import datetime, timedelta, timezone
 DEFAULTS = {"enabled": True, "mode": "watch", "started": "2026-12-14", "window_days": 21,
             "min_picks": 30, "off_avg_cents": -2.0, "off_z": -1.5,
             "on_picks": 40, "on_avg_cents": 2.0, "on_z": 1.5,
-            "bar_min_cents": 1.0, "max_moves_week": 3}
+            "bar_min_cents": 1.0, "max_moves_week": 3,
+            "behind_min_picks": 30, "behind_avg_cents": -2.0, "behind_z": -1.0}
 
 SCHEMA = """CREATE TABLE IF NOT EXISTS learning_log (
   day TEXT, action TEXT, kind TEXT, n INTEGER, won INTEGER, avg_cents REAL, z REAL, bar_cents REAL,
@@ -53,10 +54,24 @@ def kind_of(row):
     return f"{row['category']}|{str(row['ticker'] or '').split('-')[0]}|{row['side']}"
 
 
+def health_kind(row):
+    """The kind a pick's "Behind lately" tag and Record row go by: series and side for player
+    props, series for games (each game has a market for each team), one kind for all weather."""
+    if row["category"] == "weather":
+        return "weather"
+    if row["category"] == "sports":
+        return f"sports|{str(row['ticker'] or '').split('-')[0]}"
+    return kind_of(row)
+
+
 def kind_name(kind):
     """'NBA points Yes' for 'props|KXNBAPTS|yes'."""
+    if kind == "weather":
+        return "Weather"
     cat, series, side = (kind.split("|") + ["", "", ""])[:3]
     name = NAMES.get(series, series)
+    if not side:
+        return name
     return f"{name} {side.capitalize()}" if cat == "props" else f"{name} ({side.capitalize()})"
 
 
@@ -208,3 +223,34 @@ def graded(db, cfg, now=None):
         st = stats(rows)
         out.append(dict(st, action=lg["action"], kind=lg["kind"], name=kind_name(lg["kind"]), first=lg["first"]))
     return out
+
+
+def kind_health(db, cfg, now=None):
+    """Dec 14 (her question: why does every prop say Not beating Kalshi, then show an edge?):
+    how each kind of pick did over the last window_days, at 1 share after the fee. A kind is
+    "Behind lately" when it has behind_min_picks or more finished picks, lost behind_avg_cents a
+    share or more, and won fewer times than its prices said (z at or under behind_z). The old tag
+    judged all player props as one group, so NBA points Yes (ahead) carried the props' loss.
+    Practice picks only. Returns {kind: stats}; each stats has "behind" and "name"."""
+    s = settings(cfg)
+    now = now or datetime.now(timezone.utc)
+    since = (now - timedelta(days=int(s["window_days"]))).isoformat(timespec="seconds")
+    rows = db.q("""SELECT category, ticker, side, price, fee, ev_cents, result FROM picks
+                   WHERE result IN ('won','lost') AND created_at >= ? AND price IS NOT NULL
+                   AND category IN ('props','sports','weather')""", (since,))
+    by = defaultdict(list)
+    for r in rows:
+        by[health_kind(r)].append(r)
+    out = {}
+    for kind, rs in by.items():
+        st = stats(rs)
+        st["name"] = kind_name(kind)
+        st["behind"] = is_behind(st, cfg)
+        out[kind] = st
+    return out
+
+
+def is_behind(st, cfg):
+    s = settings(cfg)
+    return bool(st and st["n"] >= int(s["behind_min_picks"]) and st["avg_cents"] <= float(s["behind_avg_cents"])
+                and st["z"] <= float(s["behind_z"]))

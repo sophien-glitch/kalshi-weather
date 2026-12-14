@@ -340,6 +340,9 @@ learning:
   on_z: 1.5
   bar_min_cents: 1             # raise the bar for a kind whose picks claimed this much more than they made
   max_moves_week: 3            # at most this many moves suggested at once, clearest first
+  behind_min_picks: 30         # "Behind lately" tag on a card and its Record row (Dec 14): a kind (series + side)
+  behind_avg_cents: -2         # with 30+ finished picks in the window, losing 2c a share or more,
+  behind_z: -1                 # and winning fewer times than its prices said. Such picks go to 1 share.
 
 # Tennis comeback test (practice only, never shown as a pick). When the
 # favorite (60%+ before the match) loses the first set, log a pretend bet on
