@@ -1,0 +1,37 @@
+# Deploys the backup timer (cron/worker.js) to Cloudflare as a small Worker with a
+# timer, whenever its files change on main, or from the "Run workflow" button.
+# Uses the same Cloudflare key as publishing the page; that key also needs the
+# "Workers Scripts: Edit" permission. The GitHub key the timer uses (GH_TOKEN) is
+# never in this repo: you add it in Cloudflare yourself, and deploys keep it.
+name: Backup timer
+
+on:
+  push:
+    branches: [main]
+    paths: [cron/**, .github/workflows/timer.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Test it
+        run: node --test cron/
+
+      - name: Deploy to Cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if npx --yes wrangler@4.156.2 deploy --config cron/wrangler.toml; then
+            echo "Backup timer deployed. Until GH_TOKEN is added in Cloudflare it does nothing."
+          else
+            echo "::error::Cloudflare refused the deploy. The Cloudflare key (CLOUDFLARE_API_TOKEN) probably needs the 'Workers Scripts: Edit' permission added."
+            exit 1
+          fi

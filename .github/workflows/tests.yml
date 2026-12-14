@@ -31,3 +31,6 @@ jobs:
 
       - name: Try the whole app on sample data
         run: python run.py demo
+
+      - name: Test the backup timer
+        run: node --test cron/
