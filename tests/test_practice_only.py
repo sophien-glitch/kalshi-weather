@@ -18,7 +18,7 @@ from tests.test_other_line import group_of, held, prop
 MORNING = "2026-12-01T15:00:00+00:00"     # 10 AM Eastern
 AFTERNOON = "2026-12-01T19:00:00+00:00"   # 2 PM Eastern
 REB = "KXNBAREB-26DEC01BKNCHA-CHACWHITE3-6"
-NFL = "KXNFLREC-26DEC01KCLAR-KCTKELCE87-7"
+NFL = "KXNFLRECYDS-26DEC01KCLAR-KCTKELCE87-7"
 
 
 class Rule(unittest.TestCase):
@@ -103,13 +103,13 @@ class TopUp(unittest.TestCase):
         self.ev(1, "KXNBAPTS-26DEC01BKNCHA-CHACWHITE3-20", ev_c=3.5)
         self.ev(1, "KXNBAAST-26DEC01BKNCHA-CHALBALL2-8", ev_c=3.2)
         self.ev(1, NFL, ev_c=3)
-        self.ev(1, "KXNFLREC-26DEC01KCLAR-LARPNACUA17-6", ev_c=2.5)
+        self.ev(1, "KXNFLRECYDS-26DEC01KCLAR-LARPNACUA17-6", ev_c=2.5)
         out = top_up(self.up(MORNING), 1)
         # two NBA ones logged as practice (their own allowance of 2), and both NFL ones
         # still fill the 2 places on Bet now
         self.assertEqual(out["added"], 4)
         self.assertIn(NFL, self.tiers())
-        self.assertIn("KXNFLREC-26DEC01KCLAR-LARPNACUA17-6", self.tiers())
+        self.assertIn("KXNFLRECYDS-26DEC01KCLAR-LARPNACUA17-6", self.tiers())
 
     def test_practice_has_its_own_cap(self):
         for i, name in enumerate(["CHAMBRIDGES1", "CHACWHITE3", "CHALBALL2", "CHABMILLER24"]):

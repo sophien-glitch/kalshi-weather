@@ -300,6 +300,9 @@ picks:
     no_series: [KXNBAREB, KXNBAAST]   # Dec 3: NBA rebounds No won 54 of 78 since Nov 20 when prices implied
                                 # about 57, -$2.64 a share, even at 1 share. Dec 13: NBA assists No won 37
                                 # of 61 since Dec 5 when prices implied about 44, -12.5c a share
+    no_series_from_cents: {KXNFLREC: 70}   # No props in these series priced this much or more. Dec 14: NFL
+                                # receptions No at 70c+ won 31 of 41 in practice since Nov 20, -$2.39 a
+                                # share; under 70c won 17 of 26, +$1.57. All 6 of her real losses Dec 13
     form_against_points: 10     # player props whose last games point the other way: the player's hit rate
                                 # on this side is this many points or more below the price. Dec 13: 63 such
                                 # picks lost 3.6c a share (39 since Dec 5, -5.5c); practice first to check

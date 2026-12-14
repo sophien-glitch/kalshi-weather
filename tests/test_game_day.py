@@ -14,14 +14,14 @@ from kweather.topup import top_up
 
 from tests.test_other_line import group_of, prop
 
-NFL = "KXNFLREC-26DEC06PHIARI-ARISFEHOKO-4"
+NFL = "KXNFLRECYDS-26DEC06PHIARI-ARISFEHOKO-4"
 SAT_10AM = "2026-12-05T15:00:00+00:00"
 SAT_11PM = "2026-12-06T04:00:00+00:00"   # still Saturday in Eastern time
 SUN_9AM = "2026-12-06T14:00:00+00:00"
 
 
 def nfl(**kw):
-    base = dict(ticker=NFL, event_ticker="KXNFLREC-26DEC06PHIARI", market_date="2026-12-06",
+    base = dict(ticker=NFL, event_ticker="KXNFLRECYDS-26DEC06PHIARI", market_date="2026-12-06",
                 label="Simi Fehoko (Arizona) 4+ receptions, Philadelphia at Arizona, Sun 4:05 PM ET")
     base.update(kw)
     return prop(**base)
