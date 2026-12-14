@@ -98,7 +98,7 @@ def test_card_shows_this_picks_edge_and_its_kinds_record_apart():
     cfg["picks"]["hidden_kinds"] = []
     cfg["picks"]["hide_weak_types"] = False
     html = render_picks(weather_g(False), cfg, date(2026, 11, 22))
-    assert "+10¢ this pick" in html
+    assert "You'd gain about 10¢ a share" in html
     assert "Weather, last 3 weeks: won 30 of 40, +4.0¢ a share" in html
     assert "flag-weak" not in html
     html = render_picks(weather_g(True), cfg, date(2026, 11, 22))
@@ -159,3 +159,12 @@ def test_whole_page_agrees_with_itself():
         assert page_check.check(g, db) == []
         assert g["_audit"].get("record")
         assert "Not beating Kalshi" not in page.split("id='record'")[0]
+
+
+def test_color_bar_says_how_the_kind_has_done():
+    from kweather.digest import kind_bar
+    assert kind_bar({"n": 265, "avg_cents": 5.4}) == "ahead"
+    assert kind_bar({"n": 59, "avg_cents": -3.4}) == "even"
+    assert kind_bar({"n": 114, "avg_cents": -9.7}, weak=True) == "behind"
+    assert kind_bar({"n": 7, "avg_cents": 9.0}) == "few"
+    assert kind_bar(None) == "few"

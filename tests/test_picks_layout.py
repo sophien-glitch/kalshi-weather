@@ -139,8 +139,10 @@ class VisualUX(unittest.TestCase):
         row = p[a:p.index("</summary>", a)]
         self.assertLess(row.index("class='prt'"), row.index("class='prk'"))
         self.assertLess(row.index("class='prk'"), row.index("class='prl3'"))
-        self.assertIn("limit", row)
+        self.assertIn("pay up to", row)         # the right side says what to buy, in words
+        self.assertIn("<b class='buy ", row)
         self.assertIn("edge", row)
+        self.assertIn("data-kb=", p[p.rindex("<details", 0, a):a])   # the color bar
         self.assertNotIn("Expires", row)
         self.assertNotIn("xpires", p[p.index("id='picks'"):p.index("How picks work")])
 
