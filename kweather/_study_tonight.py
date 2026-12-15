@@ -47,6 +47,18 @@ def run_study(db, cfg, out):
             out(f"  {p['category']:7} {s:14} {p['side']:3} {round((p['price'] or 0)*100):3}c ev {p['ev_cents'] or 0:+.1f} "
                 f"date {p['market_date']} tier {tier} now:{_reasons(p, cfg, weak) or 'BET NOW'} "
                 f"old:{_reasons(p, old, weak) or 'BET NOW'}")
+
+    out("Bet now candidates, latest run (times UTC):")
+    starts = g.get("starts") or {}
+    for p in list(g["picks"]) + list(g.get("likely") or []):
+        if _reasons(p, cfg, weak):
+            continue
+        keys = p.keys()
+        oa = p["odds_at"] if "odds_at" in keys else None
+        by = digest.odds_deadline_ms(p, cfg)
+        st = closing.game_start(p["ticker"])
+        out(f"  {str(p['ticker']).split('-')[0]} {p['side']} {round((p['price'] or 0)*100)}c odds_at {oa} "
+            f"leaves {datetime.fromtimestamp(by/1000, timezone.utc).isoformat() if by else None} start {st}")
     # Whole day: everything flagged in runs since 6 AM ET
     since = "2026-12-15T11:00"
     rows = db.q("""SELECT e.*, p.created_at AS logged_at, p.tier AS tier FROM evaluations e
