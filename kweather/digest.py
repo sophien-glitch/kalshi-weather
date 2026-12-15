@@ -30,7 +30,7 @@ def _n(x):
 from .fees import break_even_sell, fee_per_contract, taker_fee_total
 from .kinds import same_market
 from .flag import pct as _pct
-from .icon import APP_NAME, head_tags, write_icons
+from .icon import APP_NAME, APP_TAGLINE, LOGO_SVG, head_tags, write_icons
 from .bets import summary as bets_summary
 from .builds import build_combos, build_safer, likely_winners, max_price as _max_price, sure_things
 from . import closing
@@ -509,6 +509,8 @@ body{font-variant-numeric:tabular-nums}[hidden]{display:none!important}
 border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top)}
 .topin{max-width:600px;margin:0 auto;padding:10px 16px;display:flex;justify-content:space-between;align-items:center;gap:10px}
 .topin b{font-size:17px;letter-spacing:-.01em}
+.brand{display:flex;align-items:center;gap:9px;min-width:0}.brand svg{width:34px;height:34px;flex:none}
+.brand div{display:flex;flex-direction:column;line-height:1.15}.brand small{font-size:12px;color:var(--mute)}
 .live{font-size:12px;font-weight:650;color:var(--mute);background:var(--card);border:1px solid var(--line);
 border-radius:999px;padding:4px 10px;white-space:nowrap}
 .live.on{color:var(--good)}.live.on::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;
@@ -4474,7 +4476,8 @@ def render_html(g, cfg, demo=False):
     h = [f"<!doctype html><html lang='en'><head><meta charset='utf-8'>"
          f"<meta name='viewport' content='width=device-width,initial-scale=1,viewport-fit=cover'>"
          f"{head_tags()}<title>{APP_NAME}</title><style>{CSS}{GD_CSS}{REDESIGN_CSS}</style></head><body>"]
-    h.append(f"<header class='top'><div class='topin'><b>{APP_NAME}</b>"
+    h.append(f"<header class='top'><div class='topin'><div class='brand'>{LOGO_SVG}"
+             f"<div><b>{APP_NAME}</b><small>{APP_TAGLINE}</small></div></div>"
              f"<span id='live' class='live' data-stamp='{E(clock)}'>Prices from {E(clock)}</span></div></header>"
              "<main>")
     if demo:

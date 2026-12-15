@@ -5,6 +5,11 @@ compatibility_date = "2026-12-01"
 workers_dev = false   # no web address: it only runs on its timer
 preview_urls = false
 
+# Keep the timer's own notes (what GitHub answered each check) for a few days, so a
+# missed update can be traced. Free on the Workers plan.
+[observability]
+enabled = true
+
 [triggers]
 # UTC, like kalshi.yml. GitHub tries at :07, :22, :37 and :52; this checks after them.
 # Hourly slots 05:00-23:59 UTC are checked at :40; the half-hour slots 00:00-04:59 UTC

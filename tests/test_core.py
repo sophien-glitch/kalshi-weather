@@ -138,12 +138,15 @@ class EndToEnd(unittest.TestCase):
             path, g = write_digest(db, cfg, os.path.join(d, "p.html"))
             page = open(path).read()
             self.assertIn("id='picks'", page)
-            self.assertIn("<title>Kalshi picks</title>", page)
+            self.assertIn("<title>Edge Piece</title>", page)
+            self.assertIn("aria-label='Edge Piece'", page)
             self.assertIn("apple-touch-icon", page)
             self.assertIn("location.reload()", page)
             with open(os.path.join(d, "icon-180.png"), "rb") as f:
                 self.assertEqual(f.read(8), b"\x89PNG\r\n\x1a\n")
             self.assertTrue(os.path.exists(os.path.join(d, "manifest.webmanifest")))
+            for name in ("icon-32.png", "icon-192.png", "icon-512.png", "icon.svg"):
+                self.assertTrue(os.path.exists(os.path.join(d, name)))
             # never touches anything but read-only GETs
             self.assertFalse(any("/portfolio" in c or "/orders" in c for c in fake.calls))
 

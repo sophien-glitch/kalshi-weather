@@ -31,7 +31,7 @@ class PicksFirst(unittest.TestCase):
         self.assertNotIn("How to read this page", picks)
 
     def test_title_says_picks(self):
-        self.assertIn("<title>Kalshi picks</title>", self.page)
+        self.assertIn("<title>Edge Piece</title>", self.page)
         self.assertNotIn("Kalshi weather</b>", self.page)
 
     def test_yes_props_note_says_which_show_and_why(self):
