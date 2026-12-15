@@ -57,3 +57,30 @@ class AddMore(unittest.TestCase):
 
     def test_not_held_has_no_flag(self):
         self.assertIsNone(self.flag(self.page({})))
+
+    def test_flag_keeps_what_the_update_saw(self):
+        # The live code adds new buys to held0, so the count is right after a bet you just placed.
+        self.assertIn("data-held0='1'", self.flag(self.page({(PTS, "yes"): held(1)})))
+
+
+class AddMoreLive(unittest.TestCase):
+    """Dec 14: the note shows up when a card moves to You have, not only at the next update."""
+
+    def test_live_code_adds_the_note_for_a_new_buy(self):
+        from kweather.digest import LIVE_JS
+        self.assertIn("function addMore(tk,side,n)", LIVE_JS)
+        self.assertIn("mk('span','flag flag-add','')", LIVE_JS)       # made when the card had none
+        self.assertIn("Number(ad.dataset.held0||0)+n", LIVE_JS)        # update's count + new buys
+        self.assertIn("addMore(k.slice(0,i),k.slice(i+1),tot[k])", LIVE_JS)
+        # waiting buy orders count too, sells don't
+        self.assertIn("tot[okey]=(tot[okey]||0)+Number(o.n||0)", LIVE_JS)
+
+
+class BuyColors(unittest.TestCase):
+    """Dec 14: Buy Yes green and Buy No red, like Kalshi's Yes and No."""
+
+    def test_buy_words_are_colored_by_side(self):
+        from kweather.digest import CSS
+        self.assertIn(".buy.yes{color:var(--good)}", CSS)
+        self.assertIn(".buy.no{color:var(--bad)}", CSS)
+        self.assertNotIn("background:none;color:var(--ink)}", CSS.split(".buy,.buy.yes,.buy.no")[1][:80])

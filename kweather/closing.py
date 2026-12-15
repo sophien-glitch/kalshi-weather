@@ -378,7 +378,10 @@ def practice_only(row, cfg, shown_at=None):
     - No player props in picks.practice_only.no_series_from_cents priced at or above that
       series' cents (Dec 14: NFL receptions No at 70c+ won 31 of 41 in practice since Nov 20,
       -$2.39 a share at 1 share, while under 70c won 17 of 26, +$1.57);
-    - No player props in picks.practice_only.morning_series (NBA) first shown before
+    - No player props in picks.practice_only.morning_series (NBA) first shown
+      picks.practice_only.early_hours or more before tip-off (Dec 14: NBA No props first shown
+      12h+ before tip lost 6.6c a share over 252 in practice, 6 to 12h +3.4c over 139). When the
+      game's start isn't known, the older rule: first shown before
       picks.practice_only.morning_before_hour, Eastern (Dec 3: NBA ones first shown before noon
       won 56 of 89 since Nov 20 when prices implied about 65, -$8.75 a share, and the ones still
       shown after noon did no better; after noon 153 of 201 vs about 145, +$7.96. NFL mornings
@@ -416,13 +419,65 @@ def practice_only(row, cfg, shown_at=None):
     floor = (po.get("no_series_from_cents") or {}).get(series)
     if floor is not None and row["price"] is not None and float(row["price"]) * 100 >= float(floor) - 1e-9:
         return True
-    cut = po.get("morning_before_hour")
     prefixes = tuple(po.get("morning_series") or ())
-    if cut is not None and prefixes and str(row["ticker"]).startswith(prefixes):
-        hour = _eastern_hour(shown_at or first_shown(row))
-        if hour is not None and hour < int(cut):
+    if prefixes and str(row["ticker"]).startswith(prefixes):
+        shown = shown_at or first_shown(row)
+        early = po.get("early_hours")
+        start = game_start(row["ticker"]) if early is not None else None
+        seen = _when(shown)
+        if start is not None and seen is not None:
+            # Dec 14, on her yes: by hours before tip-off instead of the time of day.
+            return (start - seen).total_seconds() / 3600 >= float(early)
+        cut = po.get("morning_before_hour")   # no start time known: the old time-of-day rule
+        hour = _eastern_hour(shown)
+        if cut is not None and hour is not None and hour < int(cut):
             return True
     return False
+
+
+# The game start times (market_starts), read from the run's database. storage.DB registers
+# itself here, so practice_only can tell how long before tip-off a pick was first shown.
+_DB = None
+_STARTS = {}
+
+
+def use_db(db):
+    global _DB, _STARTS
+    _DB, _STARTS = db, {}
+
+
+def _when(stamp):
+    try:
+        t = datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))
+        return t if t.tzinfo else t.replace(tzinfo=timezone.utc)
+    except (TypeError, ValueError):
+        return None
+
+
+def game_start(ticker):
+    """When this market's game starts (aware datetime), from its own start time or any other
+    market on the same game; None when unknown."""
+    if _DB is None or not ticker:
+        return None
+    parts = str(ticker).split("-")
+    key = parts[1] if len(parts) > 1 else str(ticker)
+    if key in _STARTS:
+        return _STARTS[key]
+    try:
+        r = _DB.q("SELECT start FROM market_starts WHERE ticker=?", (ticker,))
+        st = r[0]["start"] if r and r[0]["start"] else None
+        if not st and len(parts) > 1:
+            r = _DB.q("SELECT MIN(start) AS s FROM market_starts WHERE ticker LIKE ?", (f"%-{key}-%",))
+            st = r[0]["s"] if r else None
+            if not st:
+                r = _DB.q("SELECT MIN(start) AS s FROM market_starts WHERE ticker LIKE ?", (f"%-{key}",))
+                st = r[0]["s"] if r else None
+    except Exception:
+        return None
+    t = _when(st) if st else None
+    if t is not None:
+        _STARTS[key] = t
+    return t
 
 
 def safer_stats(db):

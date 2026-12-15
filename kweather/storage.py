@@ -162,6 +162,8 @@ class DB:
         self._add_columns("props_lines", {"alt": "INTEGER"})  # 1 = from a book's other lines, not its main one
         self._add_columns("evaluations", {"odds_at": "TEXT"})  # props: when the sportsbook odds were read
         self._add_columns("picks", {"odds_at": "TEXT"})        # ...for the run that first showed the pick
+        from . import closing
+        closing.use_db(self)   # game start times for the hours-before-tip rule
 
     def _add_columns(self, table, cols):
         have = {r["name"] for r in self.conn.execute(f"PRAGMA table_info({table})")}
