@@ -12,8 +12,8 @@ These tests ask whether a different source spots mispriced brackets that the app
   brackets for some cities. Its price for each bracket is saved next to Kalshi's. Its past
   prices are gone, so this too can only be tested going forward.
 * More cities: Phoenix and Dallas (config `extra_cities`) are tracked with the NBM chance,
-  since the app's own forecast covers only her 5 cities. Their weather station comes from
-  Kalshi's own settlement rules for the series.
+  since the app's own forecast covers only her 5 cities. Their station comes from the climate
+  report Kalshi's rules name ("Dallas (CLIDFW)" -> KDFW).
 
 At each hour in `record_hours` (Eastern), the first run of the day after that hour saves,
 for every bracket of that day's high in each city: the source's chance, and Kalshi's Yes and
@@ -196,17 +196,16 @@ def poly_prices(http, city_slug, day, max_spread):
 
 # ---------------------------------------------------------------- stations for extra cities
 def series_station(up, series):
-    """'KXHIGHTDAL' -> 'KDFW', from the NWS climate report Kalshi names in its rules. Saved."""
+    """'KXHIGHTDAL' -> 'KDFW': Kalshi's rules name the NWS climate report, "Dallas (CLIDFW)". Saved."""
     r = up.db.q("SELECT station FROM wx_stations WHERE series=?", (series,))
     if r and r[0]["station"]:
         return r[0]["station"]
     st = None
     try:
-        s = up.kalshi.series(series)
-        for src in s.get("settlement_sources") or []:
-            m = re.search(r"issuedby=([A-Za-z]{3})", src.get("url") or "")
-            if m:
-                st = "K" + m.group(1).upper()
+        for m in up.kalshi.open_markets(series)[:3]:
+            hit = re.search(r"\(CLI([A-Z]{3})\)", m.get("rules_primary") or "")
+            if hit:
+                st = "K" + hit.group(1)
                 break
     except Exception:
         st = None

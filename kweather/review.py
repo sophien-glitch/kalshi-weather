@@ -150,7 +150,6 @@ def brier_rows(db, cfg=None):
 
 def run_review(db, cfg, out=print):
     out("=== Scorecard ===")
-    from .wxcheck_tmp import run_check; run_check(db, cfg, out)
     truth = weather_truth(db)
     out(f"Weather days with a known high: {len(truth)}")
 

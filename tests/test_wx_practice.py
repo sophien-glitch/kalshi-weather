@@ -90,5 +90,23 @@ class Stats(unittest.TestCase):
         self.assertEqual(wx.stats(DB(), {"picks": {}}), {})
 
 
+
+
+class Station(unittest.TestCase):
+    def test_station_from_kalshi_rules(self):
+        class K:
+            def open_markets(self, s):
+                return [{"rules_primary": "If the maximum temperature recorded at Dallas (CLIDFW) for Dec 15, 2026, is greater than 61"}]
+
+        class Up:
+            pass
+        up = Up()
+        up.db, up.kalshi, up.now_iso = DB(), K(), "t"
+        wx.setup(up.db)
+        self.assertEqual(wx.series_station(up, "KXHIGHTDAL"), "KDFW")
+        up.kalshi = None   # saved, so no second lookup
+        self.assertEqual(wx.series_station(up, "KXHIGHTDAL"), "KDFW")
+
+
 if __name__ == "__main__":
     unittest.main()
