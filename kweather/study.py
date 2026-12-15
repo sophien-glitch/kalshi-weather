@@ -28,7 +28,7 @@ def run_study(db, cfg, out=print):
 
 def _run(db, out):
     from .gameday import game_key
-    db.x("""CREATE TEMP TABLE ps AS SELECT fetched_at, ticker, yes_bid, no_bid FROM market_snapshots
+    db.x("""CREATE TEMP TABLE ps AS SELECT fetched_at, ticker, yes_bid, no_bid, yes_ask, no_ask FROM market_snapshots
             WHERE ticker IN (SELECT ticker FROM picks WHERE result IN ('won','lost'))""")
     db.x("CREATE INDEX temp.ps_t ON ps (ticker, fetched_at)")
     starts = {r["ticker"]: _t(r["start"]) for r in db.q("SELECT ticker, start FROM market_starts")}
@@ -37,7 +37,7 @@ def _run(db, out):
         k = game_key(tk)
         if k and s:
             by_game[k] = min(s, by_game.get(k, s))
-    rows = db.q("""SELECT ticker, category, side, price, fee, result, created_at, settled_at FROM picks
+    rows = db.q("""SELECT ticker, category, side, prob, price, fee, result, created_at, settled_at, pnl_dollars, stake FROM picks
                    WHERE result IN ('won','lost') AND created_at>='2026-11-20' AND price>0""")
     rules = [
         ("bid fell to half of price paid", lambda b, p: b <= p * 0.5),
@@ -90,3 +90,47 @@ def _run(db, out):
             if n:
                 out(f"STUDY {grp:12} {name:36} happened {n:4}; came back to win {back:3}; "
                     f"selling vs holding {100 * diff / n:+5.1f}c a share ({diff:+.2f} dollars at 1 share)")
+
+    # Would keeping picks up after tip-off (app's pre-game chance vs Kalshi's live price) have paid?
+    buys = defaultdict(lambda: [0, 0.0, 0])
+    pre = defaultdict(lambda: [0, 0.0])
+    for r in rows:
+        if r["category"] == "weather" or r["prob"] is None:
+            continue
+        grp = "NBA" if str(r["ticker"]).startswith("KXNBA") else "NFL" if str(r["ticker"]).startswith("KXNFL") else "other sports"
+        s = starts.get(r["ticker"]) or by_game.get(game_key(r["ticker"]))
+        if not s:
+            continue
+        side = r["side"]
+        snaps = db.q("""SELECT fetched_at, yes_ask, no_ask FROM ps WHERE ticker=? AND fetched_at>=? AND fetched_at<=?
+                        ORDER BY fetched_at""", (r["ticker"], s.isoformat(), r["settled_at"] or "9999"))
+        won = r["result"] == "won"
+        if r["stake"]:
+            pre[grp][0] += 1
+            pre[grp][1] += r["pnl_dollars"] / r["stake"]
+        done = set()
+        for x in snaps:
+            t, a = _t(x["fetched_at"]), x[f"{side}_ask"]
+            if not t or not a or a <= 0 or a >= 1:
+                continue
+            mins = (t - s).total_seconds() / 60
+            stage = "first 45 min" if mins < 45 else "45-90 min" if mins < 90 else "90+ min"
+            edge = r["prob"] - a - _fee(a)
+            for name, ok in (("app's pre-game chance beats live price by 2c+", edge >= 0.02),
+                             ("...and price fell 20c+ since the pick", edge >= 0.02 and a <= r["price"] - 0.20)):
+                k = (grp, name, stage)
+                if ok and k not in done:
+                    done.add(k)
+                    buys[k][0] += 1
+                    buys[k][1] += (1 if won else 0) - a - _fee(a)
+                    buys[k][2] += 1 if won else 0
+    for grp in ("NBA", "NFL", "other sports"):
+        n, d = pre[grp]
+        if n:
+            out(f"STUDY {grp:12} pre-game picks as logged: {n}, {100 * d / n:+.1f}c a share after fees")
+        for name in ("app's pre-game chance beats live price by 2c+", "...and price fell 20c+ since the pick"):
+            for stage in ("first 45 min", "45-90 min", "90+ min"):
+                n, d, w = buys[(grp, name, stage)]
+                if n:
+                    out(f"STUDY {grp:12} in-game buy: {name:48} {stage:12} n={n:4} won {w:4} "
+                        f"{100 * d / n:+6.1f}c a share after fees")
