@@ -94,10 +94,11 @@ def render_gameday(g):
              "<p class='gplain'>Player bets compare the stat so far with the line, assuming the rest of the game "
              "goes at a pace between how they've played and the line itself. Team bets use ESPN's win chance "
              "when it has one, and the score and time left when it doesn't. These are guides, not promises.</p>"
-             "</details>"
+             # Dec 14 (UX, on her yes): where the scores come from sits in the fold, not under it.
              "<p class='gplain'>Scores and stats come from ESPN, and weather from the National Weather Service, "
              "about every 30 seconds while this page is open. A bet you place shows here after the next "
-             "update. Nothing here can place or change a bet.</p>")
+             "update. Nothing here can place or change a bet.</p>"
+             "</details>")
     if data:
         blob = json.dumps(data, default=str).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
         h.append(f"<script type='application/json' id='gddata'>{blob}</script>")

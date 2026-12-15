@@ -174,7 +174,7 @@ class PageOrder(unittest.TestCase):
                         re.findall(r"data-prob='([\d.]+)'.*?data-start='(\d*)'", grp)]
                 self.assertEqual(keys, sorted(keys))
         self.assertIn("data-seg='picks'", page)
-        self.assertIn("How to read this page", page)
+        self.assertIn("How this works", page)
         self.assertNotIn("id='more'", page)        # the More tab is gone
         self.assertNotIn("Almost picks", page)
         self.assertIn("Is the math honest?", page)

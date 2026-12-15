@@ -561,7 +561,7 @@ font-weight:700;display:inline-flex;align-items:center;justify-content:center}
 .side{flex:none;display:inline-block;border-radius:8px;padding:2px 9px;font-size:13px;font-weight:800;letter-spacing:.02em}
 .yes{background:var(--goodbg);color:var(--good)}.no{background:var(--badbg);color:var(--bad)}
 .win{font-size:15px}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0 6px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0 6px}.stats.two{grid-template-columns:repeat(2,1fr)}.pill.pquiet{background:none;color:var(--mute);font-weight:500;padding-left:0;padding-right:0}.lims{margin:6px 0 0;padding-left:18px}.lims li{margin:2px 0}.dcount .dc:not([hidden])~.dc:not([hidden])::before{content:' · '}.why .stats{margin-top:8px}
 .stats div{background:var(--bg);border-radius:12px;padding:8px 10px}
 .stats b{display:block;font-size:19px}.stats span{font-size:12px;color:var(--mute)}
 .stats .gain b{color:var(--good)}
@@ -802,8 +802,11 @@ def _finished_row(r):
             f"<span class='pill {pill}'>{E(word)}</span>{val}</div></div>")
 
 
-def render_bets(b, cfg):
-    """Your finished bets: every bet in your account that has won, lost or been sold."""
+def render_bets(b, cfg, part="all"):
+    """Your finished bets: every bet in your account that has won, lost or been sold.
+    Dec 14 (UX, on her yes): all your results live in one place, Record. part="summary" is the
+    totals card (Record's How you're doing), part="list" every finished bet (a fold under it), and
+    part="today" what My bets keeps: today's finished bets and a link to Record."""
     acct = b.get("source") == "account"
     url = ((cfg.get("bets") or {}).get("edit_url") or "").strip()
     a, rows = b["all"], b["rows"]
@@ -819,6 +822,22 @@ def render_bets(b, cfg):
          "more than you paid counts as coming out ahead. The ones that matched an app pick say so."
          f"{E(checked)}</p>"]
     finished = [r for r in rows if r["status"] in ("won", "lost", "sold")]
+    today = datetime.now(EASTERN).date()
+    if part == "today":
+        done = [r for r in finished if r["day"] and r["day"] == today.isoformat()]
+        v = round(sum(r["pnl"] or 0 for r in done), 2)
+        out = ["<p class='sub'>Bets that finished today: won, lost or sold early." + E(checked) + "</p>"]
+        if done:
+            out.append(f"<div class='card'><p class='plain'>{len(done)} bet{'' if len(done) == 1 else 's'} today, "
+                       f"<b class='{'won' if v >= 0 else 'lost'}'>{_money(v)}</b> after fees.</p>"
+                       + "".join(_finished_row(r) for r in done[:20]) + "</div>")
+        else:
+            out.append("<div class='card'><p class='muted'>None of your bets finished today yet.</p></div>")
+        out.append("<p class='muted'><a href='#record'>See all your results in Record</a>: every finished bet, "
+                   "this week and all time.</p>")
+        return "".join(out)
+    if part == "summary":
+        h = []
     if not finished:
         h.append("<div class='card'>")
         if acct:
@@ -843,8 +862,6 @@ def render_bets(b, cfg):
                          f"<div class='hbar'><span class='{'up' if v >= 0 else 'down'}' "
                          f"style='width:{max(3, abs(v) / top * 100):.0f}%'></span></div></div>")
             h.append("</div>")
-        today = datetime.now(EASTERN).date()
-
         def made(days):
             rs = [r for r in finished if r["day"] and (today - date.fromisoformat(r["day"])).days < days]
             return len(rs), round(sum(r["pnl"] or 0 for r in rs), 2)
@@ -853,6 +870,10 @@ def render_bets(b, cfg):
                  f"<div><span>Today ({n1} bet{'' if n1 == 1 else 's'})</span><b class='{'won' if p1 >= 0 else 'lost'}'>{_money(p1)}</b></div>"
                  f"<div><span>Last 7 days ({n7} bet{'' if n7 == 1 else 's'})</span><b class='{'won' if p7 >= 0 else 'lost'}'>{_money(p7)}</b></div>"
                  "</div></div>")
+        if part == "summary":
+            return "".join(h)
+        if part == "list":
+            h = [h[0]]
         h.append("<div class='lbl'>Newest first</div><div class='card'>")
         h.extend(_finished_row(r) for r in finished[:12])
         older = finished[12:72]
@@ -1057,14 +1078,15 @@ def render_open_bets(b, dates=None, today=None, g=None):
                  + "</div></details>")
     if len(rows) > len(shown):
         h.append(f"<p class='muted'>{len(rows) - len(shown)} more open bet(s) not shown.</p>")
-    h.append("<p class='muted'>Filled dot: you bet an app pick. Hollow dot: your own bet. Tap a bet for "
-             "the detail.</p>")
-    h.append("<details class='more'><summary>What the calls mean</summary><p class='muted'>"
+    # Dec 14 (UX, on her yes): no dot key (each row says App pick or Your own), one help fold.
+    h.append("<details class='more'><summary>How this works</summary><p class='muted'>Tap a bet for the detail. "
              "<b>Hold</b>: holding is worth more than selling. Anything Kalshi already prices at 85¢ or "
              "more says Hold, because holding to the end pays the rest of the dollar. "
              "<b>Sell</b>: Kalshi pays clearly more right now than the app thinks the bet is worth. "
              "<b>Either way</b>: no real difference, or the app's number is far from Kalshi's, which "
              "usually means it's missing live news like the score, so it goes by Kalshi. "
+             "<b>Can't judge</b>: the app has no number for it. Those two show in plain gray so the calls "
+             "that need you stand out. "
              "<b>Take profit</b>: you're up at least 40%, the bet could still swing either way, and the "
              "app sees no real reason to hold, so selling locks in most of the gain for a small cost. "
              "\"If sold\" is your profit or loss after the fee if you sold all of it now. "
@@ -1080,9 +1102,9 @@ def _open_row(r, adv, dates=None, today=None):
     call = a.get("call")
     loud = " loud" if call in ("sell", "take") else ""
     pill = {"sell": "<span class='pill pwon{l}'>Sell</span>", "hold": "<span class='pill phold'>Hold</span>",
-            "even": "<span class='pill psold'>Either way</span>",
+            "even": "<span class='pill pquiet'>Either way</span>",
             "take": "<span class='pill ptake{l}'>Take profit</span>",
-            "dead": "<span class='pill plost'>Lost</span>"}.get(call, "<span class='pill psold'>Can't judge</span>")
+            "dead": "<span class='pill plost'>Lost</span>"}.get(call, "<span class='pill pquiet'>Can't judge</span>")
     pill = pill.format(l=loud)
     worth = f"<div class='muted'>Worth about {_pct(a['prob'])}</div>" if a.get("prob") is not None else ""
     why = a.get("why")
@@ -1304,7 +1326,7 @@ function park(el,off){
 function settle(){
   if(!moved)return;moved=false;
   document.querySelectorAll('#picks .day').forEach(function(d){var w=q(d,'.nowc'),b=q(d,'.sortable.notbet');
-    if(w&&b)w.textContent=b.querySelectorAll('[data-live]:not([hidden])').length;});
+    if(w&&b){var nw=b.querySelectorAll('[data-live]:not([hidden])').length;w.textContent=nw;w.parentNode.hidden=!nw;}});
   if(window.kwSort)window.kwSort();if(window.kwSeg)window.kwSeg();
 }
 var lastPrices={};
@@ -1480,7 +1502,7 @@ var KEY='kw-seen-v1',seen=null;
 try{seen=JSON.parse(localStorage.getItem(KEY)||'null');}catch(e){seen=null;}
 var cards=document.querySelectorAll('.pick[data-key]');
 if(seen){cards.forEach(function(el){var b=q(el,'.newb'),isNew=!seen[el.dataset.key];el.dataset.new=isNew?'1':'0';if(b)b.hidden=!isNew;});}
-document.querySelectorAll('.day').forEach(function(d){var nc=q(d,'.newc');if(nc)nc.textContent=d.querySelectorAll('.notbet .pick[data-new="1"]').length;});
+document.querySelectorAll('.day').forEach(function(d){var nc=q(d,'.newc');if(nc){var nn=d.querySelectorAll('.notbet .pick[data-new="1"]').length;nc.textContent=nn;nc.parentNode.hidden=!nn;}});
 setTimeout(function(){
   if(document.hidden)return;
   try{var s=seen||{},now=Date.now();
@@ -1931,13 +1953,15 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
              f"<span class='win'>{E(d['win'])}</span></div>")
     h.append(f"<div class='risk'>{risk_line(p)}</div>")
     ten = (p["ev_cents"] / 100) * (10 / p["price"]) if p["price"] else 0
-    h.append("<div class='stats'>"
+    # Dec 14 (UX, on her yes): an open card shows what you need to place it (who, what wins, risk,
+    # the two chances and any warning). The rest sits under More detail (Hick's Law).
+    h.append("<div class='stats two'>"
              f"<div><b>{_pct(p['prob'])}</b><span>App's chance</span></div>"
-             f"<div><b class='lp'>{_pct(p['price'])}</b><span>Kalshi's chance (<span class='lc'>{_c(p['price'])}</span>)</span></div>"
-             f"<div class='gain'><b class='lg'>+${ten:.2f}</b><span>Expected gain on $10</span></div></div>")
-    h.append(f"<div class='vs'><span class='app' style='width:{p['prob'] * 100:.0f}%'></span>"
-             f"<span class='k' style='left:{min(p['price'], 0.99) * 100:.0f}%'></span></div>"
-             "<div class='vslegend'><span>Bar: the app</span><span>Line: Kalshi</span></div>")
+             f"<div><b class='lp'>{_pct(p['price'])}</b><span>Kalshi's chance (<span class='lc'>{_c(p['price'])}</span>)</span></div></div>")
+    more = [f"<div class='stats two'><div class='gain'><b class='lg'>+${ten:.2f}</b><span>Expected gain on $10</span></div></div>",
+            f"<div class='vs'><span class='app' style='width:{p['prob'] * 100:.0f}%'></span>"
+            f"<span class='k' style='left:{min(p['price'], 0.99) * 100:.0f}%'></span></div>"
+            "<div class='vslegend'><span>Bar: the app</span><span>Line: Kalshi</span></div>"]
     alone = p["app_yes"] if "app_yes" in keys else None
     big = float(cfg.get("blend", {}).get("big_gap", cfg["picks"].get("caution_gap", 0.25)))
     if alone is not None:
@@ -1945,8 +1969,8 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
         theirs = p["market_yes"] if "market_yes" in keys else None
         theirs = None if theirs is None else (theirs if side == "yes" else 1 - theirs)
         if theirs is not None:
-            h.append(f"<div class='vslegend'><span>Forecasts alone: {_pct(app)}</span>"
-                     f"<span>Kalshi's price: {_pct(theirs)}</span></div>")
+            more.append(f"<div class='vslegend'><span>Forecasts alone: {_pct(app)}</span>"
+                        f"<span>Kalshi's price: {_pct(theirs)}</span></div>")
             if abs(app - theirs) >= big:
                 h.append(f"<div class='caution'>⚠️ Big disagreement: the forecasts alone say {_pct(app)}, "
                          f"Kalshi's price says {_pct(theirs)}. Kalshi has been closer so far, so the app "
@@ -1959,7 +1983,7 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
     thin = thin_market(p, cfg)
     if thin:
         h.append(thin)
-    h.append(_poly_line(p))
+    more.append(_poly_line(p))
     if fell:
         moved, was_p, now_p = app_moved_too(p, fell)
         if moved:
@@ -1975,15 +1999,16 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
                      "hasn't caught yet, like a lineup change. Picks like this have won less often than the app "
                      "expected. 1 share only, or skip it.</div>")
     reason = p["reason"] if "reason" in keys else ""
-    if reason or "logged_run" in keys:
-        h.append(f"<details class='why'><summary>Why the app likes it</summary><p>{E(reason or '')}</p>")
-        if "logged_run" in keys and "run_id" in keys and p["logged_run"] != p["run_id"] and p["logged_at"]:
-            lt = datetime.fromisoformat(p["logged_at"]).astimezone(EASTERN)
-            h.append(f"<p>Practice bet logged {lt.strftime('%a')} "
-                     f"{lt.strftime('%I:%M %p').lstrip('0')} at {_c(p['logged_price'])}.</p>")
-        elif "logged_run" in keys:
-            h.append(f"<p>Logged as a practice bet ({int(cfg['picks']['paper_stake'])} contracts).</p>")
-        h.append("</details>")
+    h.append("<details class='why'><summary>More detail</summary>" + "".join(more))
+    if reason:
+        h.append(f"<p>{E(reason)}</p>")
+    if "logged_run" in keys and "run_id" in keys and p["logged_run"] != p["run_id"] and p["logged_at"]:
+        lt = datetime.fromisoformat(p["logged_at"]).astimezone(EASTERN)
+        h.append(f"<p>Practice bet logged {lt.strftime('%a')} "
+                 f"{lt.strftime('%I:%M %p').lstrip('0')} at {_c(p['logged_price'])}.</p>")
+    elif "logged_run" in keys:
+        h.append(f"<p>Logged as a practice bet ({int(cfg['picks']['paper_stake'])} contracts).</p>")
+    h.append("</details>")
     h.append("</div></details>")
     return "".join(h)
 
@@ -2826,6 +2851,13 @@ def render_practice(g, cfg):
            f"<p class='sub'>Is the app working? It makes a pretend {stake}-contract bet on every pick, no real "
            "money, and grades it when the game or day ends. That record is how you know which picks to "
            "trust.</p>"]
+    # Dec 14 (UX, on her yes): four parts, then one Behind the scenes fold. 1. How you're doing:
+    # your real results (they used to be on My bets too) and the app's picks; 2. What to trust;
+    # 3. Latest results; 4. Still waiting.
+    out.append("<div class='lbl'>How you're doing</div>")
+    b = g.get("bets") or {}
+    if b.get("rows") is not None and b.get("all") is not None:
+        out.append(render_bets(b, cfg, part="summary"))
     t = g["totals"]
     if t["n"]:
         pnl = t["pnl"] or 0
@@ -2838,30 +2870,39 @@ def render_practice(g, cfg):
     else:
         out.append(f"<div class='card'><p class='plain'>No results yet. {g['open']} practice bet(s) are waiting "
                    "to finish (weather the morning after, games once they end).</p></div>")
-    # Dec 7 (UX): Record opens on results only: the total, you against the app and the latest
-    # results. Everything else is a row you tap to open.
-    out.append(_record_mine(g, cfg))
-    if t["n"]:
-        out.append("<div class='lbl'>Latest results</div><div class='card list'>")
-        for r in g["results"][:8]:
-            res = r["result"]
-            val = (f" · high was {E(str(r['settled_value']))}°"
-                   if r["settled_value"] and r["category"] == "weather" else "")
-            d = describe(r, _stations(cfg))
-            out.append(f"<div class='vrow'><span class='prm'><span class='prt'>{E(d['title'])} · "
-                       f"{r['side'].upper()}</span><span class='prsub'>{E(nice_day(r['market_date']))}{val}</span></span>"
-                       f"<span class='prr'><span class='{res}'>{E(res.capitalize())} {_money(r['pnl_dollars'])}</span></span></div>")
-        out.append("</div>")
+    mine_vs = _record_mine(g, cfg)
+    if mine_vs:
+        out.append("<details class='fold2'><summary><b>You vs the app</b><span>The app's picks you bet next to "
+                   "your own, and your own bets by price paid</span></summary>" + mine_vs + "</details>")
+    if b.get("rows") is not None and b.get("all") is not None and b["all"].get("n"):
+        out.append(f"<details class='fold2'><summary><b>Every finished bet · {b['all']['n']}</b><span>Newest first, "
+                   "and how each type did</span></summary>" + render_bets(b, cfg, part="list") + "</details>")
     card = render_report_card(g, cfg)
     if card:
         out.append("<details class='fold2'><summary><b>What to trust</b><span>How each kind of pick is doing, "
                    "and which ones show on Bet now</span></summary>" + card + "</details>")
+    if t["n"]:
+        def res_row(r):
+            res = r["result"]
+            val = (f" · high was {E(str(r['settled_value']))}°"
+                   if r["settled_value"] and r["category"] == "weather" else "")
+            d = describe(r, _stations(cfg))
+            return (f"<div class='vrow'><span class='prm'><span class='prt'>{E(d['title'])} · "
+                    f"{r['side'].upper()}</span><span class='prsub'>{E(nice_day(r['market_date']))}{val}</span></span>"
+                    f"<span class='prr'><span class='{res}'>{E(res.capitalize())} {_money(r['pnl_dollars'])}</span></span></div>")
+        res = g["results"]
+        out.append("<div class='lbl'>Latest results</div><div class='card list'>"
+                   + "".join(res_row(r) for r in res[:5]) + "</div>")
+        if len(res) > 5:
+            out.append(f"<details class='more'><summary>See all · {len(res[5:30])} more</summary><div class='card list'>"
+                       + "".join(res_row(r) for r in res[5:30]) + "</div></details>")
+    behind = []
     try:
         learned = render_learning(g)
     except Exception:
         learned = ""   # the learning card never stops the page from publishing
     if learned:
-        out.append(learned)
+        behind.append(learned)
     wait = render_waiting(g, cfg, today)
     if wait:
         import re as _re
@@ -2873,7 +2914,7 @@ def render_practice(g, cfg):
     hid = g.get("hidden_today") or []
     if hid:
         kinds = sorted({CATEGORY_NAMES.get(p["category"], p["category"]).lower() for p in hid})
-        out.append(f"<details class='more'><summary>{len(hid)} {' and '.join(E(k) for k in kinds)} "
+        behind.append(f"<details class='more'><summary>{len(hid)} {' and '.join(E(k) for k in kinds)} "
                    f"pick{'s' if len(hid) != 1 else ''} hidden: practice only, still tracked</summary>"
                    "<div class='card list'>"
                    + "".join(_pick_card(p, cfg, today, g.get("mine"), long_shot=p["prob"] < cut,
@@ -2898,7 +2939,7 @@ def render_practice(g, cfg):
                 line = ""
             tests.append(_fold_practice(html, line))
     if tests:
-        out.append(f"<details class='fold2 ptests'><summary><b>Practice tests · {len(tests)}</b><span>Ideas the app "
+        behind.append(f"<details class='fold2 ptests'><summary><b>Practice tests · {len(tests)}</b><span>Ideas the app "
                    "tries with pretend money before they go on Bet now</span></summary>" + "".join(tests)
                    + "</details>")
     math = [render_closing(g)]
@@ -2927,13 +2968,16 @@ def render_practice(g, cfg):
         math.append(render_vs_kalshi(g))
     math.append(render_closing_games(g))
     math.append(render_calibration(g.get("calibration")))
-    out.append("<details class='fold2'><summary><b>Is the math honest?</b><span>Did the likely picks win as "
+    behind.append("<details class='fold2'><summary><b>Is the math honest?</b><span>Did the likely picks win as "
                "often as the app said, did Kalshi's price move toward them, and the weather math</span>"
                f"</summary>{''.join(math)}</details>")
     exp = [render_longshot(g), render_tennis(g), render_tennis_gaps(g), render_ranges(g, cfg, today),
            render_weather_checks(g)]
-    out.append("<details class='fold2'><summary><b>Experiments</b><span>Long-shot No, tennis, temperature "
-               f"odds by city, weather checks</span></summary>{''.join(exp)}</details>")
+    behind.append("<details class='fold2'><summary><b>Experiments</b><span>Long-shot No, tennis, temperature "
+                  f"odds by city, weather checks</span></summary>{''.join(exp)}</details>")
+    out.append("<details class='fold2 behind'><summary><b>Behind the scenes</b><span>What the app learned, "
+               "hidden picks, practice tests, math checks and experiments</span></summary>"
+               + "".join(behind) + "</details>")
     out.append("</section>")
     return "".join(out)
 
@@ -3380,7 +3424,8 @@ def render_picks(g, cfg, today):
     picks = g["picks"]
     cut = float(cfg["picks"].get("long_shot_below", 0.5))
     likely = g.get("likely") or []
-    h = ["<section id='picks'><h2>Picks</h2>", _problems_banner(g)]
+    # Dec 14 (UX, on her yes): a data-source problem is a line at the bottom, not the first thing you see.
+    h = ["<section id='picks'><h2>Picks</h2>"]
     weak = weak_kinds(g)
     hide_weak = bool(cfg["picks"].get("hide_weak_types", True))
     held = [p for p in g.get("earlier") or []
@@ -3389,7 +3434,7 @@ def render_picks(g, cfg, today):
     g["hidden_today"] = []
     if not picks and not likely and not held:
         h.append("<div class='card'>No picks right now. " + _when_picks_come(cfg) + "</div>")
-        h.append(_picks_explainer(g, cfg, cut, weak, hide_weak) + "</section>")
+        h.append(_picks_explainer(g, cfg, cut, weak, hide_weak) + _problems_banner(g) + "</section>")
         return "".join(h)
     all_items = ([("pick", p) for p in picks] + [("likely", n) for n in likely]
                  + [("held", n) for n in held])
@@ -3473,13 +3518,6 @@ def render_picks(g, cfg, today):
                  f"{E(names)}. Before games start, Kalshi's price has tended to move toward the app on these, "
                  f"and they've made money ({E(stats)}). They drop back to 1 share by themselves if either "
                  "slips.</p>")
-    h.append("<p class='muted' data-pane='picks:have' hidden>Picks already in your Kalshi account. "
-             "<b>Still a pick</b>: still on the list at Kalshi's price now. <b>Add 1 more</b> (or more): you hold fewer "
-             "shares than the pick suggests now. <b>Don't buy more</b>: it dropped "
-             "off the list, so don't add to it; keeping or selling is your call.</p>")
-    h.append("<p class='muted' data-pane='picks:skip' hidden>These dropped off the list before you bet them, "
-             "or Kalshi's price moved so they're no longer worth it, so don't buy them now. They still count in "
-             "the app's record at the price first shown.</p>")
     for v, msg in (("now", "Nothing to bet right now. " + _when_picks_come(cfg)),
                    ("have", "None of these picks are in your Kalshi account yet."),
                    ("skip", "Nothing skipped: no pick dropped off before you bet it.")):
@@ -3491,8 +3529,10 @@ def render_picks(g, cfg, today):
     for d, groups in plan:
         nn, nh = len(groups["now"]), len(groups["have"])
         new = sum(1 for p, k in groups["now"] if _is_new(p))
-        words = (f"<span class='nowc'>{nn}</span> to bet" + (f" · {nh} you have" if nh else "")
-                 + f" · <span class='newc'>{new}</span> new")
+        # Dec 14 (UX, on her yes): only the counts that aren't zero; the live code hides one that drops to 0.
+        words = (f"<span class='dc'{'' if nn else ' hidden'}><span class='nowc'>{nn}</span> to bet</span>"
+                 + f"<span class='dc'{'' if nh else ' hidden'}>{nh} you have</span>"
+                 + f"<span class='dc'{'' if new else ' hidden'}><span class='newc'>{new}</span> new</span>")
         h.append(f"<div class='day{'' if nn else ' segoff'}' data-segday='picks'>{_day_head(d, today, words)}")
         for v in ("now", "have", "skip"):
             h.append(f"<div class='sortable {cls_of[v]}' data-pane='picks:{v}'{'' if v == 'now' else ' hidden'}>")
@@ -3507,14 +3547,13 @@ def render_picks(g, cfg, today):
                 g.setdefault("_audit", {}).setdefault("cards", []).append(entry)
             h.append("</div>")
         h.append("</div>")
-    h.append("<details class='more' data-pane='picks:now'><summary>How picks work</summary>"
-             + "".join(rules) + "</details>")
     hid = g["hidden_today"]
     if hid:
         kinds = sorted({CATEGORY_NAMES.get(p["category"], p["category"]).lower() for p in hid})
         h.append(f"<p class='muted'>{len(hid)} {' and '.join(E(k) for k in kinds)} pick{'s' if len(hid) != 1 else ''} "
-                 "hidden: practice only, still tracked. They're under <a href='#record'>Record</a>.</p>")
-    h.append(_picks_explainer(g, cfg, cut, weak, hide_weak))
+                 "hidden: practice only, still tracked. They're under <a href='#record'>Record</a>, in Behind the scenes.</p>")
+    h.append(_picks_explainer(g, cfg, cut, weak, hide_weak, rules))
+    h.append(_problems_banner(g))
     h.append("</section>")
     return "".join(h)
 
@@ -3620,24 +3659,25 @@ def render_builds(g, cfg, today, why=""):
     bar3 = float((bc.get("bar_cents_by_legs") or {}).get(3, bar))
     mine = g.get("mine")
     h = ["<div class='lbl'>Build your own</div>"]
-    explain = (f"<details class='more'><summary>How to read these, and the limits</summary>{why}"
-               "<p class='muted'>Build one on Kalshi with these legs. Kalshi usually quotes a combo higher than "
-               "its legs bought one by one; if the quote is over the price shown, skip it. "
-               "Legs on Kalshi: each leg's price multiplied, roughly what Kalshi's own prices "
-               f"say the combo is worth. Edge there: what you'd expect to gain a contract at that price after the "
-               f"fee, by the app's chances. Pay up to: the most that still leaves {bar:.0f}¢ a contract "
-               f"({bar3:.0f}¢ for 3 legs). Break-even: the most to pay and still come out even. "
-               "A combo leaves when one of its markets closes.</p>"
-               f"<p class='muted'><b>Limits.</b> With an edge: up to {int(bc.get('show', 3))} a day, 2 or 3 legs, "
-               f"each leg at least {float(bc.get('min_leg_prob', 0.75)):.0%}, only the "
-               f"{int(bc.get('pool', 8))} likeliest picks of the day tried, and the edge at Kalshi's leg prices has to "
-               f"be at least {bar:.0f}¢ ({bar3:.0f}¢ for 3 legs). "
-               f"Safer: up to {int(sc.get('show', 3))} a day, 2 or 3 legs from different games, each leg at least "
-               f"{float(sc.get('min_leg_prob', 0.8)):.0%} (a sure thing: {float(st.get('min_prob', 0.85)):.0%} by the app "
-               f"and {float(st.get('min_price_cents', 80)):.0f}-{float(st.get('max_price_cents', 97)):.0f}¢ on Kalshi), all legs together at least "
-               f"{float(sc.get('min_chance', 0.6)):.0%}, at least one sure thing (picks can join), no edge needed. "
-               f"Both: one bet per player line, and a leg is used in at most "
-               f"{int(bc.get('max_leg_uses', 1))} combo of each list so they don't repeat.</p></details>")
+    # Dec 14 (UX, on her yes): the fine print is one fold with the limits as a short list.
+    explain = (f"<details class='more'><summary>How these work</summary>{why}"
+               "<p class='muted'>Build one on Kalshi with these legs. If Kalshi quotes it over the price shown, "
+               "skip it; Kalshi usually quotes a combo higher than its legs bought one by one. A combo leaves when "
+               "one of its markets closes.</p><ul class='muted lims'>"
+               "<li><b>Legs on Kalshi</b>: each leg's price multiplied.</li>"
+               "<li><b>Edge there</b>: what you'd expect to gain a contract at that price after the fee.</li>"
+               f"<li><b>Pay up to</b>: the most that still leaves {bar:.0f}¢ a contract ({bar3:.0f}¢ for 3 legs). "
+               "<b>Break-even</b>: the most to pay and still come out even.</li>"
+               f"<li><b>With an edge</b>: up to {int(bc.get('show', 3))} a day, 2 or 3 legs, each leg at least "
+               f"{float(bc.get('min_leg_prob', 0.75)):.0%}, from the {int(bc.get('pool', 8))} likeliest picks, "
+               f"edge at least {bar:.0f}¢ ({bar3:.0f}¢ for 3 legs).</li>"
+               f"<li><b>Safer</b>: up to {int(sc.get('show', 3))} a day, 2 or 3 legs from different games, each "
+               f"at least {float(sc.get('min_leg_prob', 0.8)):.0%}, all together at least "
+               f"{float(sc.get('min_chance', 0.6)):.0%}, with at least one sure thing "
+               f"({float(st.get('min_prob', 0.85)):.0%} by the app and {float(st.get('min_price_cents', 80)):.0f}-"
+               f"{float(st.get('max_price_cents', 97)):.0f}¢ on Kalshi). No edge needed.</li>"
+               f"<li><b>Both</b>: one bet per player line, each leg in at most {int(bc.get('max_leg_uses', 1))} "
+               "combo of each list.</li></ul></details>")
     if not built and not safer:
         h.append("<div class='card'><p class='muted'>No combo of the app's legs clears the bar right now. "
                  f"Combos are built from the day's picks, so they come with them. {E(_when_picks_come(cfg))}</p></div>")
@@ -3665,7 +3705,7 @@ def render_builds(g, cfg, today, why=""):
 
 
 def render_combos(g, cfg):
-    """Combos get their own section: yours first, then the ones the app builds from legs it likes."""
+    """Combos: the ones the app builds from legs it likes. Ones you hold show on My bets."""
     cc = cfg.get("combos") or {}
     if not cc.get("enabled"):
         return ""
@@ -3675,9 +3715,10 @@ def render_combos(g, cfg):
     pick_n = sum(1 for p in g["picks"] if p["category"] == "combo")
     # One line up top; why Kalshi's own combos rarely pay, and how to read the rows, sit in the
     # "How to read these" fold at the bottom (Cognitive Load, Dec 7).
+    # Dec 14 (UX, on her yes): Build your own comes first; combos you hold are on My bets, not twice.
     lead = "Combos built from legs the app likes, for you to build on Kalshi."
     if pick_n:
-        lead = f"{pick_n} Kalshi combo{'s are' if pick_n != 1 else ' is'} in the picks. " + lead
+        lead += f" {pick_n} of Kalshi's own combo{'s are' if pick_n != 1 else ' is'} on Picks."
     why = ("<p class='muted'>Kalshi's own combos rarely beat their price, so these are built from legs the "
            "app likes.")
     if mk and mk > 1.02:
@@ -3685,33 +3726,12 @@ def render_combos(g, cfg):
                 "so Yes on a combo starts well behind.")
     why += "</p>"
     h.append(f"<p class='sub'>{lead}</p>")
-    mine = g["my_combos"]
-    if mine:
-        h.append(f"<div class='lbl'>Yours <span>{len(mine[:15])}</span></div><div class='card list'>")
-        for r in mine[:15]:
-            legs = (f"legs say {_pct(r['legs_prob'])}" if r["legs_prob"] is not None
-                    else f"{r['legs_priced']} of {r['legs']} legs priced")
-            same = " · same game, rough" if r["same_game"] else ""
-            side = (r["my_side"] or "yes")
-            bid = r["yes_bid"] if side == "yes" else (1 - r["yes_ask"] if r["yes_ask"] else None)
-            sell = f"Sells for {_c(bid)}" if bid else "No buyers now"
-            n = r["my_contracts"] or 0
-            gain = ""
-            if bid and r["paid"] is not None and n:
-                fee = fee_per_contract(bid, max(1, int(round(n))), float(cfg["picks"].get("fee_rate", 0.07)))
-                v = round((bid - fee - r["paid"]) * n, 2)
-                gain = f"<span class='{'won' if v >= 0 else 'lost'}'>{_money(v)} if sold</span>"
-            attrs = (f" data-live='bet' data-tk='{E(r['ticker'])}' data-side='{E(side)}' "
-                     f"data-n='{n}' data-paid='{r['paid'] if r['paid'] is not None else ''}'")
-            h.append(f"<div class='vrow'{attrs}><span class='prm'><span class='prt'>{E(r['label'] or r['ticker'])}</span>"
-                     f"<span class='prsub'>Paid {_c(r['paid'])} · {E(legs)}{same}</span></span>"
-                     f"<span class='prr'><span class='mini ls'>{sell}</span><span class='lgain'>{gain}</span></span></div>")
-        h.append("</div>")
-        why += ("<p class='muted'>Your combos: legs say is the combo's chance from each leg's own price now, "
-                "and sells for is what a buyer pays this minute. Combos have wide gaps between buy and sell "
-                "prices, which is why one drops in value as soon as you buy it.</p>")
+    held = len(g.get("my_combos") or [])
     run_time = datetime.fromisoformat(g["run"]["started_at"]).astimezone(EASTERN)
     h.append(render_builds(g, cfg, run_time.date(), why=why))
+    if held:
+        h.append(f"<p class='muted'>Your {held} open combo{'s are' if held != 1 else ' is'} on "
+                 "<a href='#mine'>My bets</a>.</p>")
     lw = g.get("likely_winners") or []
     if lw:
         h.append(f"<details class='more'><summary>Safe legs: {len(lw)} likely winner{'s' if len(lw) != 1 else ''} "
@@ -3808,8 +3828,9 @@ def _problems_banner(g):
             f"update, so some picks may be missing</summary><ul>{items}</ul></details>")
 
 
-def _picks_explainer(g, cfg, cut, weak, hide_weak):
-    """The legend and the fine print, folded under 'How to read this page'."""
+def _picks_explainer(g, cfg, cut, weak, hide_weak, rules=()):
+    """Dec 14 (UX, on her yes): one help fold, 'How this works', with the legend, the share rules
+    (they were a second fold, 'How picks work') and what You have and Skipped mean."""
     bits = []
     run = g.get("run")
     if run:
@@ -3829,8 +3850,11 @@ def _picks_explainer(g, cfg, cut, weak, hide_weak):
                 "<b>Go small</b>: ahead after the fee, by less than a full pick, so bet a little. "
                 f"<b>Long shot</b>: under {cut:.0%} to win. <b>New</b>: you haven't seen it on this phone yet. "
                 "<b>You have</b>: already in your Kalshi account. <b>Still a pick</b> means it's still on the "
-                "list at Kalshi's price now; <b>Don't buy more</b> means it dropped off, so don't add to it. "
-                "<b>Skipped</b>: dropped off before you bet it, so don't buy it now. "
+                "list at Kalshi's price now; <b>Add 1 more</b> (or more) means you hold fewer shares than the pick "
+                "suggests now; <b>Don't buy more</b> means it dropped off, so don't add to it, and keeping or "
+                "selling is your call. "
+                "<b>Skipped</b>: dropped off before you bet it, or Kalshi's price moved so it's no longer worth "
+                "it, so don't buy it now. "
                 "A pick never just disappears: it stays for its day and counts in the app's record at the "
                 "price it was first shown. Kalshi's prices refresh every minute while the page is open, and "
                 f"sorted by game time, games already under way come first.{E(_bets_asof(g.get('bets')))}</p>")
@@ -3870,7 +3894,8 @@ def _picks_explainer(g, cfg, cut, weak, hide_weak):
             and g.get("notes") is not None and not pr.get("key")):
         bits.append("<p class='muted'>Player props are off: they need a free SportsGameOdds key "
                     "(README, \"Player props\").</p>")
-    return "<details class='more'><summary>How to read this page</summary>" + "".join(bits) + "</details>"
+    return ("<details class='more'><summary>How this works</summary>" + "".join(bits) + "".join(rules)
+            + "</details>")
 
 
 def render_mine(g, cfg, today):
@@ -3881,20 +3906,23 @@ def render_mine(g, cfg, today):
     gains = [(adv.get(r["ticker"]) or {}).get("gain") for r in open_rows]
     gains = [x for x in gains if x is not None]
     now_v = round(sum(gains), 2)
-    a = b["all"]
     now_b = (f"<b class='{'won' if now_v >= 0 else 'lost'}'>{_money(now_v)}</b>" if gains else "<b>–</b>")
-    all_b = (f"<b class='{'won' if a['pnl'] >= 0 else 'lost'}'>{_money(a['pnl'])}</b>" if a["n"] else "<b>–</b>")
+    # Dec 14 (UX, on her yes): My bets is about today; all-time results are on Record.
+    day = datetime.now(EASTERN).date().isoformat()
+    done = [r for r in b["rows"] if r["status"] in ("won", "lost", "sold") and r["day"] == day]
+    v = round(sum(r["pnl"] or 0 for r in done), 2)
+    all_b = (f"<b class='{'won' if v >= 0 else 'lost'}'>{_money(v)}</b>" if done else "<b>–</b>")
     h = [f"<div class='kpis'><div>{now_b}<span>open bets if sold now</span></div>"
-         f"<div>{all_b}<span>finished bets, after fees</span></div></div>"]
+         f"<div>{all_b}<span>finished today, after fees</span></div></div>"]
     orders = g.get("orders") or []
     n_orders = len({(r["ticker"], r["side"], r["action"], r["price"]) for r in orders})
-    n_done = sum(1 for r in b["rows"] if r["status"] in ("won", "lost", "sold"))
-    h.append(_seg("mine", (("open", "Open"), ("wait", "Waiting"), ("done", "Finished")),
+    n_done = len(done)
+    h.append(_seg("mine", (("open", "Open"), ("wait", "Waiting"), ("done", "Finished today")),
                   {"open": len(open_rows), "wait": n_orders, "done": n_done}, cls="slim"))
     h.append(f"<div data-pane='mine:open'>{render_open_bets(b, g.get('bet_dates'), today, g)}</div>")
     h.append("<div data-pane='mine:wait' hidden>"
              + (render_orders(orders) or "<div class='card muted'>No orders waiting to fill.</div>") + "</div>")
-    h.append(f"<div data-pane='mine:done' hidden>{render_bets(b, cfg)}</div>")
+    h.append(f"<div data-pane='mine:done' hidden>{render_bets(b, cfg, part='today')}</div>")
     return "".join(h)
 
 

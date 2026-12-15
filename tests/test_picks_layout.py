@@ -22,10 +22,13 @@ class PicksFirst(unittest.TestCase):
         a, b = p.index("id='picks'"), p.index("id='mine'")
         picks = p[a:b]
         rules = picks.index("Each pick shows what to enter on Kalshi")
-        fold = picks.index("<summary>How picks work</summary>")
+        # Dec 14: one help fold, "How this works", holds the share rules too.
+        fold = picks.index("<summary>How this works</summary>")
         self.assertLess(fold, rules)                                   # inside the fold
         self.assertLess(picks.index("<div class='day"), fold)          # after the picks
-        self.assertLess(fold, picks.index("How to read this page"))
+        self.assertEqual(picks.count("<details class='more'"), 1)      # one help fold, not two
+        self.assertNotIn("How picks work", picks)
+        self.assertNotIn("How to read this page", picks)
 
     def test_title_says_picks(self):
         self.assertIn("<title>Kalshi picks</title>", self.page)
@@ -105,7 +108,7 @@ class WholeSiteUX(unittest.TestCase):
         a = p.index("<section id='combos'")
         combos = p[a:p.index("</section>", a)]
         self.assertIn("Combos built from legs the app likes", combos)
-        fold = combos.index("How to read these, and the limits")
+        fold = combos.index("How these work")
         self.assertGreater(combos.index("rarely beat their price"), fold)
 
     def test_empty_combos_say_when(self):
@@ -149,7 +152,7 @@ class VisualUX(unittest.TestCase):
         self.assertIn("edge", row)
         self.assertIn("data-kb=", p[p.rindex("<details", 0, a):a])   # the color bar
         self.assertNotIn("Expires", row)
-        self.assertNotIn("xpires", p[p.index("id='picks'"):p.index("How picks work")])
+        self.assertNotIn("xpires", p[p.index("id='picks'"):p.index("How this works")])
 
     def test_sort_and_fold_in_a_menu(self):
         p = self.page
@@ -178,7 +181,10 @@ class VisualUX(unittest.TestCase):
         self.assertIn("<b>What to trust</b>", r)
         self.assertIn("<b>Still waiting · ", r)
         self.assertNotIn("<div class='lbl'>What to trust</div>", r)
-        self.assertLess(r.index("Latest results"), r.index("<b>What to trust</b>"))
+        # Dec 14 (on her yes): How you're doing, What to trust, Latest results, Still waiting.
+        self.assertLess(r.index("How you're doing"), r.index("<b>What to trust</b>"))
+        self.assertLess(r.index("<b>What to trust</b>"), r.index("Latest results"))
+        self.assertLess(r.index("Latest results"), r.index("<b>Still waiting · "))
 
 
 class LongTermBets(unittest.TestCase):
