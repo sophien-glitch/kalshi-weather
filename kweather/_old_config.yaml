@@ -1,0 +1,699 @@
+# Settings for your Kalshi weather app.
+# Change anything here and save. No code edits needed.
+
+# The National Weather Service asks apps to include a way to reach the person
+# running them. Your email is only sent to weather.gov in the request header.
+# Optional, but polite. Leave blank to skip.
+contact_email: ""
+
+# Every raw reply from Kalshi, Open-Meteo and the Weather Service is saved in
+# data/weather.db. Each run deletes saved replies older than this many days to
+# keep the database small. The forecasts, prices and results pulled out of them
+# are kept forever. Set to 0 to keep every raw reply.
+keep_raw_days: 30
+
+# Kalshi's public market data (read-only, no account, no keys).
+kalshi:
+  base_urls:
+    - https://api.elections.kalshi.com/trade-api/v2
+    - https://external-api.kalshi.com/trade-api/v2
+
+# Cities to watch. Each one must match the station named in that market's
+# rules on Kalshi. `python run.py check` prints the rules so you can confirm.
+#   utc_offset_standard: the city's offset from UTC in winter (standard time).
+#   Climate reports use standard time all year, so this never changes in summer.
+#   bias_f: add this many degrees to every forecast for this city. Leave at 0
+#   until a few weeks of results show the forecasts run warm or cold here.
+cities:
+  - name: New York
+    series: KXHIGHNY
+    station: KNYC
+    station_name: Central Park
+    rules_code: CLINYC
+    lat: 40.7789
+    lon: -73.9692
+    utc_offset_standard: -5
+    bias_f: 0
+    enabled: true
+  - name: Chicago
+    series: KXHIGHCHI
+    station: KMDW
+    station_name: Midway
+    rules_code: CLIMDW
+    lat: 41.7861
+    lon: -87.7522
+    utc_offset_standard: -6
+    bias_f: 0
+    enabled: true
+  - name: Miami
+    series: KXHIGHMIA
+    station: KMIA
+    station_name: Miami International
+    rules_code: CLIMIA
+    lat: 25.7881
+    lon: -80.3169
+    utc_offset_standard: -5
+    bias_f: 0
+    enabled: true
+  - name: Austin
+    series: KXHIGHAUS
+    station: KAUS
+    station_name: Austin-Bergstrom
+    rules_code: CLIAUS
+    lat: 30.1831
+    lon: -97.6799
+    utc_offset_standard: -6
+    bias_f: 0
+    enabled: true
+  - name: Denver
+    series: KXHIGHDEN
+    station: KDEN
+    station_name: Denver International
+    rules_code: CLIDEN
+    lat: 39.8466
+    lon: -104.6562
+    utc_offset_standard: -7
+    bias_f: 0
+    enabled: true
+
+# Forecast settings.
+forecast:
+  # Each ensemble is listed with names to try, in order. Open-Meteo has renamed
+  # models before; the app uses the first name that works and `check` tells you which.
+  models:
+    gfs: [gfs025, ncep_gefs025, gfs_seamless]
+    ecmwf: [ecmwf_ifs025, ecmwf_ifs025_ensemble, ecmwf_ifs04]
+    icon: [icon_seamless, dwd_icon_seamless_eps, icon_global]
+  # Forecast runs tend to agree with each other more than reality does.
+  # Each run is spread over a few degrees either side by this much (in °F).
+  member_spread_f: 1.5
+  # Skip a city if its newest saved forecast is older than this.
+  max_forecast_age_hours: 6
+  # Live readings come from hourly reports and can be off by a degree after
+  # rounding, so the "can't go lower than" floor sits this far below them.
+  obs_floor_margin_f: 1
+  decided_margin_f: 1.5         # once today's measured high is this far past a range, that range is settled
+  # Hourly readings miss the true peak between reports, so when today's high
+  # has probably already happened it's taken as this much above the best reading.
+  obs_peak_bump_f: 0.5
+  # v2: the middle of the forecast. The big ensembles ran 3-4°F cold in the first
+  # week, so they only get a share. NBM is NOAA's National Blend of Models, HRRR
+  # its hourly-updated short-range model, both free through Open-Meteo.
+  anchor:
+    enabled: true
+    weights: {nbm: 0.35, nws: 0.25, hrrr: 0.15, ensembles: 0.25}
+    noaa_models:
+      nbm: [ncep_nbm_conus, nbm_conus]
+      hrrr: [ncep_hrrr_conus, gfs_hrrr]
+  # Never be surer than this (one standard deviation, °F). Real misses on next-day
+  # highs are often 2-4°F, so the app no longer pretends to know within a degree.
+  min_spread_f:
+    day_before: 2.8
+    morning_of: 2.2
+    afternoon_of: 1.6
+    late_day: 1.0
+  # Big misses happen more often than a bell curve says: this share of the
+  # chance is spread this many times wider.
+  tail_weight: 0.15
+  tail_scale: 2.5
+  # Nov 2026: the official high comes from the station's continuous readings, not
+  # the hourly reports, so it usually ends up a little above the best hourly reading.
+  # One backtest of 204 city-days found it the same 39% of the time, 1°F higher 52%,
+  # 2°F higher 7%. Each hourly report also carries a 6-hour maximum, and the official
+  # high is never below it. On the day itself, the app's chance is the warmer of
+  # "what's been measured plus that usual gap" and "the forecast for the rest of the day".
+  # Nov 28 (v4): that gap is for stations that report once an hour (New York).
+  # Chicago, Miami, Austin and Denver report about every 5 minutes, and there the
+  # official high matched the best reading or came in 1°F under it (rounding).
+  # With `learn` on, each station learns its own gap from its last `days` settled
+  # days, starting from the default for its kind as if that were `shrink_days` days.
+  official_high:
+    enabled: true
+    vs_hourly: {-1: 0.01, 0: 0.39, 1: 0.51, 2: 0.07, 3: 0.02}
+    vs_five_minute: {-2: 0.02, -1: 0.25, 0: 0.5, 1: 0.21, 2: 0.02}
+    learn: true
+    days: 60
+    shrink_days: 10
+  # Learn each city's warm or cold lean from the last `days` of the app's own misses
+  # (the official high minus the forecast the evening before), added on top of the
+  # city's bias_f. Off until `min_days` settled days; pulled toward 0 with few days;
+  # never more than `max_f` either way.
+  learn_bias:
+    enabled: true
+    days: 30
+    min_days: 3                 # was 7; the Nov 28 backtest learned it from day 1, pulled toward 0
+    shrink_days: 5
+    max_f: 4
+  # Nov 28 (v4): learn how widely each city's day-before forecast misses (one standard
+  # deviation, °F) from the same misses, in place of min_spread_f's day_before for
+  # that city. The app assumed 2.8°F; its own misses ran 1.4-2.0°F. Pulled toward
+  # `prior_f` with few days, never below `floor_f` or above `max_f`.
+  learn_spread:
+    enabled: true
+    days: 30
+    min_days: 3
+    shrink_days: 5
+    prior_f: 2.0
+    floor_f: 1.2
+    max_f: 4
+  # Same-day ceiling: from past days, how far above the best reading so far each
+  # city's official high ended up at this hour. Mixed into the day-of chance once
+  # `min_days` past days back it, with at most `max_weight` of the say.
+  ceiling:
+    enabled: true
+    days: 60
+    min_days: 15
+    shrink_days: 20
+    max_weight: 0.5
+
+# Long-shot No test (practice only, never shown as a pick). People who trade these
+# markets report buying No on ranges priced at 1-4c Yes, late the afternoon before,
+# wins about 99 times in 100 for about +1c a contract, but others found single
+# losses wiping out weeks of gains. The app logs a pretend bet whenever one shows up
+# and grades it, to see which is true here. Never a pick, and never bet for you.
+long_shot_no:
+  enabled: true
+  max_yes_bid_cents: 4          # Yes priced this low or lower
+  min_yes_bid_cents: 1
+  hours_local: [16, 20]         # from 4 PM to before 8 PM local, the day before
+  stake: 10                     # contracts per pretend bet
+
+# Kalshi's own prices were far more accurate than the app's forecast in the first
+# week (see `python run.py review`). So the chance used for weather picks is
+# app_weight x the forecast's + the rest x Kalshi's price, and a pick only shows
+# when the forecast disagrees strongly enough to still beat the price and fee.
+blend:
+  enabled: true
+  app_weight: 0.3
+  # Every weather pick means the forecast disagrees with Kalshi; picks where they
+  # differ by this much or more get a warning on the page.
+  big_gap: 0.35
+
+# When a bet is worth showing you.
+picks:
+  min_ev_cents: 5              # smallest expected gain per contract, after fees
+  min_contracts_available: 20  # skip prices with too little behind them
+  started_keep_minutes: 5      # Dec 15: a pick stays on Bet now this long after its game starts (untested guess, graded ~Dec 28)
+  started_keep_cents: 3        # ...while Kalshi's price stays within this many cents of tip-off
+  min_price_cents: 10          # skip cheap long shots: a study of 300,000+ Kalshi contracts found ones at 10c or less lose most of their stake on average
+  weather_min_price_cents: 20  # weather only (Nov 28): the app's weather bets under 20c won 8% and lost money in the backtest
+  max_price_cents: 97
+  paper_stake: 10              # contracts counted per practice bet
+  fee_rate: 0.07               # Kalshi taker fee rate (0.07 x C x P x (1-P), rounded up)
+  near_misses_to_show: 4       # closest non-picks shown on quiet days
+  hide_weak_types: false       # true tucks away picks of a type (weather, games, props) whose record isn't beating Kalshi; false shows them with a warning
+  hidden_kinds: [props-yes, weather]  # kept off the picks list, still logged and graded as practice
+                               # (weather shown again Nov 26, hidden again Dec 1: her real weather bets on
+                               # app picks won 1 of 9 finished, -$2.20)
+  place_within_hours: 3        # props: "Place closer to start" until this many hours before the game (Dec 6 replay:
+                               # No prop picks first shown within 3h +4.6c a share, 8h+ early -3.5c)
+  waiting_practice:             # practice only: each prop pick also tried as an order 2c under the price,
+    enabled: true               # left until the game starts; fills read from Kalshi's public trade history
+    under_cents: 2
+    since: "2026-12-07"
+    max_per_run: 60
+  weather_sources_practice:     # practice only, never bets (Dec 14, on her yes): new weather sources saved next
+    enabled: true               # to Kalshi's prices at 8 AM and noon ET, graded once Kalshi settles
+    record_hours: [8, 12]       # Eastern; the first run after each hour saves that day's brackets
+    min_edge_cents: 5           # a practice pick where the source beats Kalshi's ask by this much after the fee
+    poly_max_spread: 0.1        # Polymarket price counts only when buyers and sellers are within 10c
+    polymarket_slugs: {New York: nyc, Chicago: chicago, Miami: miami, Austin: austin, Denver: denver,
+                       Phoenix: phoenix, Dallas: dallas}
+    extra_cities:               # tracked with the NWS range only; station read from Kalshi's settlement rules
+      - {name: Phoenix, series: KXHIGHTPHX, utc_offset_standard: -7}
+      - {name: Dallas, series: KXHIGHTDAL, utc_offset_standard: -6}
+  hourly_practice:              # practice only, never bets: what buying the favorite in each hourly temperature
+    enabled: true               # band shortly before the hour would have made, read from Kalshi's public trade
+    since: "2026-12-07T13:00:00Z"   # history once the hour settles (Dec 7: 5-day check +3-4c a share when Yes
+    series: [KXTEMPMIAH, KXTEMPNYCHS, KXTEMPCHIHS, KXTEMPLAXHS]   # was 5-35c, -13c at 65-85c)
+    minutes_before: 30
+    over_cents: 1
+    max_per_run: 300
+  shown_series:                # markets of a hidden kind that go on Bet now anyway (1 share, like any Yes pick)
+    props-yes:                 # series: lowest price shown (0 = any price)
+      KXNBAPTS: 0              # NBA points Yes (Dec 6): won 88 of 98 practice picks since Nov 30 when prices
+                               # implied about 81, about +6c a share after fees; rebounds Yes lost about 7c
+      KXNBA3PT: 0.75           # NBA threes Yes at 75c and up (Dec 7): won 101 of 113 practice picks when
+                               # prices implied about 96; threes Yes under 60c lost
+  # Thin-market warning on a pick: buy and sell prices this far apart (cents),
+  # or fewer contracts than this traded so far.
+  thin:
+    max_spread_cents: 5
+    min_volume: 100
+  long_shot_below: 0.50        # picks under this chance are listed apart, under "Long shots"
+  # "Likely, small gain": bets the app gives a high chance that still come out
+  # ahead after the fee, just by less than the pick bar. Listed apart from picks.
+  likely:
+    enabled: true
+    min_prob: 0.80             # the app's chance of winning, at least
+    min_ev_cents: 1.5          # expected gain per contract after fees, at least
+    max_price_cents: 97        # skip ones costing more (almost nothing left to win)
+    max_trusted_prob: 0.97     # count the chance as no higher than this (models are least sure near 100%)
+    show: 8                    # how many to list
+  # Likely winners: bets the app gives 85%+ to win where its chance is at least
+  # Kalshi's price (so not overpriced by its numbers), but that don't beat the
+  # price after the fee. No edge: each pays a little, one loss wipes out many wins.
+  likely_winners:
+    enabled: true
+    min_prob: 0.85             # the app's chance of winning, at least
+    max_price_cents: 97        # skip ones costing more
+    show: 10                   # how many to list
+  # Smaller bets: on a thin day, fill each day up to `aim` bets on show with the best
+  # ones still ahead after the fee (No player props and games only). Marked "Smaller
+  # bet" on the page and tracked on their own in "Is the app working?".
+  # What each pick tells you to enter on Kalshi (Nov 27): shares, limit price and expiration.
+  order:
+    no_props_shares: 3         # No player props that are full picks (the app's best record)
+    no_props_smaller_shares: 1 # No player props in Smaller bets (2 until Nov 29; that day they won
+                               # 35 of 47 settled, about 39 expected, so back to 1 until they prove out)
+    series_shares:             # full No picks in these markets get fewer shares
+      KXNFLRECYDS: 2           # NFL receiving yards: won 53 of 71 to Nov 28, about 62 expected
+      KXNBAREB: 1              # NBA rebounds (Dec 1): her real bets on these lost $2.27 over 18 (practice only since Dec 3)
+    yes_series_shares:         # Yes player props in these markets get this many (no warning on the pick)
+      KXNBAPTS: 2              # NBA points Yes (Dec 13, on her yes): +4.6c a share over 253 practice picks,
+                               # about +5c in each of the last two weeks
+    shares: 1                  # everything else, and any pick with a warning
+    thin_edge_cents: 5         # an edge under this...
+    under_cents: 0             # ...asks this much under Kalshi's price. 0 since Nov 30: replaying 479
+                               # practice picks, 1c under filled only 2 in 5, about even; the ones whose
+                               # price never came down won 76% at 69c and held most of the profit
+    price_drop_cents: 3        # price fell this much since first shown: warning and 1 share
+                               # (those won 7 of 14 to Nov 28, about 11 expected)
+  smaller:
+    enabled: true
+    aim: 20                    # bets on show per day, counting regular picks (12 until Nov 28)
+    min_ev_cents: 1            # expected gain per contract after the fee, at least
+    min_prob: 0.5              # the app's chance of winning, at least
+    max_price_cents: 95        # skip ones costing more (too little left to win)
+    regular_from_cents: 8      # ones expected to make this much show as regular picks (tracked as "Picks from 8¢")
+  pause:                       # smaller-bet prop types kept off the page for now (still tracked as practice)
+    enabled: true
+    min_picks: 15              # settled smaller bets of that type with a closing price, at least
+    min_move_cents: 0          # paused if Kalshi's price moved toward the app this much or less on average...
+                               # ...and the type has lost money. Comes back by itself when either recovers.
+                               # (Nov 29: NFL receiving yards No 53 bets, 0.0c, -$1.67; NBA assists No 15, -0.4c, -$10)
+  step_up:                     # smaller-bet prop types that have earned more shares (the mirror of pause)
+    enabled: true
+    min_picks: 20              # settled smaller bets of that type with a closing price, at least
+    min_move_cents: 0.25       # Kalshi's price moved toward the app at least this much on average...
+                               # ...and the type has made money. Drops back by itself when either slips.
+    shares: 2                  # (Nov 30: NBA points No 31 bets, +1.7c, +$10.76; NBA rebounds No 34, +0.4c, +$16.70)
+    held_back: [KXNBAREB]      # kept at the normal share count whatever the practice record says
+                               # (Dec 1: NBA rebounds No lost $2.27 over 18 of her real bets)
+  cut_practice:                # No props the books' own far-line prices cut (Nov 30): practice only, 1 share each
+    enabled: true
+    min_days: 14               # tracked this many game days...
+    min_picks: 30              # ...with this many finished bets, winning more often than price + fee
+                               # and ahead after fees, before the kind is priced the old way again
+  coin_flip:                   # No player props priced in this range stay off Bet now (practice only).
+    low_cents: 40              # Dec 2: since Nov 20 these won 28 of 62 when their prices implied 31,
+    high_cents: 60             # -$4.27 a share, the only losing range (80c+ +$9.37 over 219, 60-80c +$1.78 over 188)
+  practice_only:                # More No player props kept off Bet now (practice only, still on Record).
+    no_series: [KXNBAREB, KXNBAAST]   # Dec 3: NBA rebounds No won 54 of 78 since Nov 20 when prices implied
+                                # about 57, -$2.64 a share, even at 1 share. Dec 13: NBA assists No won 37
+                                # of 61 since Dec 5 when prices implied about 44, -12.5c a share
+    no_series_from_cents: {KXNFLREC: 70}   # No props in these series priced this much or more. Dec 14: NFL
+                                # receptions No at 70c+ won 31 of 41 in practice since Nov 20, -$2.39 a
+                                # share; under 70c won 17 of 26, +$1.57. All 6 of her real losses Dec 13
+    form_against_points: 10     # player props whose last games point the other way: the player's hit rate
+                                # on this side is this many points or more below the price. Dec 13: 63 such
+                                # picks lost 3.6c a share (39 since Dec 5, -5.5c); practice first to check
+    max_entry_cents: 93         # props and games costing this much or more, price plus fee. Dec 13: practice
+                                # picks at 93-96c after the fee won 54 of 62 when prices implied about 58,
+                                # -7.0c a share (40 since Dec 5, -9.2c); 86-93c +1.3c over 486
+    early_hours: 12             # Dec 14, on her yes: NBA No props first shown this many hours or more before
+                                # tip-off are practice only (practice since Nov 20: 12h+ -6.6c a share over 252,
+                                # 6-12h +3.4c over 139). The morning rule below is used only when the game's
+                                # start time isn't known.
+    morning_series: [KXNBA]     # NBA No props first shown before this hour (Eastern). Dec 3: won 56 of 89
+    morning_before_hour: 12     # when prices implied about 65, -$8.75 a share; after noon 153 of 201 vs
+                                # about 145, +$7.96. NFL mornings were about even (-$0.82 over 102), so
+                                # Sunday's early NFL games aren't affected.
+    game_day_series: [KXNFL]    # NFL props seen before game day (Eastern). Dec 5: picks first shown more than
+                                # a day ahead won 60 of 79 vs about 61 priced, -$2.33 a share; on game day
+                                # 64 of 74 vs about 58, +$5.11. Prices barely moved before kickoff.
+    odds_series: [KXNBA]        # NBA props whose sportsbook odds were read more than this many hours
+    max_odds_age_hours: 3       # before the update. Dec 4: picks first flagged on odds 3-5 hours old
+                                # lost $4.14 a share over 57, 5-8 hours old $5.35 over 88; under 3
+                                # hours about even. Odds are read before games (props: odds_at_et).
+  safer_practice:              # Practice only: each No prop pick also logged at the next safer line on the
+    enabled: true              # same player and stat (No on 5+ threes for a No on 3+), 1 share, to see which wins more
+
+# Learning step (Dec 14, her yes): each update the app looks back over its own settled practice
+# picks and writes down what it would change. Watch-only for 2 weeks (to about Dec 28): Bet now
+# doesn't change; Record shows "What the app learned". Replayed on Nov 27-Dec 13 it would have kept
+# 1,006 picks (-$4.69 at 1 share) and hidden 979 (-$14.32); it also wrongly benched threes Yes once.
+learning:
+  enabled: true
+  mode: watch                  # watch = show only. Nothing reads this to change Bet now yet.
+  started: "2026-12-14"
+  window_days: 21              # look back this many days of practice picks
+  min_picks: 30                # a kind needs this many settled picks in the window to be judged
+  off_avg_cents: -2            # would move to practice: losing 2c a share or more after fees...
+  off_z: -1.5                  # ...and won clearly fewer times than its prices said (not luck)
+  on_picks: 40                 # would bring back: 40+ picks, +2c a share, z of 1.5 or more
+  on_avg_cents: 2
+  on_z: 1.5
+  bar_min_cents: 1             # raise the bar for a kind whose picks claimed this much more than they made
+  max_moves_week: 3            # at most this many moves suggested at once, clearest first
+  behind_min_picks: 30         # "Behind lately" tag on a card and its Record row (Dec 14): a kind (series + side)
+  behind_avg_cents: -2         # with 30+ finished picks in the window, losing 2c a share or more,
+  behind_z: -1                 # and winning fewer times than its prices said. Such picks go to 1 share.
+
+# Tennis comeback test (practice only, never shown as a pick). When the
+# favorite (60%+ before the match) loses the first set, log a pretend bet on
+# them at that moment and grade it, to see whether the idea makes money.
+tennis:
+  enabled: true
+  series: [KXATPMATCH, KXWTAMATCH]   # Kalshi's ATP and WTA match-winner markets
+  tours: [atp, wta]                  # ESPN scoreboards used for live set scores
+  min_favorite: 0.60                 # price before the match, at least
+  max_price: 0.95                    # skip if the favorite still costs more than this
+  stake: 10                          # contracts per pretend bet
+  # Ratings check, also practice only: before a match, when Tennis Abstract's free Elo
+  # ratings (half overall, half the court's surface) give a player at least min_gap
+  # more than Kalshi's price, log a pretend bet on them and grade it. The ratings miss
+  # injuries and news, so gaps are something to look into, not bets.
+  elo: {enabled: true, min_gap: 0.15, stake: 10, every_hours: 24}
+
+# Sports, single games. The app has no sports model of its own: it compares
+# Kalshi's price for each team with the sportsbooks' odds (their cut removed).
+# Picks need a free key from the-odds-api.com saved as the ODDS_API_KEY secret
+# (see README, "Sports and combos"). Without it, game prices are still saved.
+sports:
+  enabled: true
+  odds_key_env: ODDS_API_KEY   # the name of the secret, not the key itself
+  odds_regions: us             # US sportsbooks
+  odds_every_hours: 6          # ask for odds at most this often per league (1 credit each time)
+  lookahead_hours: 48          # games starting within this many hours
+  min_books: 3                 # skip games fewer sportsbooks have priced
+  min_ev_cents: 2              # smallest expected gain per contract, after fees (was 4 before Nov 26)
+  # Practice only (Nov 30): Pinnacle's moneylines, read with the US books (1 more credit
+  # per league check). A game where Pinnacle's chance beats Kalshi's price by this much after
+  # the fee is logged once at that price, 1 share, and graded. Never on Bet now.
+  # Skipped while fewer than keep_credits are left this month, so real picks never run short.
+  pinnacle: {enabled: true, min_ev_cents: 2, keep_credits: 100}
+  # kalshi_series: the ticker start on Kalshi. odds_sport: the league's name at the odds site.
+  # Each odds check costs 1 credit, and the free plan has 500 a month. NBA every 6
+  # hours, NHL every 8, the three college leagues every 12 and the NFL game-day
+  # schedule is at most about 496 a month (far less in practice: a league is only
+  # checked when Kalshi has its games coming up). Runs happen 6 AM to 1 AM Eastern.
+  leagues:
+    - name: NFL
+      kalshi_series: KXNFLGAME
+      odds_sport: americanfootball_nfl
+      odds_every_hours: 8        # odds older than this are never trusted
+      # NFL odds are checked on a game-day schedule instead (hours between checks,
+      # Eastern time; runs before 3 AM count as the night before). Days left out get
+      # no check, unless Kalshi lists an NFL game that day (Black Friday, Christmas):
+      # then every game_day_every_hours.
+      odds_by_day: {sun: 3, mon: 4, thu: 4, sat: 24, wed: 24}   # 24 = once that day
+      game_day_every_hours: 4
+      enabled: true
+    - name: NBA
+      kalshi_series: KXNBAGAME
+      odds_sport: basketball_nba
+      enabled: true
+    - name: NHL
+      kalshi_series: KXNHLGAME
+      odds_sport: icehockey_nhl
+      odds_every_hours: 8        # a little less often, to stay inside the free credits
+      enabled: true
+      # Starting goalies (Daily Faceoff) and injuries (ESPN), with recent box scores from
+      # NHL.com to know who usually starts and who plays the most. Free, no key. A game
+      # whose big news (a backup confirmed in goal, a key player newly out) came out after
+      # the odds were read is skipped until the next odds check.
+      news:
+        enabled: true
+        goalies_every_minutes: 25  # starting goalies at most this often (about every run)
+        injuries_every_minutes: 50
+        games_every_minutes: 110   # look for newly finished games at most this often
+        max_box_scores_per_run: 40 # the first runs fill in the last two weeks, a bit at a time
+        last_games: 10             # who usually starts: most starts in the team's last 10 games
+        recent_games: 5            # a key player must have played in one of the last 5
+        key_forwards: 4            # top forwards by ice time who count as key
+        key_defense: 2             # top defensemen by ice time who count as key
+        news_max_age_hours: 6      # older news (sources down since) isn't used
+      # Back-to-backs: since 2005, teams on the second night of two in a row have won
+      # about 45% of games against about 51% with a day off. Sportsbooks price most of
+      # this, so backing the tired team (when the other one rested) needs this many
+      # cents more edge than usual, more after travel. Schedule from NHL.com, free.
+      rest:
+        enabled: true
+        every_hours: 6             # read NHL.com's schedule at most this often
+        bar_cents: 2               # extra edge needed, same arena both nights
+        travel_bar_cents: 3        # extra edge needed after playing in another city
+    - name: College football
+      kalshi_series: KXNCAAFGAME
+      odds_sport: americanfootball_ncaaf
+      odds_every_hours: 12       # college costs credits too: checked less often
+      enabled: true
+      # ESPN's own prediction (FPI/BPI) as a second opinion. It doesn't beat the books by
+      # itself, so it never changes the chance: when it gives the team at least
+      # disagree_points less than the books do, the pick needs bar_cents more edge.
+      espn: {enabled: true, disagree_points: 10, bar_cents: 3, every_hours: 6, max_fetches: 25}
+    - name: College basketball
+      kalshi_series: KXNCAAMBGAME
+      odds_sport: basketball_ncaab
+      odds_every_hours: 12
+      enabled: true
+      # ESPN's own prediction (FPI/BPI) as a second opinion. It doesn't beat the books by
+      # itself, so it never changes the chance: when it gives the team at least
+      # disagree_points less than the books do, the pick needs bar_cents more edge.
+      espn: {enabled: true, disagree_points: 10, bar_cents: 3, every_hours: 6, max_fetches: 25}
+    - name: Women's college basketball
+      kalshi_series: KXNCAAWBGAME
+      odds_sport: basketball_wncaab
+      odds_every_hours: 12
+      pinnacle: false            # Pinnacle rarely prices these: not worth the extra credit
+      enabled: true
+      # ESPN's own prediction (FPI/BPI) as a second opinion. It doesn't beat the books by
+      # itself, so it never changes the chance: when it gives the team at least
+      # disagree_points less than the books do, the pick needs bar_cents more edge.
+      espn: {enabled: true, disagree_points: 10, bar_cents: 3, every_hours: 6, max_fetches: 25}
+
+# Player props (points, rebounds, passing yards...). Like single games, there's no
+# player model here: Kalshi's price is compared with the sportsbooks' over/under
+# odds, their cut removed, and only where a book has the exact same line as
+# Kalshi (Kalshi's "25+ points" is over 24.5). Needs a free key from
+# sportsgameodds.com saved as the SPORTSGAMEODDS_API_KEY secret (README,
+# "Player props"). Their free plan counts one per game fetched, 2,500 a month.
+# Every 8 hours, NBA uses roughly 900 a month and NFL a few hundred.
+props:
+  enabled: true
+  odds_key_env: SPORTSGAMEODDS_API_KEY   # the name of the secret, not the key itself
+  odds_every_hours: 8          # ask for prop odds at most this often per league
+  lookahead_hours: 30          # games starting within this many hours
+  min_books: 2                 # sportsbooks that must list the same line
+  use_alt_lines: true         # books' own prices for other lines (their "40+ yards" ladders), read at Kalshi's exact line
+  min_alt_books: 1            # one book's own price at the exact line beats stretching a line with a bell curve
+  min_ev_cents: 5              # smallest expected gain per contract, after fees
+  max_picks_per_player: 1      # per game: picks on one player mostly win or lose together
+  # Practice only (Dec 11 to Dec 25): Polymarket's price for the same NBA player, stat and
+  # line, read free with no account and noted beside each NBA prop pick. A price counts only
+  # when Polymarket's best buy and sell are within max_spread_cents. Never changes Bet now.
+  polymarket: {enabled: true, since: "2026-12-11", until: "2026-12-25", max_spread_cents: 10, series_id: "10345", late_minutes: 120}
+  # The app's chance on a No (under) has run high: across 189 settled No props it
+  # said 82%, they won 76%, Kalshi's prices said 71%. This keeps 70% of the app's
+  # gap over Kalshi's price on a No (1 = trust it fully). Yes props are untouched.
+  no_trust: 0.7
+  # Kalshi's ladders (5+, 10+, 15+...) rarely match a book's line exactly. When
+  # they don't, the app stretches the nearest book line to Kalshi's rung with a
+  # rough bell curve, only for rungs close to that line, and asks for a bigger gap.
+  estimate_nearby: true
+  estimate_max_spreads: 1.5    # how far from the book's line (in typical swings)
+  estimate_min_ev_cents: 8     # bigger bar, because it's a rougher guess
+  estimate_min_line: 2.5       # don't stretch from tiny lines (0.5 or 1.5 assists): too lumpy to guess from
+  estimate_max_gap: 0.25       # skip a guess more than 25 points away from Kalshi's price
+  # Recent games and injury news (free, no key). Box scores come from ESPN, saved
+  # once per game; injuries from the NBA's official report and ESPN's lists.
+  # Players listed Out or Doubtful are skipped. Questionable, a minutes limit, or
+  # just back from missed games raises the bar. Players no sportsbook lists get
+  # priced from recent games, blended with Kalshi's price.
+  stats:
+    enabled: true
+    last_games: 12               # how many of the player's most recent games to look at
+    min_games: 8                 # fewer than this and recent games aren't used
+    min_minutes: 12              # NBA: skip recent-games pricing for players averaging fewer minutes
+    prior_games: 6               # how much the smooth model counts, in games, next to the raw hit rate
+    exact_line_weight: 0.1       # how far recent games pull the books' price, when books have Kalshi's exact line...
+    exact_max_shift: 0.03        # ...and never by more than 3 points
+    stretched_line_weight: 0.25  # same when a nearby book line is stretched...
+    stretched_max_shift: 0.05    # ...never more than 5 points
+    kalshi_weight: 0.4           # no book line at all: this share comes from Kalshi's own price...
+    recent_only_max_gap: 0.2     # ...skipped when recent games and Kalshi are this far apart...
+    recent_only_extra_cents: 2   # ...and the bar is 2 cents higher
+    full_weight_games: 12        # fewer games than this (like the NFL's 8) count for less
+    questionable_extra_cents: 4  # bigger bar for a questionable or minutes-limited player
+    teammate_out_extra_cents: 3  # bigger bar for an under when a key teammate is out
+    key_minutes: 24              # NBA: a teammate averaging this many minutes counts as key
+    # Tonight's game (kweather/context.py): blowout risk and game total from ESPN's spread and
+    # over/under, back-to-back rest, NFL kickoff weather, and how a player does without a
+    # teammate who's out. The app's own estimates use them directly; picks that lean on
+    # sportsbook lines (which already price these in) get a note, and a bet the factor works
+    # against needs tonight_extra_cents more. A teammate ruled out after the sportsbook odds
+    # were read moves the books' chance too, by at most late_news_max_shift.
+    tonight: true
+    tonight_extra_cents: 2       # bigger bar when tonight's game works against a sportsbook-based pick...
+    tonight_min_effect: 0.03     # ...and only when the factors add up to 3% or more
+    late_news_max_shift: 0.08    # teammate out after the odds were read: move the books' chance up to 8 points
+    blowout_spread: 10           # NBA: favored by this much or more counts as blowout risk...
+    blowout_min_minutes: 28      # ...for players averaging this many minutes (starters)...
+    blowout_max_cut: 0.08        # ...who lose at most 8%
+    nfl_script_spread: 7         # NFL: a spread this big means more passing for the underdog, more running for the favorite
+    without_min_games: 3         # games without a teammate needed to measure the difference (NFL: 2)
+    pickup_share: 0.6            # NBA, too few games to measure: share of an out teammate's numbers others pick up
+    min_team_points: 80          # NBA: skip the game-total factor when saved box scores look incomplete
+    official_nba_report: true
+    games_every_minutes: 110     # look for newly finished games at most this often
+    injuries_every_minutes: 50   # injury news at most this often (about every run)
+    max_box_scores_per_run: 40   # the first few runs fill in past weeks, a bit at a time
+    days_back: 30                # NBA: how far back to fill in (12 games is about 3 to 4 weeks)
+    pause_seconds: 0.3           # polite pause between box score requests
+    by_league:                   # settings that differ by league
+      NFL:
+        last_games: 8            # one game a week, so fewer games to go on
+        min_games: 4
+        without_min_games: 2
+  leagues:
+    - name: NBA
+      game_series: KXNBAGAME   # the league's game series under sports: (must be on there)
+      sgo_league: NBA
+      enabled: true
+      odds_at_et: ["12:00", "16:00", "18:30", "21:00"]  # read prop odds at the first update after each (Eastern),
+      odds_every_hours: 18     # and otherwise at most this often: about 4 reads a day
+      # Dec 14, on her yes: 9 PM read added so 10 and 10:30 PM tip-offs have odds under 3 hours old
+      # (max_odds_age_hours). Dec 1-14 used 41 NBA and 22 NFL reads; the extra read adds roughly
+      # 300 games a month, still well inside the free plan's 2,500.
+      kalshi_series:           # Kalshi series -> stat
+        KXNBAPTS: points
+        KXNBAREB: rebounds
+        KXNBAAST: assists
+        KXNBA3PT: threes
+    - name: NFL
+      game_series: KXNFLGAME
+      sgo_league: NFL
+      enabled: true
+      kalshi_series:
+        KXNFLPASSYDS: passing_yards
+        KXNFLRSHYDS: rushing_yards
+        KXNFLRECYDS: receiving_yards
+        KXNFLREC: receptions
+
+
+# Combos (parlays). Prices each combo from its legs' own Kalshi prices and
+# shows how much more Kalshi charges than that. No key needed.
+combos:
+  enabled: true
+  scan: true                   # also look over recently made combos for underpriced ones
+  scan_events: 200             # how many recent combos to look at each run
+  max_leg_spread_cents: 6      # skip a leg whose buy and sell prices are further apart than this
+  min_ev_cents: 5              # smallest expected gain per contract, after fees
+  log_top: 15                  # combos kept in the log each run (picks are always kept)
+  # Build-your-own combos: 2 and 3 leg combos made from the legs the app likes most
+  # (picks, likely small-gain bets, likely winners), with the most to pay for each.
+  build:
+    enabled: true
+    min_leg_prob: 0.75           # each leg's chance, at least
+    bar_cents: 8                 # expected gain per contract after the fee at the most-to-pay price
+    # Combos across games are priced further above their legs' worth the more legs they
+    # have (a study of Kalshi's own trades), so 3-leg combos need a bigger edge, and
+    # 2-leg ones across different games are listed first.
+    bar_cents_by_legs: {2: 8, 3: 12}
+    pool: 8                      # legs per day considered
+    show: 3                      # combos shown per day
+    max_leg_uses: 1              # a leg is in at most this many of the day's shown combos, so they don't repeat
+    # Combos with an edge use only picks and "likely, small gain" bets, and must clear
+    # the bar at Kalshi's own leg prices (Nov 26).
+    # Safer combos (Nov 26): steadier wins, not edge. Every leg very likely, legs from
+    # different games, and at least one sure thing (picks can join). No edge bar: each shows its edge at Kalshi's leg
+    # prices (often below zero, since sure things pay little) and the break-even price.
+    safer:
+      enabled: true
+      min_leg_prob: 0.80         # each leg's chance, at least
+      min_chance: 0.60           # chance all legs win, at least
+      pool: 10                   # legs per day considered
+      show: 3                    # safer combos shown per day
+      max_leg_uses: 1
+      # Sure things for these combos: the app gives at least min_prob and Kalshi
+      # prices them in this range. Kalshi's price may be a bit above the app's chance;
+      # the combo's edge then shows below zero.
+      sure: {enabled: true, min_prob: 0.85, min_price_cents: 80, max_price_cents: 97, max: 20}
+  # Five sure things, practice only (Dec 5): once a day after after_et (US Eastern) the app logs
+  # one combo of the five bets it rates likeliest (app chance >= min_prob, Kalshi price in range),
+  # each from a different game that hasn't started, priced at the legs' prices multiplied
+  # together, and grades it next to the same legs as single bets on the Record tab. Not on Bet now.
+  sure5: {enabled: true, legs: 5, min_prob: 0.90, min_price_cents: 85, max_price_cents: 97, after_et: "16:00"}
+
+# Your real bets. You place bets yourself on Kalshi; the app only grades them.
+bets:
+  # The file you add a line to after each bet (see README, "Logging your bets").
+  file: bets.csv
+  # Optional: the web address that opens bets.csv for editing on GitHub, e.g.
+  # https://github.com/YOUR-NAME/kalshi-weather/edit/main/bets.csv
+  # When set, the page shows a "Log a bet" button that goes straight there.
+  edit_url: "https://github.com/sophien-glitch/kalshi-weather/edit/main/bets.csv"
+  # With a view-only Kalshi API key set (see README, "Reading bets from your
+  # Kalshi account"), bets come from your account instead of this file, going
+  # back this many days.
+  account_days: 120
+  # Open bets get a call. It says Sell only when selling beats holding by at
+  # least this much per contract, the app is within max_gap of Kalshi (a bigger
+  # gap usually means it's missing the live score or today's temperatures),
+  # and Kalshi's buyers pay less than near_sure (near-sure bets say Hold).
+  sell_margin_cents: 3
+  near_sure: 0.85
+  max_gap: 0.2
+  # "Take profit": you're up at least min_gain (0.4 = 40%) after the fee, the
+  # buyer's price is between min_bid and max_bid (could still swing), and the
+  # app doesn't value holding more than max_hold_edge above selling.
+  take_profit:
+    min_gain: 0.4
+    min_bid: 0.3
+    max_bid: 0.85
+    max_hold_edge: 0.05
+  # Optional: a CSV you download from Kalshi's account history, instead of
+  # typing bets. Off while file is blank. The app never guesses columns: copy
+  # the exact column names from the first line of your file into `columns`.
+  kalshi_export:
+    file: ""
+    columns:
+      ticker: ""      # the market ticker, like KXHIGHNY-26NOV20-B56.5
+      side: ""        # yes or no
+      price: ""       # price paid per contract (cents or dollars both work)
+      contracts: ""   # how many contracts
+      fees: ""        # optional: fees paid on that row, in dollars
+    # Optional: only read rows where this column equals this value (e.g. buys only).
+    only_rows_where:
+      column: ""
+      equals: ""
+
+# Morning email. Off until you set it up (see README, "Turning on the email").
+email:
+  enabled: false
+  to: ""
+  from: ""
+  send_at_hour_et: 7   # one email a day, on the first run at or after this hour (Eastern)
+  smtp_host: smtp.gmail.com
+  smtp_port: 587
+  # The app password is read from the environment variable named here,
+  # never stored in this file.
+  password_env: KALSHI_WEATHER_EMAIL_PASSWORD
+
+game_day:
+  new_bets_live: true   # Dec 15: a bet placed between updates joins Game day within a minute when its game is on today's list (reads ESPN's scoreboard for today's games each update)
+
+# Practice only (Dec 15 to about Jan 5, on her "Add all 5"): five outside sources noted beside
+# the app's own picks, to learn whether any of them points to winners. None changes Bet now.
+# Results show on Record > Behind the scenes > Practice tests "New sources".
+new_sources:
+  enabled: true
+  since: "2026-12-15"
+  until: "2027-01-05"
+  flow: {enabled: true, minutes: 60, min_contracts: 10, max_checks: 40}   # Kalshi's public trades in the hour before a pick shows
+  novig: {enabled: true}           # Novig's price, from the props odds reads the app already makes
+  refs: {enabled: true, after_et: "09:30", url: "https://official.nba.com/referee-assignments/"}  # crews, private page only
+  afd:                             # National Weather Service forecaster notes, by office
+    enabled: true
+    offices: {New York: OKX, Chicago: LOT, Miami: MFL, Austin: EWX, Denver: BOU, Phoenix: PSR, Dallas: FWD}
+  nflverse: {enabled: true}        # NFL snap and target share, last 3 games vs season
