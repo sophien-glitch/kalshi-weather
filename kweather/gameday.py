@@ -380,12 +380,37 @@ def refresh(up):
         out_combos.append({"tk": b["tk"], "side": b["side"], "n": b["n"], "paid": b["paid"], "wait": b["wait"],
                            "label": b["label"], "legs": rows})
     data = {"built_at": up.now_iso, "games": list(games.values()), "bets": out_bets, "combos": out_combos,
-            "weather": weather, "unmatched": unmatched}
+            "weather": weather, "unmatched": unmatched, "prices": price_trail(db, [b["tk"] for b in out_bets], up.now)}
     db.x("DELETE FROM gameday")
     db.x("INSERT INTO gameday VALUES (?,?)", (up.now_iso, json.dumps(data, default=str)))
     db.commit()
     return {"games": len(games), "bets": len(out_bets), "combos": len(out_combos), "weather": len(weather),
             "unmatched": len(unmatched)}
+
+
+def price_trail(db, tickers, now):
+    """{ticker: [[ms, yes_bid, no_bid], ...]}: Kalshi's price at each update since midnight Eastern, for
+    the open bet's detail on Game day (Dec 14 redesign). Updates run about hourly, so a few points a game."""
+    out = {}
+    start = datetime.combine(now.astimezone(EASTERN).date(), datetime.min.time(), EASTERN).astimezone(timezone.utc)
+    for t in dict.fromkeys(tickers):
+        try:
+            rows = db.q("""SELECT fetched_at, yes_bid, no_bid FROM market_snapshots WHERE ticker=? AND fetched_at>=?
+                           ORDER BY fetched_at""", (t, start.isoformat(timespec="seconds")))
+        except Exception:
+            rows = []
+        pts = []
+        for r in rows:
+            try:
+                ms = int(datetime.fromisoformat(str(r["fetched_at"]).replace("Z", "+00:00")).timestamp() * 1000)
+            except ValueError:
+                continue
+            if r["yes_bid"] is None and r["no_bid"] is None:
+                continue
+            pts.append([ms, r["yes_bid"], r["no_bid"]])
+        if len(pts) >= 2:
+            out[t] = pts[-24:]
+    return out
 
 
 def load(db):
