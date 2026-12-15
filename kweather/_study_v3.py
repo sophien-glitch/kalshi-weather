@@ -89,6 +89,14 @@ def run_study(db, cfg, out=print):
     for k in ("all", "w3"):
         st = stats(allrows[k])
         out(f"TOTAL {k}: {line(allrows[k])} | at 10: ${sum((x['pnl_dollars'] or 0) for x in allrows[k]):+.2f}")
+    for slot in ("w3", "w7", "n1", "all"):
+        agg = defaultdict(list)
+        for g, d in by.items():
+            agg[g[0][0]].extend(d[slot])
+        grouped = {id(x) for v in agg.values() for x in v}
+        rest = [x for x in (allrows[slot] if slot in allrows else []) if id(x) not in grouped]
+        out(f"SUM {slot}: " + " | ".join(f"{k} {line(v)}" for k, v in sorted(agg.items()))
+            + (f" | ungrouped {line(rest)} cats {sorted({x['category'] for x in rest})}" if rest else ""))
     for g in sorted(by, key=lambda g: (g[0], -len(by[g]['w3']))):
         d = by[g]
         out(f"{g[0]:2} {g[1][:44]:44} | W3 {line(d['w3'])} | W7 {line(d['w7'])} | N1 {line(d['n1'])} | ALL {line(d['all'])}")
