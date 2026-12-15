@@ -226,7 +226,12 @@ def gather(db, cfg):
         wxp = wx_stats(db, cfg)
     except Exception:
         wxp = {}
-    return {"closing": closing_grade, "waitp": waitp, "hourlyp": hourlyp, "wxp": wxp, "safer": safer, "sure5": sure5, "paused": paused, "proven": proven, "cut": cut, "cut_back": cut_back, "pinnacle": pin, "poly": poly, "ingame": ingame, "likely_winners": lwin, "sure_things": sure, "orders": orders, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
+    try:
+        from .new_sources import stats as ns_stats, enabled as ns_enabled
+        newsrc = ns_stats(db, cfg) if ns_enabled(cfg) else {}
+    except Exception:
+        newsrc = {}
+    return {"closing": closing_grade, "waitp": waitp, "hourlyp": hourlyp, "wxp": wxp, "newsrc": newsrc, "safer": safer, "sure5": sure5, "paused": paused, "proven": proven, "cut": cut, "cut_back": cut_back, "pinnacle": pin, "poly": poly, "ingame": ingame, "likely_winners": lwin, "sure_things": sure, "orders": orders, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
             "results": results, "totals": totals, "open": open_n, "calibration": calibration(db),
             "bets": bets, "by_cat": by_cat, "by_kind": by_kind, "yes_props": yes_props, "kind_rows": kind_rows, "by_band": by_band, "my_combos": my_combos, "odds_meta": odds_meta,
             "closest": closest, "mine": mine, "waiting": waiting, "earlier": earlier, "starts": starts,
@@ -3132,6 +3137,74 @@ def render_polymarket_practice(g, cfg):
     return "".join(out)
 
 
+NEW_SOURCE_CARDS = (
+    ("flow", "Kalshi trade flow", "In the hour before the pick showed, were more contracts bought on the pick's side?",
+     (("with", "Most buying on the pick's side"), ("against", "Most buying on the other side"),
+      ("mixed", "Buying split"), ("quiet", "Hardly any trades"))),
+    ("novig", "Novig's price", "Novig, a sports exchange, priced the same player prop (cut removed).",
+     (("higher", "Novig's chance beats Kalshi's price"), ("lower", "Novig's chance the same or lower"))),
+    ("nflverse", "NFL usage trend", "The player's share of snaps or targets over their last 3 games against their season.",
+     (("with", "Trend points the pick's way"), ("against", "Trend points the other way"),
+      ("steady", "No clear trend"), ("none", "No usage data"))),
+)
+
+
+def render_new_sources_practice(g, cfg):
+    """Record: the five new outside sources (Dec 15), each splitting the app's own picks by what
+    it said, with each pick's practice result after Kalshi's fee. Practice only."""
+    from .new_sources import settings, enabled
+    if not enabled(cfg):
+        return ""
+    st, d = settings(cfg), g.get("newsrc") or {}
+
+    def day(s):
+        try:
+            return date.fromisoformat(str(s)).strftime("%b %-d")
+        except ValueError:
+            return str(s)
+    out = ["<div class='lbl'>New sources, practice only</div><div class='card'>",
+           f"<p class='plain'>From {day(st.get('since'))} to about {day(st.get('until'))}, five free outside "
+           "sources are noted beside the app's own picks. Each splits the picks by what it said, with each pick's "
+           "practice result after Kalshi's fee. A source earns a place only if its picks win clearly more over "
+           "about 100 finished picks. None of this changes Bet now.</p>"]
+
+    def rows(src, labels):
+        out.append("<div class='list'>")
+        shown = 0
+        for k, label in labels:
+            x = src.get(k) or {}
+            if not (x.get("n") or x.get("open")):
+                continue
+            shown += 1
+            pnl = x.get("pnl") or 0
+            out.append(f"<div class='vrow'><span class='prm'><span class='prt'>{E(label)}</span>"
+                       f"<span class='prsub'>Won {x.get('won') or 0} of {x.get('n') or 0}"
+                       + (f" · {x['open']} waiting" if x.get("open") else "") + "</span></span>"
+                       f"<span class='prr'><b class='{'won' if pnl >= 0 else 'lost'}'>{_money(pnl)}</b></span></div>")
+        if not shown:
+            out.append("<div class='vrow'><span class='prm'><span class='prsub'>Nothing noted yet</span></span></div>")
+        out.append("</div>")
+    for key, title, what, labels in NEW_SOURCE_CARDS:
+        out.append(f"<p class='plain'><b>{E(title)}</b> · {E(what)}</p>")
+        rows(d.get(key) or {}, labels)
+    refs = d.get("refs") or {}
+    chiefs = sorted(((k, x) for k, x in refs.items() if (x.get("n") or 0) >= 5), key=lambda kx: -(kx[1].get("n") or 0))
+    out.append("<p class='plain'><b>NBA referee crews</b> · The crew chief working the game "
+               f"({d.get('refs_games') or 0} games read). Chiefs with 5+ finished picks:</p>")
+    rows(dict(chiefs[:8]), tuple((k, k) for k, _ in chiefs[:8]))
+    a = d.get("afd") or {}
+    out.append("<p class='plain'><b>Forecaster notes</b> · Kalshi's favorite high at 8 AM and noon, by whether the "
+               f"weather service's latest note sounded unsure ({a.get('notes') or 0} notes read).</p>")
+    rows({"unsure": a.get("unsure") or {}, "sure": a.get("sure") or {}},
+         (("unsure", "Note sounded unsure"), ("sure", "Note sounded sure or said nothing")))
+    lean = a.get("lean") or {}
+    if lean.get("n"):
+        out.append(f"<p class='plain'>When the note leaned warmer or cooler than the computers and the favorite "
+                   f"missed, the lean pointed the right way {lean.get('right') or 0} of {lean['n']} times.</p>")
+    out.append("</div>")
+    return "".join(out)
+
+
 def _money_word(pnl):
     return f"{_money(pnl)} total, {'ahead' if (pnl or 0) > 0 else 'behind'} after fees"
 
@@ -3185,6 +3258,13 @@ def _practice_headline(name, g):
             return (f"{n} finished · Polymarket higher {_money(hi.get('pnl'))}, "
                     f"the rest {_money(sum(x.get('pnl') or 0 for x in rest))}")
         pnl = 0
+    elif name == "newsrc":
+        d = g.get("newsrc") or {}
+        n = sum(x.get("n") or 0 for k in ("flow", "novig", "refs", "nflverse") for x in (d.get(k) or {}).values())
+        n_open = sum(x.get("open") or 0 for k in ("flow", "novig", "refs", "nflverse") for x in (d.get(k) or {}).values())
+        if n:
+            return f"{n} checks on finished picks · results due about Jan 5"
+        return f"Checking · {n_open} picks noted, none finished yet" if n_open else "Starts with the next picks"
     else:
         return ""
     if not n:
@@ -3371,7 +3451,8 @@ def render_practice(g, cfg):
     for name, fn in (("cut", render_cut_practice), ("safer", render_safer_practice),
                      ("waiting", render_waiting_practice), ("hourly", render_hourly_practice), ("wx", render_wx_practice),
                      ("sure5", render_sure5_practice), ("pinnacle", render_pinnacle_practice),
-                     ("polymarket", render_polymarket_practice), ("ingame", render_ingame_practice)):
+                     ("polymarket", render_polymarket_practice), ("ingame", render_ingame_practice),
+                     ("newsrc", render_new_sources_practice)):
         try:
             html = fn(g, cfg)
         except Exception:
