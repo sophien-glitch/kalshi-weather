@@ -26,7 +26,7 @@ def _pnl(r):
 
 def run_study(db, cfg, out=print):
     out("##### STUDY Dec 14 practice-only kinds (branch only) #####")
-    for name, fn in (("hourly2", _hourly2), ("history", _history), ("gdate", _gdate)):
+    for name, fn in (("history", _history), ("labels", _labels)):
         try:
             fn(db, cfg, out)
         except Exception as e:
@@ -310,3 +310,10 @@ def _hourly2(db, cfg, out):
                 x[2] += pn
         for k, x in sorted(by.items()):
             out(f"  favorite {int(lo*100)}-{int(hi*100)}c {k:14} n {x[0]:4} won {x[1]:4} {x[2] / x[0] * 100:+.1f}c")
+
+
+def _labels(db, cfg, out):
+    for r in db.q("SELECT ticker, label, created_at FROM picks WHERE category='props' ORDER BY created_at DESC LIMIT 4"):
+        out(f"  label sample {r['ticker'][:14]} | {r['label']} | {r['created_at']}")
+    for r in db.q("SELECT league, norm, game_date, played FROM player_games ORDER BY game_date DESC LIMIT 3"):
+        out(f"  pg sample {r['league']} | {r['norm']} | {r['game_date']} | {r['played']}")
