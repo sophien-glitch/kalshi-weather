@@ -7,6 +7,8 @@ built, check it doesn't disagree with itself. Runs on every update and in the te
    than 1 (Dec 15, her rule: 100+ Bet now picks in 3 weeks, up after fees).
 4. No practice-only pick sits on Bet now (Dec 15).
 5. Every combo Build your own shows is logged as practice, so Record counts it.
+6. Game day's list for new bets has players whenever the run priced props for today or tomorrow
+   (Dec 15: it had none, so new prop bets waited for the next update).
 
 Problems print in the run log by kind only (like "NBA threes No"), never her bets.
 """
@@ -75,7 +77,31 @@ def check(g, db=None):
         missing = [s for s in shown if s not in have]
         if missing:
             problems.append(f"{len(missing)} of {len(shown)} combos shown under Build your own aren't logged as practice")
+    if db is not None:
+        problems += _catalog_check(db)
     return problems
+
+
+def catalog_problems(cat, props_priced):
+    """Game day adds a bet placed between updates from its list of today's games and players. On a
+    night the run priced props, that list must have players."""
+    if props_priced and not ((cat or {}).get("p")):
+        return [f"Game day can't add new prop bets: {props_priced} props priced but none in its list"]
+    return []
+
+
+def _catalog_check(db):
+    try:
+        from datetime import datetime, timezone
+        from . import gameday
+        data = gameday.load(db) or {}
+        if "cat" not in data:
+            return []
+        today = datetime.now(timezone.utc).astimezone(gameday.EASTERN).date()
+        n = sum(1 for _t, info in gameday._catalog_markets(db, today) if info.get("kind") == "prop")
+        return catalog_problems(data.get("cat"), n)
+    except Exception:
+        return []
 
 
 def lines(g, db=None):

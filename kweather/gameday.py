@@ -407,14 +407,22 @@ def refresh(up):
 
 
 def _catalog_markets(db, today):
-    """[(ticker, parse_bet info)] for game and prop markets in the newest run's snapshots, today or
-    tomorrow, one market per game (winners) or per player (props)."""
+    """[(ticker, parse_bet info)] for game and prop markets the newest run priced, today or
+    tomorrow, one market per game (winners) or per player (props). Games come from the run's
+    market snapshots. Props come from its evaluations: the props step never saves prop markets as
+    snapshots (Dec 15: so no prop bet placed between updates reached Game day until the next one)."""
     series = sorted(set(GAME_SERIES) | set(PROP_SERIES))
     try:
-        rows = db.q(f"""SELECT ticker, label FROM market_snapshots WHERE run_id=(SELECT MAX(run_id) FROM market_snapshots)
-                        AND series IN ({','.join('?' * len(series))})""", series)
+        rid = db.q("SELECT MAX(run_id) r FROM market_snapshots")[0]["r"]
+        rows = db.q(f"""SELECT ticker, label FROM market_snapshots WHERE run_id=?
+                        AND series IN ({','.join('?' * len(series))})""", [rid] + series)
     except Exception:
         return []
+    try:
+        rows = list(rows) + list(db.q("""SELECT DISTINCT ticker, label FROM evaluations
+                                          WHERE run_id=? AND category='props'""", (rid,)))
+    except Exception:
+        pass
     out, seen = [], set()
     for r in rows:
         t = r["ticker"] or ""
