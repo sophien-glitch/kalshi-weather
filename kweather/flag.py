@@ -1,6 +1,6 @@
 """Prices every range on both sides and decides which are worth showing you.
 
-A pick needs all of these: expected gain per contract after fees at or above
+A pick needs all of these: expected gain a share after fees at or above
 your minimum, enough contracts at that price, a price that isn't a near-sure
 thing, and a fresh forecast. Every range is saved either way, flagged or not,
 so the log can later show whether the app's percentages come true."""
@@ -43,7 +43,7 @@ def describe(side, city, date_str, label, prob, p_yes, price, fee, ev_cents, ctx
     else:
         s = (f"Forecasts give {city}'s high on {date_str} {about(p_yes)} odds of landing at {label}, "
              f"so No should win {about(prob)} of the time. Kalshi sells No at {_cents(price)}.")
-    s += f" After the {fee * 100:.1f}¢ fee, that's about {ev_cents:.1f}¢ expected gain per contract."
+    s += f" After the {fee * 100:.1f}¢ fee, that's about {ev_cents:.1f}¢ expected gain a share."
     extras = []
     summ = ctx.get("summary")
     if summ:

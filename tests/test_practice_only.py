@@ -41,8 +41,14 @@ class Rule(unittest.TestCase):
 
     def test_nfl_mornings_and_games_still_show(self):
         self.assertFalse(practice_only(prop(ticker=NFL, logged_at=MORNING), self.cfg))
-        self.assertFalse(practice_only(prop(category="sports", side="yes", ticker="KXNBAGAME-26DEC01BKNCHA-CHA",
+        self.assertFalse(practice_only(prop(category="sports", side="yes", ticker="KXNFLGAME-26DEC01BUFNE-BUF",
                                             logged_at=MORNING), self.cfg))
+
+    def test_nba_and_college_winners_are_practice(self):
+        # Dec 15, her yes: men's college basketball and NBA game winners behind after fees.
+        for t in ("KXNBAGAME-26DEC01BKNCHA-CHA", "KXNCAAMBGAME-26DEC01DUKEUNC-DUKE"):
+            self.assertTrue(practice_only(prop(category="sports", side="yes", ticker=t, logged_at=AFTERNOON),
+                                          self.cfg), t)
 
     def test_off_when_not_set(self):
         cfg = dict(self.cfg, picks={k: v for k, v in self.cfg["picks"].items() if k != "practice_only"})

@@ -210,6 +210,14 @@ def cut_stats(db):
 
 
 def cut_ready(db, cfg):
+    """Cut kinds the app prices the old way again: the ones cut_met finds, but only while
+    cut_practice.auto_back is on. Off since Dec 15 (her rule: nothing goes back to Bet now until
+    she says so), so a kind that meets the rule shows as Your call on Record instead."""
+    pc = ((cfg.get("picks") or {}).get("cut_practice") or {})
+    return cut_met(db, cfg) if pc.get("auto_back", True) else {}
+
+
+def cut_met(db, cfg):
     """Cut kinds that have earned their way back: {(series, side): stats}. All of these have
     to hold: tracked for at least `min_days` game days, at least `min_picks` settled bets, a
     win rate above the break-even rate (price plus Kalshi's fee), and ahead after fees. Once back, its
@@ -349,6 +357,12 @@ def form_against(row, po):
     return side_rate <= float(row["price"]) - float(pts) / 100
 
 
+def practice_series(row, po):
+    """True for a game winner whose series is in po['sports_series'] (see practice_only)."""
+    series = str(row["ticker"] or "").split("-")[0]
+    return series in set(po.get("sports_series") or ())
+
+
 def too_pricey(row, po):
     """True when price plus the fee per share is at least po['max_entry_cents']. Uses the
     row's own fee when it has one, else Kalshi's taker fee on 1 share."""
@@ -399,10 +413,15 @@ def practice_only(row, cfg, shown_at=None):
     - props and games costing picks.practice_only.max_entry_cents or more, price plus fee
       (too_pricey; Dec 13: practice picks at 93 to 96c after the fee won 54 of 62 when prices
       implied about 58, -7.0c a share; 86 to 93c +1.3c over 486).
+    - game winners in picks.practice_only.sports_series (Dec 15, on her yes: over the last 3
+      weeks on Bet now, men's college basketball winners won 18 of 50, -5.5c a share, and NBA
+      winners 12 of 27, -1.7c).
     `shown_at` is when the pick was first shown, if the row doesn't carry it."""
     if coin_flip(row, cfg):
         return True
     po = (cfg.get("picks") or {}).get("practice_only") or {}
+    if po and row["category"] == "sports" and practice_series(row, po):
+        return True
     if po and row["category"] in ("props", "sports") and too_pricey(row, po):
         return True
     if po and row["category"] == "props" and stale_odds(row, po):

@@ -233,8 +233,8 @@ picks:
     props-yes:                 # series: lowest price shown (0 = any price)
       KXNBAPTS: 0              # NBA points Yes (Dec 6): won 88 of 98 practice picks since Nov 30 when prices
                                # implied about 81, about +6c a share after fees; rebounds Yes lost about 7c
-      KXNBA3PT: 0.75           # NBA threes Yes at 75c and up (Dec 7): won 101 of 113 practice picks when
-                               # prices implied about 96; threes Yes under 60c lost
+                               # NBA threes Yes 75c+ (on Bet now Dec 7) moved to practice Dec 15, on her
+                               # yes: won 150 of 178 over the last 3 weeks, -1.6c a share after the fee
   # Thin-market warning on a pick: buy and sell prices this far apart (cents),
   # or fewer contracts than this traded so far.
   thin:
@@ -268,7 +268,6 @@ picks:
                                # 35 of 47 settled, about 39 expected, so back to 1 until they prove out)
     series_shares:             # full No picks in these markets get fewer shares
       KXNFLRECYDS: 2           # NFL receiving yards: won 53 of 71 to Nov 28, about 62 expected
-      KXNBAREB: 1              # NBA rebounds (Dec 1): her real bets on these lost $2.27 over 18 (practice only since Dec 3)
     yes_series_shares:         # Yes player props in these markets get this many (no warning on the pick)
       KXNBAPTS: 2              # NBA points Yes (Dec 13, on her yes): +4.6c a share over 253 practice picks,
                                # about +5c in each of the last two weeks
@@ -277,6 +276,8 @@ picks:
     under_cents: 0             # ...asks this much under Kalshi's price. 0 since Nov 30: replaying 479
                                # practice picks, 1c under filled only 2 in 5, about even; the ones whose
                                # price never came down won 76% at 69c and held most of the profit
+    proven_min_picks: 100      # Dec 15, her rule: a kind gets more than 1 share only once it has this many
+    proven_days: 21            # finished Bet now picks over this many days and is ahead after fees
     price_drop_cents: 3        # price fell this much since first shown: warning and 1 share
                                # (those won 7 of 14 to Nov 28, about 11 expected)
   smaller:
@@ -294,7 +295,8 @@ picks:
                                # (Nov 29: NFL receiving yards No 53 bets, 0.0c, -$1.67; NBA assists No 15, -0.4c, -$10)
   step_up:                     # smaller-bet prop types that have earned more shares (the mirror of pause)
     enabled: true
-    min_picks: 20              # settled smaller bets of that type with a closing price, at least
+    min_picks: 100             # settled smaller bets of that type with a closing price, at least
+                               # (20 until Dec 15; her rule: 100 picks before a kind gets more shares)
     min_move_cents: 0.25       # Kalshi's price moved toward the app at least this much on average...
                                # ...and the type has made money. Drops back by itself when either slips.
     shares: 2                  # (Nov 30: NBA points No 31 bets, +1.7c, +$10.76; NBA rebounds No 34, +0.4c, +$16.70)
@@ -302,9 +304,13 @@ picks:
                                # (Dec 1: NBA rebounds No lost $2.27 over 18 of her real bets)
   cut_practice:                # No props the books' own far-line prices cut (Nov 30): practice only, 1 share each
     enabled: true
-    min_days: 14               # tracked this many game days...
-    min_picks: 30              # ...with this many finished bets, winning more often than price + fee
+    min_days: 21               # tracked this many game days...
+    min_picks: 100             # ...with this many finished bets, winning more often than price + fee
                                # and ahead after fees, before the kind is priced the old way again
+    auto_back: false           # Dec 15, her rule: a kind that meets this shows as "Your call" on Record
+                               # and goes back to Bet now only once she says so
+                               # (Dec 15, her rule: 100 picks over 3 weeks, ahead after fees. Was 14 days
+                               # and 30 picks; NBA threes No came back under that after 57 picks)
   coin_flip:                   # No player props priced in this range stay off Bet now (practice only).
     low_cents: 40              # Dec 2: since Nov 20 these won 28 of 62 when their prices implied 31,
     high_cents: 60             # -$4.27 a share, the only losing range (80c+ +$9.37 over 219, 60-80c +$1.78 over 188)
@@ -333,6 +339,9 @@ picks:
                                 # a day ahead won 60 of 79 vs about 61 priced, -$2.33 a share; on game day
                                 # 64 of 74 vs about 58, +$5.11. Prices barely moved before kickoff.
     odds_series: [KXNBA]        # NBA props whose sportsbook odds were read more than this many hours
+    sports_series: [KXNCAAMBGAME, KXNBAGAME]   # Dec 15, on her yes: game winners in these series are
+                                # practice only. Last 3 weeks on Bet now: men's college winners won 18 of
+                                # 50, -5.5c a share; NBA winners 12 of 27, -1.7c
     max_odds_age_hours: 3       # before the update. Dec 4: picks first flagged on odds 3-5 hours old
                                 # lost $4.14 a share over 57, 5-8 hours old $5.35 over 88; under 3
                                 # hours about even. Odds are read before games (props: odds_at_et).

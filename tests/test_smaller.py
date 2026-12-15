@@ -120,7 +120,7 @@ class Smaller(unittest.TestCase):
 
     def test_page_words(self):
         p = {"price": 0.92, "fee": 0.01, "tier": "smaller", "category": "props", "side": "yes"}
-        self.assertEqual(risk_line(p), "Risk 93¢ to win 7¢ a contract (fee included)")
+        self.assertEqual(risk_line(p), "Risk 93¢ to win 7¢ a share (fee included)")
         self.assertFalse(is_hidden(p, {"picks": {"hidden_kinds": ["props-yes"]}}))
 
 

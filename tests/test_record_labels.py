@@ -22,7 +22,7 @@ class Labels(unittest.TestCase):
         d = {"name": "NBA rebounds", "n": 117, "won": 96, "win_rate": 0.8205, "break_even": 0.82,
              "pnl": -0.35, "open": 6, "first": "2026-12-01", "last": "2026-12-07"}
         html = render_cut_practice({"cut": {("NBA rebounds", "no"): d}, "cut_back": set()}, CFG)
-        self.assertIn("Behind after fees", html)
+        self.assertIn(">Behind<", html)
         self.assertNotIn("Beating its price", html)
         self.assertIn("−$0.35 total", html)
         self.assertNotIn("a share in all", html)

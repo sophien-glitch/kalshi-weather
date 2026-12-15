@@ -9,12 +9,12 @@ from datetime import date, datetime, timedelta, timezone
 
 from kweather import combo_log, page_check
 from kweather.config import load_config
-from kweather.digest import (kind_shares, render_picks, render_report_card, shares_words, weak_kinds,
+from kweather.digest import (kind_shares, render_kinds_on_bet_now, render_picks, shares_words, weak_kinds,
                              write_digest)
 from kweather.learning import kind_health
 from kweather.storage import DB
 
-NOW = datetime(2026, 12, 14, 15, tzinfo=timezone.utc)
+NOW = datetime(2026, 12, 14, 21, tzinfo=timezone.utc)   # 4 PM ET: no NBA morning rule
 
 
 def add(db, series, side, price, won, n, cat="props", days_ago=3, start=0, tier="edge"):
@@ -28,11 +28,12 @@ def add(db, series, side, price, won, n, cat="props", days_ago=3, start=0, tier=
 
 
 def history(db):
-    add(db, "KXNBAPTS", "yes", 0.80, won=46, n=50)               # ahead: +11c a share
-    add(db, "KXNBA3PT", "no", 0.75, won=27, n=40, start=100)     # behind: won 27 of 40 at 75c
-    add(db, "KXNFLRSHYDS", "no", 0.70, won=30, n=40, start=200)  # ahead
-    add(db, "KXNBAAST", "no", 0.70, won=20, n=40, start=300)     # behind, and practice only
-    add(db, "KXNFLPASSYDS", "no", 0.70, won=5, n=6, start=400)   # too few for its own row
+    # Dec 15, her rule: a kind is judged once it has 100+ finished picks in 3 weeks.
+    add(db, "KXNBAPTS", "yes", 0.80, won=100, n=110)             # Ahead: about +10c a share
+    add(db, "KXNBA3PT", "no", 0.75, won=70, n=110, start=200)    # Your call: behind after 100+, on Bet now
+    add(db, "KXNFLRSHYDS", "no", 0.70, won=30, n=40, start=400)  # ahead so far, too new to judge
+    add(db, "KXNBAAST", "no", 0.70, won=20, n=40, start=500)     # practice only (no_series)
+    add(db, "KXNFLPASSYDS", "no", 0.70, won=5, n=6, start=600)   # too new to judge
 
 
 def g_for(db, cfg):
@@ -53,25 +54,32 @@ def test_tag_goes_by_kind_not_by_category(tmp_path):
     db = DB(str(tmp_path / "k.db"))
     history(db)
     cfg = load_config()
-    weak = weak_kinds({"kind_health": kind_health(db, cfg, NOW)})
-    assert "props|KXNBA3PT|no" in weak and "props|KXNBAAST|no" in weak
+    health = kind_health(db, cfg, NOW)
+    weak = weak_kinds({"kind_health": health})
+    assert "props|KXNBA3PT|no" in weak
     assert "props|KXNBAPTS|yes" not in weak          # points Yes is ahead, whatever props as a whole did
-    assert "props|KXNFLRSHYDS|no" not in weak
+    assert "props|KXNFLRSHYDS|no" not in weak         # under 100 picks: too new to judge
+    assert health["props|KXNBAPTS|yes"]["label"] == "Ahead"
+    assert health["props|KXNBA3PT|no"]["label"] == "Your call"
+    assert health["props|KXNFLRSHYDS|no"]["label"] == "Too new to judge"
+    assert not health["props|KXNBAAST|no"]["live"]
 
 
-def test_record_splits_no_props_and_reads_shares_from_the_rules(tmp_path):
+def test_kinds_on_bet_now_rows_and_shares_from_the_rules(tmp_path):
     db = DB(str(tmp_path / "k.db"))
     history(db)
     cfg = load_config()
-    html = render_report_card(g_for(db, cfg), cfg)
-    assert "Player props, betting No" not in html
-    for name in ("NBA threes No", "NFL rushing yards No", "NBA assists No", "Other No props"):
+    g = {"kind_health": kind_health(db, cfg, NOW)}
+    html = render_kinds_on_bet_now(g, cfg)
+    for name in ("NBA threes No", "NFL rushing yards No", "NFL passing yards No"):
         assert name in html, name
-    assert "Behind lately" in html          # threes No
-    assert "Practice only" in html          # assists No (practice_only.no_series)
+    assert "NBA assists No" not in html                  # practice only, under Could a practice kind come back
     pts = cfg["picks"]["order"]["yes_series_shares"]["KXNBAPTS"]
-    assert f"On Bet now, {pts} shares" in html
-    assert "On Bet now, 1 share<" not in html
+    rec = g["_audit"]["record"]
+    assert rec["props|KXNBAPTS|yes"] == f"Ahead, {pts} shares"
+    assert rec["props|KXNBA3PT|no"] == "Your call, 1 share"
+    assert rec["props|KXNFLRSHYDS|no"].startswith("Too new to judge")
+    assert "3 weeks: won 100 of 110" in html
 
 
 def test_share_label_follows_the_config():
@@ -81,6 +89,10 @@ def test_share_label_follows_the_config():
     assert shares_words(*kind_shares(cfg, "props", "KXNBAPTS", "yes")) == "3 shares"
     assert shares_words(*kind_shares(cfg, "props", "KXNBAPTS", "yes", weak=True)) == "1 share"
     assert shares_words(*kind_shares(cfg, "props", "KXNBA3PT", "no")).startswith("up to ")
+    # Dec 15, her rule: a kind that isn't Ahead gets 1 share.
+    gated = dict(cfg, picks=dict(cfg["picks"], order=dict(order, _kind_ok={"props|KXNBAPTS|yes"})))
+    assert shares_words(*kind_shares(gated, "props", "KXNBAPTS", "yes")) == "3 shares"
+    assert shares_words(*kind_shares(gated, "props", "KXNBA3PT", "no")) == "1 share"
 
 
 def weather_g(behind):
@@ -88,8 +100,8 @@ def weather_g(behind):
             "prob": 0.7, "price": 0.5, "ev_cents": 10, "market_date": "2026-11-22", "label": "40-41°",
             "reason": "", "event_ticker": "KXHIGHCHI-26NOV22", "run_id": 1, "fee": 0.02,
             "contracts_available": 100, "logged_run": 1}
-    st = {"name": "Weather", "n": 40, "won": 12 if behind else 30, "avg_cents": -9.0 if behind else 4.0,
-          "z": -2.2 if behind else 1.1, "behind": behind}
+    st = {"name": "Weather", "n": 140, "won": 50 if behind else 100, "avg_cents": -9.0 if behind else 4.0,
+          "z": -2.2 if behind else 1.1, "behind": behind, "live": True, "label": "Your call" if behind else "Ahead"}
     return {"picks": [pick], "likely": [], "vs_market": {}, "mine": {}, "kind_health": {"weather": st}}
 
 
@@ -99,10 +111,12 @@ def test_card_shows_this_picks_edge_and_its_kinds_record_apart():
     cfg["picks"]["hide_weak_types"] = False
     html = render_picks(weather_g(False), cfg, date(2026, 11, 22))
     assert "You'd gain about 10¢ a share" in html
-    assert "Weather, last 3 weeks: won 30 of 40, +4.0¢ a share" in html
-    assert "flag-weak" not in html
+    assert "This pick: the app expects about 10¢ a share after the fee." in html
+    assert ("Its kind so far (Weather, last 3 weeks): won 100 of 140, +4.0¢ a share. Ahead after fees "
+            "with 100+ picks.") in html
+    assert "kt-ahead'>Ahead<" in html
     html = render_picks(weather_g(True), cfg, date(2026, 11, 22))
-    assert "Behind lately" in html and "1 share" in html
+    assert "kt-call'>Your call<" in html and "1 share" in html
 
 
 def test_combos_are_logged_once_and_graded(tmp_path):
@@ -123,22 +137,29 @@ def test_combos_are_logged_once_and_graded(tmp_path):
     assert (st["n"], st["won"]) == (1, 1) and abs(st["pnl"] - (1 - 0.6 - combo_log.fee_per_contract(0.6, 10))) < 1e-6
 
 
-def card(series="KXNBAPTS", side="yes", n=2, weak=False, cat="props"):
+def card(series="KXNBAPTS", side="yes", n=2, label="Ahead", cat="props", practice=False):
     return {"pane": "now", "card": "pick", "category": cat, "series": series, "side": side, "n": n,
-            "weak": weak, "other_warn": False, "thin": True}
+            "weak": label in ("Your call", "Behind"), "label": label, "practice": practice,
+            "other_warn": False, "thin": True}
 
 
 def test_check_catches_each_kind_of_mismatch():
-    ok = {"_audit": {"cards": [card()], "record": {"props|KXNBAPTS|yes": "On Bet now, 2 shares"}}}
+    ok = {"_audit": {"cards": [card()], "record": {"props|KXNBAPTS|yes": "Ahead, 2 shares"}}}
     assert page_check.check(ok) == []
-    tag = {"_audit": {"cards": [card(weak=True, n=1)], "record": {"props|KXNBAPTS|yes": "On Bet now, 2 shares"}}}
-    assert any("Behind lately" in p for p in page_check.check(tag))
-    shares = {"_audit": {"cards": [card()], "record": {"props|KXNBAPTS|yes": "On Bet now, 1 share"}}}
+    tag = {"_audit": {"cards": [card(label="Your call", n=1)], "record": {"props|KXNBAPTS|yes": "Ahead, 2 shares"}}}
+    assert any("card says Your call" in p for p in page_check.check(tag))
+    shares = {"_audit": {"cards": [card()], "record": {"props|KXNBAPTS|yes": "Ahead, 1 share"}}}
     assert any("shares" in p for p in page_check.check(shares))
-    norow = {"_audit": {"cards": [card()], "record": {"props-no": "Ahead so far"}}}
+    notahead = {"_audit": {"cards": [card(label="Too new to judge")],
+                           "record": {"props|KXNBAPTS|yes": "Too new to judge, 2 shares"}}}
+    assert any("Too new to judge but the card says 2 shares" in p for p in page_check.check(notahead))
+    norow = {"_audit": {"cards": [card()], "record": {"props|KXNBA3PT|no": "Ahead, 3 shares"}}}
     assert any("no row on Record" in p for p in page_check.check(norow))
-    other = {"_audit": {"cards": [card("KXNFLPASSYDS", "no", 3)], "record": {"props|OTHER|no": "Too few to judge"}}}
-    assert page_check.check(other) == []
+    prac = {"_audit": {"cards": [card(practice=True)], "record": {"props|KXNBAPTS|yes": "Ahead, 2 shares"}}}
+    assert page_check.check(prac) == ["NBA points Yes is practice only but shows on Bet now"]
+    new = {"_audit": {"cards": [card("KXNFLPASSYDS", "no", 1, label=None)],
+                      "record": {"props|KXNFLPASSYDS|no": "Too new to judge, 1 share"}}}
+    assert page_check.check(new) == []
 
 
 def test_check_catches_combos_shown_but_not_counted(tmp_path):
@@ -163,8 +184,10 @@ def test_whole_page_agrees_with_itself():
 
 def test_color_bar_says_how_the_kind_has_done():
     from kweather.digest import kind_bar
-    assert kind_bar({"n": 265, "avg_cents": 5.4}) == "ahead"
-    assert kind_bar({"n": 59, "avg_cents": -3.4}) == "even"
-    assert kind_bar({"n": 114, "avg_cents": -9.7}, weak=True) == "behind"
+    assert kind_bar({"n": 265, "avg_cents": 5.4, "label": "Ahead"}) == "ahead"
+    assert kind_bar({"n": 114, "avg_cents": -9.7, "label": "Your call"}) == "behind"
+    assert kind_bar({"n": 120, "avg_cents": -2.0, "label": "Behind"}) == "behind"
+    assert kind_bar({"n": 59, "avg_cents": 3.4, "label": "Too new to judge"}) == "few"
     assert kind_bar({"n": 7, "avg_cents": 9.0}) == "few"
     assert kind_bar(None) == "few"
+    assert kind_bar({"n": 7, "avg_cents": 9.0}, weak=True) == "behind"

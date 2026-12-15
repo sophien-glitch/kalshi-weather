@@ -21,13 +21,12 @@ class ShownSeries(unittest.TestCase):
                   "KXNFLRECYDS-26DEC06KCLAR-KCKELCE87-50"):
             self.assertTrue(is_hidden(self.pick(t), self.cfg), t)
 
-    def test_threes_yes_75_and_up_shown(self):
+    def test_threes_yes_75_and_up_practice_since_dec_15(self):
+        # Dec 15, her yes: won 150 of 178 over 3 weeks, -1.6c a share after the fee.
         p = self.pick("KXNBA3PT-26DEC06SASSAC-SASCASTLE5-2")
         for price in (0.75, 0.82, 0.95):
             p["price"] = price
-            self.assertFalse(is_hidden(p, self.cfg), price)
-        n, _limit, _exp = order_plan(p, self.cfg, "pick")
-        self.assertEqual(n, 1)
+            self.assertTrue(is_hidden(p, self.cfg), price)
 
     def test_threes_yes_under_75_hidden(self):
         p = self.pick("KXNBA3PT-26DEC06SASSAC-SASCASTLE5-2")
