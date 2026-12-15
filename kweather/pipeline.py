@@ -530,6 +530,13 @@ class Updater:
         self.tick("Hourly weather practice")
         self.db.commit()
         try:
+            from .wx_practice import record as record_wx
+            self.counts["_wx_practice"] = record_wx(self)
+        except Exception as e:
+            self.problems.append(f"Weather sources practice: couldn't finish ({str(e)[:120]})")
+        self.tick("Weather sources practice")
+        self.db.commit()
+        try:
             from .sure5 import record_sure5
             self.counts["_sure5"] = record_sure5(self, run_id)
         except Exception as e:
