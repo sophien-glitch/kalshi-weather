@@ -114,7 +114,7 @@ def read_nbp(session, stations, now, timeout=120):
         for hh in ("19", "13", "07", "01"):
             url = f"{NBM_ROOT}/blend.{d}/{hh}/text/blend_nbptx.t{hh}z"
             try:
-                r = session.get(url, timeout=timeout, stream=True)
+                r = session.get(url, timeout=timeout, stream=True, headers={"Accept": "*/*"})
             except Exception:
                 continue
             if r.status_code != 200:
@@ -122,8 +122,8 @@ def read_nbp(session, stations, now, timeout=120):
                 continue
             out, cur = {}, None
             try:
-                for raw in r.iter_lines(decode_unicode=True):
-                    ln = raw or ""
+                for raw in r.iter_lines():
+                    ln = raw.decode("ascii", "replace") if isinstance(raw, bytes) else (raw or "")
                     head = ln.split()[0] if ln.strip() else ""
                     if head in want and "NBP GUIDANCE" in ln:
                         cur = head

@@ -17,6 +17,23 @@ def run_check(db, cfg, out=print):
     up = Up()
     up.db, up.cfg, up.http, up.kalshi, up.now, up.now_iso = db, cfg, http, k, now, now.isoformat()
     wx.setup(db)
+    for ser in ("KXHIGHTPHX", "KXHIGHTDAL"):
+        try:
+            sr = k.series(ser)
+            out(f"  {ser} sources {sr.get('settlement_sources')}")
+            ms = k.open_markets(ser)[:1]
+            out(f"  {ser} rules {(ms[0].get('rules_primary') if ms else '')[:300]}")
+        except Exception as e:
+            out(f"  {ser} failed {str(e)[:200]}")
+    d = now.strftime("%Y%m%d")
+    for hh in ("01", "07"):
+        u = f"{wx.NBM_ROOT}/blend.{d}/{hh}/text/blend_nbptx.t{hh}z"
+        try:
+            r = http.session.get(u, timeout=60, stream=True, headers={"Accept": "*/*"})
+            out(f"  {hh}z status {r.status_code}")
+            r.close()
+        except Exception as e:
+            out(f"  {hh}z failed {str(e)[:150]}")
     for c in wx.settings(cfg).get("extra_cities") or []:
         out(f"  {c['series']} station: {wx.series_station(up, c['series'])}")
     cities = wx._cities(up)
