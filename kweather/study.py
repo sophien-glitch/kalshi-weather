@@ -26,7 +26,7 @@ def _pnl(r):
 
 def run_study(db, cfg, out=print):
     out("##### STUDY Dec 14 practice-only kinds (branch only) #####")
-    for name, fn in (("history", _history), ("labels", _labels)):
+    for name, fn in (("history", _history),):
         try:
             fn(db, cfg, out)
         except Exception as e:
@@ -248,7 +248,7 @@ def _history(db, cfg, out):
     by = defaultdict(list)
     from .sources.sgo import norm_name
     for r in rows:
-        lab = (r["label"] or "").split(":")[0].strip()
+        lab = (r["label"] or "").split(" (")[0].strip()
         if not lab:
             continue
         lg = "NBA" if r["ticker"].startswith("KXNBA") else "NFL" if r["ticker"].startswith("KXNFL") else None
