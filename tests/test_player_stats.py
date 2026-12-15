@@ -191,7 +191,7 @@ class Pipeline(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             cfg = load_config()
             stats = dict(cfg["props"]["stats"], max_box_scores_per_run=15)
-            cfg = dict(cfg, props=dict(cfg["props"], stats=stats),
+            cfg = dict(cfg, props=dict(cfg["props"], stats=stats), game_day={"new_bets_live": False},
                        cities=[dict(c, enabled=c["name"] == "New York") for c in cfg["cities"]])
             db = DB(os.path.join(d, "t.db"))
             http = FakeHttp(NOW, cfg["cities"])
@@ -216,7 +216,7 @@ class Pipeline(unittest.TestCase):
     def test_stats_can_be_turned_off(self):
         with tempfile.TemporaryDirectory() as d:
             cfg = load_config()
-            cfg = dict(cfg, props=dict(cfg["props"], stats={"enabled": False}),
+            cfg = dict(cfg, props=dict(cfg["props"], stats={"enabled": False}), game_day={"new_bets_live": False},
                        cities=[dict(c, enabled=c["name"] == "New York") for c in cfg["cities"]])
             db = DB(os.path.join(d, "t.db"))
             up = Updater(cfg, FakeHttp(NOW, cfg["cities"]), db, now_utc=NOW, environ=KEYS)

@@ -327,6 +327,12 @@ def refresh(up):
     for b, info in items + [(l, l["info"]) for _, legs in combos for l in legs if l["info"]]:
         if info["date"] in near:
             need.setdefault((info["sport"], info["date"]), []).append(info)
+    # Dec 15 (on her yes): today's games and players the app priced this run, so a bet placed
+    # between updates shows on Game day as soon as My bets sees it (the page matches it here).
+    live_new = (up.cfg.get("game_day") or {}).get("new_bets_live", True)
+    cat_rows = _catalog_markets(db, today) if live_new else []
+    for _tk, info in cat_rows:
+        need.setdefault((info["sport"], info["date"]), [])
     boards = {}
     for (sport, d) in need:
         try:
@@ -339,7 +345,8 @@ def refresh(up):
             boards[(sport, d)] = []
     games = {}
 
-    def place(info):
+    def place(info, into=None):
+        into = games if into is None else into
         if info["date"] not in near:
             return None, None
         pt = _player_team(db, info["league"], info["player"]) if info["kind"] == "prop" else None
@@ -350,7 +357,7 @@ def refresh(up):
             sides = [x for x in ("home", "away") if _team_is(pt, g[x])]
             side = sides[0] if len(sides) == 1 else None
         key = f"{info['sport']}|{g['id']}"
-        games.setdefault(key, {"key": key, "sport": info["sport"], "id": g["id"], "start": g["start"],
+        into.setdefault(key, {"key": key, "sport": info["sport"], "id": g["id"], "start": g["start"],
                                "date": info["date"].strftime("%Y%m%d"),
                                "league": LEAGUE_NAME.get(info["sport"], info["league"]),
                                "home": g["home"], "away": g["away"]})
@@ -387,11 +394,64 @@ def refresh(up):
                            "label": b["label"], "legs": rows})
     data = {"built_at": up.now_iso, "games": list(games.values()), "bets": out_bets, "combos": out_combos,
             "weather": weather, "unmatched": unmatched, "prices": price_trail(db, [b["tk"] for b in out_bets], up.now)}
+    try:
+        if live_new:
+            data["cat"] = _catalog(cat_rows, place, games)
+    except Exception as e:  # the catalog never stops Game day from building
+        up.problems.append(f"Game day: couldn't list today's games for new bets ({str(e)[:100]})")
     db.x("DELETE FROM gameday")
     db.x("INSERT INTO gameday VALUES (?,?)", (up.now_iso, json.dumps(data, default=str)))
     db.commit()
     return {"games": len(games), "bets": len(out_bets), "combos": len(out_combos), "weather": len(weather),
             "unmatched": len(unmatched)}
+
+
+def _catalog_markets(db, today):
+    """[(ticker, parse_bet info)] for game and prop markets in the newest run's snapshots, today or
+    tomorrow, one market per game (winners) or per player (props)."""
+    series = sorted(set(GAME_SERIES) | set(PROP_SERIES))
+    try:
+        rows = db.q(f"""SELECT ticker, label FROM market_snapshots WHERE run_id=(SELECT MAX(run_id) FROM market_snapshots)
+                        AND series IN ({','.join('?' * len(series))})""", series)
+    except Exception:
+        return []
+    out, seen = [], set()
+    for r in rows:
+        t = r["ticker"] or ""
+        parts = t.split("-")
+        if len(parts) < 3:
+            continue
+        s = parts[0]
+        key = (s, parts[1], parts[2]) if s in GAME_SERIES else ("p", parts[1], parts[2])
+        if key in seen:
+            continue
+        info = parse_bet(t, r["label"])
+        if not info or info["date"] is None or info["date"] < today or info["date"] > today + timedelta(days=1):
+            continue
+        seen.add(key)
+        out.append((t, info))
+    return out
+
+
+def _catalog(rows, place, games):
+    """{"e": {series-event: {"g": game key, "c": {team code: home|away}}}, "p": {event|player code:
+    [game key, player, home|away|None]}, "g": {game key: game} for games not already listed,
+    "gs": [game series], "ps": {prop series: [stat, words]}}. Public market data only."""
+    extra = {}
+    ev, pl = {}, {}
+    for t, info in rows:
+        parts = t.split("-")
+        key, side = place(info, into=extra)
+        if not key:
+            continue
+        if info["kind"] == "winner":
+            e = ev.setdefault(f"{parts[0]}-{parts[1]}", {"g": key, "c": {}})
+            if side:
+                e["c"][parts[2]] = side
+        else:
+            pl[f"{parts[1]}|{parts[2]}"] = [key, info["player"], side]
+    return {"e": ev, "p": pl, "g": {k: v for k, v in extra.items() if k not in games},
+            "gs": sorted(GAME_SERIES), "ps": {k: [v[1], STAT_WORDS.get(v[1], v[1])] for k, v in PROP_SERIES.items()}}
 
 
 def price_trail(db, tickers, now):

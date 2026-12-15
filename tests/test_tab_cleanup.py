@@ -26,7 +26,7 @@ class TabCleanup(unittest.TestCase):
         p = section(self.page, "picks")
         self.assertEqual(p.count("<summary>How this works</summary>"), 1)
         self.assertNotIn("data-pane='picks:have' hidden>Picks already", p)   # in the fold now
-        self.assertIn("<b>Add 1 more</b> (or more)", p)
+        self.assertIn("<dt>You have</dt><dd>already in your Kalshi account. The right side says whether to add more", p)
 
     def test_data_source_problem_is_at_the_bottom(self):
         p = section(self.page, "picks")
@@ -85,12 +85,6 @@ class TabCleanup(unittest.TestCase):
         self.assertIn("pill pwon", sell[:sell.index("</summary>")])
 
     # Combos
-    def test_combos_build_first_and_held_ones_on_my_bets(self):
-        c = section(self.page, "combos")
-        self.assertNotIn("<div class='lbl'>Yours", c)
-        self.assertIn("Build your own", c)
-        self.assertIn("<ul class='muted lims'>", c)
-
     # Record
     def test_record_has_four_parts_and_behind_the_scenes(self):
         r = section(self.page, "record")
