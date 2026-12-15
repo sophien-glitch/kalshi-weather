@@ -643,7 +643,7 @@ details.prow:last-child,details.brow:last-child{border-bottom:0}
 .prt{font-weight:650;font-size:15px;line-height:1.3;overflow-wrap:anywhere}
 .prsub{font-size:13px;color:var(--mute);font-weight:400}
 .prord{font-size:13px;font-weight:600;color:var(--ink)}.plim{font-size:12px;color:var(--mute)}
-.buyb{display:none;flex-direction:column;align-items:flex-end;line-height:1.3}.buy,.buy.yes,.buy.no{font-size:15px;font-weight:700;background:none;color:var(--ink)}
+.buyb{display:none;flex-direction:column;align-items:flex-end;line-height:1.3}.buy,.buy.yes,.buy.no{font-size:15px;font-weight:700;background:none}.buy.yes{color:var(--good)}.buy.no{color:var(--bad)}
 .sortable.notbet .buyb{display:flex}.sortable.notbet .sidealt{display:none}
 .prs>.prm>.prk{grid-column:1;grid-row:2}.prs>.prr{grid-row:1/span 2}
 details.prow[data-kb]{position:relative;padding-left:12px}details.prow[data-kb]::before{content:'';position:absolute;left:0;top:10px;bottom:10px;width:4px;border-radius:2px;background:var(--line)}
@@ -1410,17 +1410,32 @@ function markNear(tk,side){
     if(bet){el.dataset.near='1';delete el.dataset.parked;bet.appendChild(el);if(window.kwSort)window.kwSort();if(window.kwSeg)window.kwSeg();}
   });
 }
+// Dec 14: "Add N more" as soon as a buy shows up, not only at the next update. held0 is what the
+// update saw; the buys and waiting orders since then are added to it, and the live price code
+// (apply) works out how many more the pick suggests.
+function addMore(tk,side,n){
+  tk=twin(tk);
+  document.querySelectorAll('.pick[data-live="pick"]').forEach(function(el){
+    if(el.dataset.tk!==tk||el.dataset.side!==side)return;
+    var ad=q(el,'.flag-add');
+    if(!ad){var l3=q(el,'.prl3');if(!l3)return;var fl=q(l3,'.flags');
+      if(!fl){fl=mk('span','flags');var le=q(l3,'.le');if(le&&le.nextSibling)l3.insertBefore(fl,le.nextSibling);else l3.appendChild(fl);}
+      ad=mk('span','flag flag-add','');ad.dataset.held0='0';ad.style.display='none';fl.appendChild(ad);}
+    ad.dataset.held=String(Number(ad.dataset.held0||0)+n);
+  });
+}
 function isPick(tk,side){
   tk=twin(tk);var hit=false;document.querySelectorAll('.pick[data-live="pick"]').forEach(function(el){
     if(el.dataset.tk===tk&&el.dataset.side===side)hit=true;});return hit;
 }
 function showNew(d){
-  var buys={},sells=[],order=[];
+  var buys={},sells=[],order=[],tot={};
   (d.fills||[]).forEach(function(f){
     if(f.action==='sell'){sells.push(f);return;}
     var k=f.tk+'|'+f.side,b=buys[k];
     if(!b){b=buys[k]={tk:f.tk,side:f.side,title:f.title,n:0,cost:0,at:f.at};order.push(k);}
     b.n+=f.n;b.cost+=f.n*f.price;if(f.at>b.at)b.at=f.at;
+    var tkey=twin(f.tk)+'|'+f.side;tot[tkey]=(tot[tkey]||0)+Number(f.n||0);
   });
   nb.textContent='';
   nb.appendChild(mk('div','kind','Placed since the last update · live'));
@@ -1443,7 +1458,9 @@ function showNew(d){
   (d.orders||[]).forEach(function(o){any=true;
     var row=mk('div','betrow'),l=mk('div','bl');l.appendChild(mk('div','bh',o.title||o.tk));
     l.appendChild(mk('div','muted','⏳ Waiting to fill: '+(o.action==='sell'?'sell ':'')+cnt(o.n)+' '+o.side.toUpperCase()+(o.price!=null?' at '+c(o.price):'')));
-    row.appendChild(l);nb.appendChild(row);if(o.action!=='sell'){markPick(o.tk,o.side,true);markNear(o.tk,o.side);}});
+    row.appendChild(l);nb.appendChild(row);if(o.action!=='sell'){markPick(o.tk,o.side,true);markNear(o.tk,o.side);
+      var okey=twin(o.tk)+'|'+o.side;tot[okey]=(tot[okey]||0)+Number(o.n||0);}});
+  Object.keys(tot).forEach(function(k){var i=k.lastIndexOf('|');addMore(k.slice(0,i),k.slice(i+1),tot[k]);});
   nb.appendChild(mk('p','muted',any?'Checked '+hhmm(Date.parse(d.at))+'. The sell-or-hold call and results come with the next update.'
     :'No new bets since the last update. Checked '+hhmm(Date.parse(d.at))+'; this checks your account every minute while the page is open.'));
   nb.hidden=false;
@@ -1605,7 +1622,10 @@ def _coin_flip_note(cfg):
         h = int(po["morning_before_hour"])
         when = "noon" if h == 12 else (f"{h % 12 or 12} {'AM' if h < 12 else 'PM'}")
         leagues = " and ".join(s[2:] if s.startswith("KX") else s for s in po["morning_series"])
-        bits.append(f"{leagues} No props first shown before {when} ET")
+        if po.get("early_hours") is not None:
+            bits.append(f"{leagues} No props first shown {float(po['early_hours']):g} or more hours before tip-off")
+        else:
+            bits.append(f"{leagues} No props first shown before {when} ET")
     if po.get("game_day_series"):
         leagues = " and ".join(x[2:] if x.startswith("KX") else x for x in po["game_day_series"])
         bits.append(f"{leagues} props before game day (they come back on game day)")
@@ -1865,7 +1885,7 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
         if have_n and not dropped:
             # Dec 13, on her yes: you hold fewer than the pick now suggests (live prices keep it current).
             more = n - have_n
-            flag_html += (f"<span class='flag flag-add' data-held='{have_n:g}'"
+            flag_html += (f"<span class='flag flag-add' data-held='{have_n:g}' data-held0='{have_n:g}'"
                           f"{'' if more > 0 else ' style=\'display:none\''}>Add {max(more, 0):g} more</span>")
         oc = (cfg.get("picks") or {}).get("order") or {}
         drop_html = (f"<span class='flags fdrop'{'' if fell else ' hidden'}>"

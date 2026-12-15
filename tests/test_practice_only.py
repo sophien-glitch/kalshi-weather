@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from datetime import date, datetime, timezone
 
+from kweather import closing
 from kweather.closing import practice_only
 from kweather.config import load_config
 from kweather.digest import render_picks
@@ -23,6 +24,9 @@ NFL = "KXNFLRECYDS-26DEC01KCLAR-KCTKELCE87-7"
 
 class Rule(unittest.TestCase):
     cfg = load_config()
+
+    def setUp(self):
+        closing.use_db(None)   # no start times: the time-of-day fallback
 
     def test_rebounds_no_only(self):
         self.assertTrue(practice_only(prop(ticker=REB, logged_at=AFTERNOON), self.cfg))
@@ -48,6 +52,9 @@ class Rule(unittest.TestCase):
 class Page(unittest.TestCase):
     cfg = load_config()
 
+    def setUp(self):
+        closing.use_db(None)
+
     def page(self, picks, mine=None):
         g = {"picks": picks, "likely": [], "vs_market": {}, "mine": mine or {}}
         return g, render_picks(g, self.cfg, date(2026, 12, 1))
@@ -62,7 +69,7 @@ class Page(unittest.TestCase):
         self.assertEqual(group_of(h, late["ticker"]), "notbet")
         self.assertEqual(len(g["hidden_today"]), 2)
         self.assertIn("NBA rebounds No", h)
-        self.assertIn("NBA No props first shown before noon ET", h)
+        self.assertIn("NBA No props first shown 12 or more hours before tip-off", h)
 
     def test_one_you_hold_still_shows_under_you_have(self):
         early = prop(logged_at=MORNING)
@@ -132,3 +139,32 @@ class TopUp(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HoursBeforeTip(unittest.TestCase):
+    """Dec 14: with the game's start time known, NBA No props go by hours before tip-off."""
+    cfg = load_config()
+
+    def setUp(self):
+        self.d = tempfile.TemporaryDirectory()
+        self.db = DB(os.path.join(self.d.name, "t.db"))
+        # tip-off 7:30 PM Eastern on Dec 1 (00:30 UTC Dec 2), set on the game's winner market
+        self.db.x("INSERT INTO market_starts (ticker, start) VALUES (?, ?)",
+                  ("KXNBAGAME-26DEC01BKNCHA-CHA", "2026-12-02T00:30:00+00:00"))
+        self.db.commit()
+
+    def tearDown(self):
+        closing.use_db(None)
+        self.d.cleanup()
+
+    def test_late_morning_comes_back_early_morning_stays_practice(self):
+        eleven = "2026-12-01T16:00:00+00:00"   # 11 AM ET, 8.5 hours before tip
+        six = "2026-12-01T11:00:00+00:00"      # 6 AM ET, 13.5 hours before tip
+        self.assertFalse(practice_only(prop(logged_at=eleven), self.cfg))
+        self.assertTrue(practice_only(prop(logged_at=six), self.cfg))
+        self.assertFalse(practice_only(prop(logged_at=AFTERNOON), self.cfg))
+
+    def test_yes_props_and_nfl_untouched(self):
+        six = "2026-12-01T11:00:00+00:00"
+        self.assertFalse(practice_only(prop(side="yes", logged_at=six), self.cfg))
+        self.assertFalse(practice_only(prop(ticker=NFL, logged_at=six), self.cfg))
