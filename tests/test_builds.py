@@ -160,7 +160,9 @@ class Builds(unittest.TestCase):
         g["picks"] = g.pop("picks_")
         html = render_builds(g, self.cfg, TODAY)
         self.assertIn("Build your own", html)
-        self.assertIn("2-leg combo", html)
+        self.assertIn("<b>2 legs", html)
+        self.assertIn("Pay ≤ ", html)
+        self.assertIn("class='lck'", html)
         self.assertIn("Pay up to", html)
         self.assertIn("data-legs='KXNFLRECYDS-26NOV26PHIDAL-PHIWSHIPLEY28-20,KXNFLRSHYDS-26NOV26CHIDET-DETSVAKI33-10'",
                       html)

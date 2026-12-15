@@ -59,6 +59,20 @@ GD_CSS = """
 #gameday .glegs li{display:flex;justify-content:space-between;gap:8px;padding:5px 0}#gameday .glegs li+li{border-top:1px dashed var(--line)}
 #gameday .glegend{display:grid;gap:6px;font-size:13px;color:var(--mute);margin:8px 0 4px}
 #gameday .glegend div{display:flex;gap:8px;align-items:baseline}#gameday .glegend .gst{min-width:84px;text-align:center}
+#gameday .gsumline{font-size:15px;color:var(--mute);margin:6px 0 4px}#gameday .gsumline .w{color:var(--warn);font-weight:650}#gameday .gsumline .r{color:var(--bad);font-weight:650}
+#gameday details.gbet{background:none;border:0;border-top:1px solid var(--line);border-radius:0;margin:10px 0 0;padding:12px 0 4px;box-shadow:none}
+#gameday details.gbet>summary{padding-right:26px;min-height:0;font-weight:400}#gameday details.gbet>summary::after{top:22px;margin-top:0}
+#gameday .gname{font-size:16px;font-weight:650}
+#gameday .gsw{flex:none;font-size:14px;font-weight:750;white-space:nowrap}
+#gameday .gsw.ok,#gameday .gsw.won{color:var(--good)}#gameday .gsw.close{color:var(--warn)}#gameday .gsw.bad,#gameday .gsw.lost{color:var(--bad)}
+#gameday .gsw.wait,#gameday .gsw.early{color:var(--mute)}
+#gameday .gtiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:10px 0 2px}
+#gameday .gt{background:var(--bg);border-radius:12px;padding:8px 10px}#gameday .gt>span{display:block;font-size:12px;color:var(--mute)}
+#gameday .gt>b{font-size:20px}#gameday .gt .gval{text-align:left}#gameday .gt .gval .ls{font-size:17px;font-weight:700}
+#gameday .gt .gval .lgain{font-size:14px}
+#gameday .gbody{padding:4px 0 6px}#gameday .gpr{margin:8px 0 0;font-size:13px;color:var(--mute)}
+#gameday .gspark{display:block;width:100%;height:48px}#gameday .gspark path{fill:none;stroke:var(--accent);stroke-width:2}
+#gameday details.gcalm{background:none;border:0;padding:0;margin:18px 0 0;box-shadow:none}#gameday details.gcalm>summary{font-size:18px;font-weight:700;padding:6px 30px 6px 0}
 #gameday details.ghow summary{cursor:pointer;color:var(--accent);font-weight:600;min-height:44px;display:flex;align-items:center;font-size:14px}
 @media (max-width:380px){#gameday .gsum b{font-size:18px}#gameday .ghead .gline{font-size:14px}}
 """
@@ -124,6 +138,13 @@ function nk(s){s=String(s||'');if(s.normalize)s=s.normalize('NFD').replace(/[̀-
   return s.toLowerCase().replace(/-/g,' ').replace(/[^a-z ]/g,'').split(/\s+/).filter(function(w){return w&&['jr','sr','ii','iii','iv'].indexOf(w)<0;}).join(' ');}
 function phi(z){var t=1/(1+0.2316419*Math.abs(z)),d=0.3989423*Math.exp(-z*z/2),
   p=d*t*(0.3193815+t*(-0.3565638+t*(1.781478+t*(-1.821256+t*1.330274))));return z>0?1-p:p;}
+// The chance the stat reaches the line from here, if the rest of the game goes at the pace above:
+// a Poisson count for rebounds, assists, threes and catches, wider for points (they come 2 or 3 at a
+// time). None for yards, which swing too much for this. Practice only.
+function paceChance(stat,x,L,more){if(x>=L)return 1;if(more<=0)return 0;var need=L-x;
+  if(/yards/.test(stat))return null;
+  if(stat==='points'){var sd=Math.sqrt(2.2*more);return 1-phi((need-0.5-more)/sd);}
+  var p=Math.exp(-more),cdf=0;for(var k=0;k<need;k++){cdf+=p;p*=more/(k+1);}return Math.max(0,Math.min(1,1-cdf));}
 function game(key){for(var i=0;i<D.games.length;i++)if(D.games[i].key===key)return D.games[i];return null;}
 function state(G,L){if(L&&L.state)return L.state;if(!G)return 'pre';return Date.parse(G.start)>Date.now()?'pre':'unknown';}
 function frac(G,L){
@@ -168,11 +189,16 @@ function propStatus(b,G,L){
   if(p&&p.pf!=null&&!why&&G.sport.startsWith('basketball/')&&p.pf>=foul-1)out.pstat=(out.pstat?out.pstat+' ':'')+p.pf+' fouls, one from fouling out.';
   out.meter={x:x,L:Lx};
   var need=yes?'needs '+cnt(Lx):'wins if under '+cnt(Lx);
-  if(x>=Lx){out.cls=yes?'won':'lost';out.plain=cnt(x)+' '+b.stat_words+', the line was '+cnt(Lx)+'.';return out;}
-  if(done){out.cls=yes?'lost':'won';out.plain='Finished with '+cnt(x)+' '+b.stat_words+', the line was '+cnt(Lx)+'.';return out;}
+  if(x>=Lx){out.cls=yes?'won':'lost';out.chance=yes?1:0;out.plain=cnt(x)+' '+b.stat_words+', the line was '+cnt(Lx)+'.';return out;}
+  if(done){out.cls=yes?'lost':'won';out.chance=yes?0:1;out.plain='Finished with '+cnt(x)+' '+b.stat_words+', the line was '+cnt(Lx)+'.';return out;}
   var proj=x+rem*(x+rem*Lx),m=(proj-Lx)/Math.max(Lx,1);
   out.meter.pace=proj;out.meter.none=!p;
-  out.plain='On pace for about '+Math.round(proj)+', '+(yes?'needs '+cnt(Lx):'wins if under '+cnt(Lx))+'.';
+  /* Dec 14 redesign, on her yes: where it stands in words (has, needs, time left, pace), and a
+     practice "chance now" from the pace. Not used for picks yet; graded against Kalshi first. */
+  var len=LEN[G.sport]||[4,12],ml=Math.round(rem*len[0]*len[1]);
+  out.plain='Has '+cnt(x)+', '+(yes?'needs '+cnt(Math.max(0,Lx-x))+' more':'wins if it stays under '+cnt(Lx))
+    +(ml>0?' with about '+ml+' min left':'')+' · on pace for about '+Math.round(proj)+'.';
+  var py=paceChance(b.stat,x,Lx,proj-x);if(py!=null)out.chance=yes?py:1-py;
   if(f<0.2){out.cls='early';return out;}
   var s=yes?m:-m;out.cls=s>=0.15?'ok':s<=-0.15?'bad':'close';return out;
 }
@@ -186,7 +212,7 @@ function winStatus(b,G,L){
   else if(L.wp!=null){pm=mine==='home'?L.wp:1-L.wp;}
   else{var rem=1-frac(G,L),sp=SPREAD[G.sport.split('/')[0]]||10;
     pm=rem<=0.001?(lead>0?1:lead<0?0:0.5):phi((mine==='home'?hs-as:as-hs)/(sp*Math.sqrt(rem)));}
-  var pb=yes?pm:1-pm;
+  var pb=yes?pm:1-pm;out.chance=pb;
   out.plain=(lead>0?team+' up '+lead:lead<0?team+' down '+(-lead):'Tied')+(st==='post'?', final.':'. About '+Math.round(pm*100)+'% for '+team+' to win.');
   if(st==='post'){out.cls=pb>0.5?'won':pb<0.5?'lost':'close';return out;}
   out.cls=pb>=0.7?'ok':pb<=0.3?'bad':'close';return out;
@@ -225,6 +251,7 @@ function comboStatus(cb){
   return {cls:cls,legs:legs};
 }
 function stPill(cls){return mk('span','gst '+cls,WORDS[cls]);}
+function stWord(cls){return mk('span','gsw '+cls,WORDS[cls]);}
 function sideTag(s){return mk('span','gside '+s,s.toUpperCase());}
 function haveLine(b){
   var t=[];
@@ -235,9 +262,9 @@ function haveLine(b){
 // Second line of a bet: what you hold, where it came from, and how it's going.
 function subLine(b,cls,tag){var d=mk('div','gsub'),h=haveLine(b);
   if(h)d.appendChild(mk('span',null,h));if(tag)d.appendChild(mk('span',null,(h?'· ':'')+tag));
-  d.appendChild(stPill(cls));return d;}
-// Top line of a bet: its name on the left, what it's worth now and your gain or loss on the right.
-function topLine(nm,b){var top=mk('div','gbl');top.appendChild(nm);if(b.n>0)top.appendChild(moneyRow(b));return top;}
+  if(cls)d.appendChild(stPill(cls));return d;}
+// Top line of a bet: its name on the left and how it's going on the right, in color and in words.
+function topLine(nm,cls){var top=mk('div','gbl');top.appendChild(nm);top.appendChild(stWord(cls));return top;}
 // The bar runs from 0 to the line, with the player's number where they are now and a mark at their pace.
 function meterRow(row,mt,cls){
   var pct=function(v){return Math.max(0,Math.min(1,v/mt.L))*100;},me=mk('div','gmeter'),f=mk('div','f '+cls);
@@ -262,18 +289,47 @@ function betName(b){
   return b.label||b.tk;
 }
 function moneyRow(b){
-  var m=mk('div','gval');m.dataset.live='bet';m.dataset.tk=b.tk;m.dataset.side=b.side;m.dataset.compact='1';
+  var m=mk('div','gval');m.dataset.live='bet';m.dataset.tk=b.tk;m.dataset.side=b.side;
   m.dataset.n=String(b.n||0);m.dataset.paid=b.paid==null?'':String(b.paid);
   m.appendChild(mk('span','ls',''));m.appendChild(mk('span','lgain',''));return m;
 }
+// Two tiles: the practice chance now (when there is one) and Kalshi's price now with your gain or loss.
+function tiles(b,s){var t=mk('div','gtiles');
+  if(s.chance!=null&&s.cls!=='wait'){var a=mk('div','gt');a.appendChild(mk('span',null,'Chance now (practice)'));
+    a.appendChild(mk('b',null,s.chance>=0.995?'99%+':s.chance<0.005?'under 1%':Math.round(s.chance*100)+'%'));t.appendChild(a);}
+  var k=mk('div','gt');k.appendChild(mk('span',null,'Kalshi'+(haveLine(b)?' · yours '+haveLine(b):'')));
+  if(b.n>0)k.appendChild(moneyRow(b));t.appendChild(k);return t;}
+// Kalshi's price for your side at each update today, as a small line. Updates run about hourly.
+function spark(b){var pts=(D.prices||{})[b.tk];if(!pts||pts.length<2)return null;
+  var yes=b.side==='yes',v=pts.map(function(p){return yes?p[1]:p[2];}).filter(function(x){return x!=null;});if(v.length<2)return null;
+  var w=280,h=48,ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 '+w+' '+h);svg.setAttribute('class','gspark');
+  var d=v.map(function(x,i){return (i?'L':'M')+(i*(w-8)/(v.length-1)+4).toFixed(1)+' '+(h-4-x*(h-8)).toFixed(1);}).join(' ');
+  var pa=document.createElementNS(ns,'path');pa.setAttribute('d',d);svg.appendChild(pa);
+  var box=mk('div','gpr');box.appendChild(mk('span',null,'Kalshi price for your side today: '+v.map(function(x){return Math.round(x*100)+'¢';}).join(' → ')));
+  box.insertBefore(svg,box.firstChild);return box;}
+// The player's full line from the live box score, for the open detail.
+var SHORT={points:'pts',rebounds:'reb',assists:'ast',threes:'threes',min:'min',pf:'fouls',passing_yards:'pass yds',rushing_yards:'rush yds',receiving_yards:'rec yds',receptions:'catches'};
+function statLine(b){var L=LIVE[b.game],p=player(L,b.player);if(!p)return null;var t=[];
+  ['points','rebounds','assists','threes','passing_yards','rushing_yards','receptions','receiving_yards','min','pf'].forEach(function(k){if(p[k]!=null)t.push(cnt(p[k])+' '+SHORT[k]);});
+  return t.length?b.player+': '+t.join(' · '):null;}
+var OPEN={};
+/* Dec 14 redesign, on her yes: name and status first, then how far along it is in words, then the
+   practice chance next to Kalshi's price and your money. Tap it for the full stat line and the price
+   through the day. Open ones stay open as the scores refresh. */
 function betRow(b,s){
-  var row=mk('div','gbet'),nm=mk('div','gname');
-  nm.appendChild(sideTag(b.side));nm.appendChild(document.createTextNode(betName(b)));
-  row.appendChild(topLine(nm,b));
-  row.appendChild(subLine(b,s.cls,b.pick?'From app pick':'Your own'));
-  if(s.meter&&s.meter.L>0)meterRow(row,s.meter,s.cls);
-  if(s.plain)row.appendChild(mk('p','gplain',s.plain));
-  if(s.pstat)row.appendChild(mk('p','gp',s.pstat));
+  var row=mk('details','gbet'),sm=mk('summary'),nm=mk('div','gname'),bd=mk('div','gbody');
+  row.open=!!OPEN[b.tk+'|'+b.side];row.addEventListener('toggle',function(){OPEN[b.tk+'|'+b.side]=row.open;});
+  nm.appendChild(document.createTextNode(betName(b)));
+  sm.appendChild(topLine(nm,s.cls));
+  var sub=mk('div','gsub');sub.appendChild(sideTag(b.side));sub.appendChild(mk('span',null,b.pick?'From app pick':'Your own'));sm.appendChild(sub);
+  if(s.meter&&s.meter.L>0)meterRow(sm,s.meter,s.cls);
+  if(s.plain)sm.appendChild(mk('p','gplain',s.plain));
+  if(s.pstat)sm.appendChild(mk('p','gp',s.pstat));
+  sm.appendChild(tiles(b,s));row.appendChild(sm);
+  var sl=b.kind==='prop'?statLine(b):null;if(sl)bd.appendChild(mk('p','gplain',sl));
+  var sp=spark(b);if(sp)bd.appendChild(sp);
+  bd.appendChild(mk('p','gplain','Chance now is a practice number: the pace so far for player bets, ESPN’s win chance for team bets. The app is checking it against Kalshi before it uses it for anything.'));
+  row.appendChild(bd);
   return row;
 }
 function clockText(G,L,st){
@@ -300,6 +356,7 @@ function gameCard(G,bets,st){
       card.appendChild(mk('p','glast','Last play'+(tm?' ('+(tm.short||tm.abbr)+')':'')+': '+L.last.text));}
   }
   var hot=false;
+  bets=bets.slice().sort(function(a,b){return (RANK[b.s.cls]||0)-(RANK[a.s.cls]||0);});
   bets.forEach(function(x){card.appendChild(betRow(x.b,x.s));if(x.s.cls==='close')hot=true;});
   if(hot&&st==='in')card.classList.add('hot');
   return card;
@@ -322,25 +379,33 @@ function draw(){
   up.sort(function(a,b){return Date.parse(a.G.start)-Date.parse(b.G.start);});
   root.textContent='';
   if(!order.length&&!combos.length&&!weather.length){var e=mk('div','gcard');e.appendChild(mk('b',null,'No games with your bets right now.'));root.appendChild(e);return;}
-  var sum=mk('div','gsum');[['g',count.g,'looking good'],['w',count.w,count.w===1?'close call':'close calls'],['r',count.r,'looking bad or lost']].forEach(function(t){
-    var d=mk('div',t[0]);d.appendChild(mk('b',null,String(t[1])));d.appendChild(mk('span',null,t[2]));sum.appendChild(d);});
+  /* Dec 14 redesign, on her yes: one line up top instead of three tiles and a watch box. The games
+     that need watching come first; live games where every bet is looking good fold under them. */
+  var sum=mk('p','gsumline'),bits=[];
+  bits.push((count.g+count.w+count.r)+(count.g+count.w+count.r===1?' bet in play':' bets in play'));
+  if(count.w)bits.push(count.w+(count.w===1?' close call':' close calls'));
+  if(count.r)bits.push(count.r+' looking bad or lost');
+  if(count.later)bits.push(count.later+' not started');
+  bits.forEach(function(t,i){var sp=mk('span',i===1&&count.w?'w':i>0&&/bad/.test(t)?'r':null,t);if(i)sum.appendChild(document.createTextNode(' · '));sum.appendChild(sp);});
   root.appendChild(sum);
-  if(count.later)root.appendChild(mk('p','gplain',count.later+(count.later===1?' bet hasn’t':' bets haven’t')+' started or is too early to tell.'));
-  if(watch.length){var wb=mk('div','gwatch'),ul=mk('ul');wb.appendChild(mk('h3',null,'Close calls to watch now'));
-    watch.forEach(function(x){ul.appendChild(mk('li',null,x.t+' · '+x.w));});wb.appendChild(ul);root.appendChild(wb);}
-  if(live.length){root.appendChild(section('Live now',live.length));live.forEach(function(x){root.appendChild(gameCard(x.G,x.bets,x.st));});}
+  var calm=live.filter(function(x){return x.bets.every(function(y){return y.s.cls==='ok'||y.s.cls==='won';});}),
+    hotl=live.filter(function(x){return calm.indexOf(x)<0;});
+  if(hotl.length){root.appendChild(section('Live now',hotl.length));hotl.forEach(function(x){root.appendChild(gameCard(x.G,x.bets,x.st));});}
+  if(calm.length){var fd=mk('details','gcalm'),fs=mk('summary',null,'Looking good · '+calm.length+(calm.length===1?' live game':' live games'));
+    fd.open=!!OPEN['__calm'];fd.addEventListener('toggle',function(){OPEN['__calm']=fd.open;});
+    if(!hotl.length)fd.open=true;fd.appendChild(fs);calm.forEach(function(x){fd.appendChild(gameCard(x.G,x.bets,x.st));});root.appendChild(fd);}
   if(combos.length){root.appendChild(section('Your combos',combos.length));
     combos.forEach(function(x){var card=mk('div','gcard'),nm=mk('div','gname');
       nm.appendChild(sideTag(x.cb.side));nm.appendChild(document.createTextNode(x.cb.legs.length+'-leg combo'));
-      card.appendChild(topLine(nm,x.cb));card.appendChild(subLine(x.cb,x.s.cls,'every leg has to hit'));
+      card.appendChild(topLine(nm,x.s.cls));card.appendChild(subLine(x.cb,null,'every leg has to hit'));if(x.cb.n>0)card.appendChild(tiles(x.cb,{}));
       var ul=mk('ul','glegs');x.s.legs.forEach(function(l){var li=mk('li'),t=mk('span',null,(l.l.side==='no'?'No · ':'')+betName(l.l)+(l.s.plain?' · '+l.s.plain:''));
         li.appendChild(t);li.appendChild(stPill(l.s.cls));ul.appendChild(li);});
       card.appendChild(ul);root.appendChild(card);});}
   if(weather.length){root.appendChild(section('Weather',weather.length));
     weather.forEach(function(x){var card=mk('div','gcard'),nm=mk('div','gname');
       nm.appendChild(sideTag(x.w.side));nm.appendChild(document.createTextNode(x.w.city+' high '+x.w.label));
-      card.appendChild(topLine(nm,x.w));card.appendChild(subLine(x.w,x.s.cls,x.w.pick?'From app pick':'Your own'));
-      card.appendChild(mk('p','gplain',x.s.plain));root.appendChild(card);});}
+      card.appendChild(topLine(nm,x.s.cls));card.appendChild(subLine(x.w,null,x.w.pick?'From app pick':'Your own'));
+      card.appendChild(mk('p','gplain',x.s.plain));if(x.w.n>0)card.appendChild(tiles(x.w,{}));root.appendChild(card);});}
   if(up.length){root.appendChild(section('Coming up',up.length));up.forEach(function(x){root.appendChild(gameCard(x.G,x.bets,x.st));});}
   if(done.length){root.appendChild(section('Finished',done.length));done.forEach(function(x){root.appendChild(gameCard(x.G,x.bets,x.st));});
     root.appendChild(mk('p','gplain','Finished bets show Locked in or Can’t win from the final score. Kalshi settles them a little later, and My bets has the result then.'));}

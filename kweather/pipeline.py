@@ -594,6 +594,12 @@ class Updater:
             self.problems.append(f"Couldn't match your bets to today's games ({e})")
         self.tick("Game day matching")
         try:
+            from .ingame import record as ingame_record
+            self.counts["_ingame_practice"] = ingame_record(self)
+        except Exception as e:
+            self.problems.append(f"Couldn't save in-game practice chances ({e})")
+        self.tick("In-game practice")
+        try:
             from .longshot import grade_longshots
             self.counts["_long_shots"] = grade_longshots(self.db, self.cfg, self.now_iso)
         except Exception as e:

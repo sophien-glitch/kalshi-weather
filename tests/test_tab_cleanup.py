@@ -59,7 +59,7 @@ class TabCleanup(unittest.TestCase):
     # My bets
     def test_my_bets_is_about_today(self):
         m = section(self.page, "mine")
-        self.assertIn("finished today, after fees", m)
+        self.assertIn("finished today, after fees", m.lower())
         self.assertIn("Finished today", m)
         self.assertIn("See all your results in Record", m)
         self.assertNotIn("<summary>By type</summary>", m)
@@ -71,9 +71,15 @@ class TabCleanup(unittest.TestCase):
         r = {"ticker": "KXT", "side": "yes", "contracts": 1, "price": 0.5, "status": "open", "title": "T",
              "label": "", "followed_pick": 0, "fees": 0, "kind": "sports", "legs": None, "day": None,
              "last_at": None, "pnl": None}
-        self.assertIn("pill pquiet'>Can't judge", _open_row(r, {}))
-        self.assertIn("pill pquiet'>Either way", _open_row(r, {"KXT": {"call": "even"}}))
-        self.assertIn("pill pwon", _open_row(r, {"KXT": {"call": "sell"}}))
+        # Dec 14 redesign: only a call you'd act on shows on the row; the rest say why when opened.
+        for call in (None, "even", "hold"):
+            row = _open_row(r, {"KXT": {"call": call}} if call else {})
+            summ = row[:row.index("</summary>")]
+            self.assertNotIn("class='pill", summ)
+            self.assertIn("class='callwhy'", row)
+        self.assertIn("<b>Either way:</b>", _open_row(r, {"KXT": {"call": "even"}}))
+        sell = _open_row(r, {"KXT": {"call": "sell"}})
+        self.assertIn("pill pwon", sell[:sell.index("</summary>")])
 
     # Combos
     def test_combos_build_first_and_held_ones_on_my_bets(self):
