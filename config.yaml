@@ -193,6 +193,8 @@ blend:
 picks:
   min_ev_cents: 5              # smallest expected gain per contract, after fees
   min_contracts_available: 20  # skip prices with too little behind them
+  started_keep_minutes: 5      # Dec 15: a pick stays on Bet now this long after its game starts (untested guess, graded ~Dec 28)
+  started_keep_cents: 3        # ...while Kalshi's price stays within this many cents of tip-off
   min_price_cents: 10          # skip cheap long shots: a study of 300,000+ Kalshi contracts found ones at 10c or less lose most of their stake on average
   weather_min_price_cents: 20  # weather only (Nov 28): the app's weather bets under 20c won 8% and lost money in the backtest
   max_price_cents: 97

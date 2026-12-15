@@ -150,6 +150,8 @@ def brier_rows(db, cfg=None):
 
 def run_review(db, cfg, out=print):
     out("=== Scorecard ===")
+    from ._tmp_ptsno import run as _tmp_run
+    _tmp_run(db, cfg, out)
     truth = weather_truth(db)
     out(f"Weather days with a known high: {len(truth)}")
 

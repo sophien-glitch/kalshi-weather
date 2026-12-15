@@ -694,6 +694,8 @@ details.prow[data-kb=ahead]::before{background:var(--good)}details.prow[data-kb=
 .vp-good{background:var(--good);color:var(--card)}.vp-bad{background:var(--bad);color:var(--card)}
 .vp-quiet{border:1px solid var(--line);color:var(--mute)}
 .bigtot{display:flex;flex-direction:column;gap:4px}.bigtot b{font-size:32px;line-height:1.1}.bigtot>span:last-child{font-size:14px;color:var(--mute)}
+.vtop{display:flex;flex-direction:column;gap:2px;margin-bottom:10px}.vtop span{font-size:14px;color:var(--mute)}.vtop b{font-size:32px;line-height:1.1}.vtop small{font-size:13px;color:var(--mute)}
+b.prac,.prac b{color:var(--mute)!important}
 .bigtot>.seensub{font-size:14px;color:var(--mute)}.seensplit{border-top:1px solid var(--line);margin-top:8px;padding-top:6px}.seensplit b{font-size:15px}.seensplit small{color:var(--mute);font-size:13px}
 .allprac{display:flex;justify-content:space-between;align-items:center;gap:12px}.allprac>span{display:flex;flex-direction:column;font-size:14px}.allprac small{color:var(--mute);font-size:13px}.allprac>b{font-size:17px;white-space:nowrap}
 .bars{margin:10px 0}.barrow{margin:8px 0}.barhd{display:flex;justify-content:space-between;font-size:14px}
@@ -746,6 +748,8 @@ body.kwn .prs .flag:not(.top){display:none}
 .prs .flag-drop::before{content:'\\2193'}.prs .flag-ls::before,.prs .flag-weak::before,.prs .flag-stop::before{content:'!'}
 .prs .flag-add,.prs .flag-have{color:var(--good)}.prs .flag-add::before,.prs .flag-have::before{content:'\\2713'}
 .prs .flag-small{color:var(--accent)}.prs .flag-small::before{content:'\\2022'}
+.prl3 .fstart{display:inline-flex;margin:0}.prs .flag-started{color:var(--accent)}.prs .flag-started::before{content:'\\25B6\\FE0E'}
+.flag-started{background:var(--accentbg);color:var(--accent)}.pick.inplay .edge{color:var(--mute)}
 .nmore{font-size:12px;color:var(--mute)}
 .allnotes{font-size:13px;color:var(--mute);margin:8px 0 0}
 .buyb{min-width:92px;min-height:44px;justify-content:center;border:1.5px solid var(--line);border-radius:12px;padding:5px 10px;background:var(--card)}
@@ -1424,7 +1428,7 @@ document.querySelectorAll('.foldbar').forEach(function(b){var sec=b.closest('sec
 
 
 LIVE_JS = r"""<script>(function(){
-var RATE=__RATE__,EVERY=60000,MIN=60000,loaded=Date.now(),lastOk=0,busy=false;
+var RATE=__RATE__,EVERY=60000,MIN=60000,loaded=Date.now(),lastOk=0,busy=false,HOLD=__HOLD__;
 var live=document.getElementById('live');
 function fee(p,n){n=Math.max(1,Math.round(n||1));var raw=RATE*n*p*(1-p);return Math.ceil(Number((raw*100).toFixed(6)))/100/n;}
 function c(x){return Math.round(x*100)+'¢';}
@@ -1454,7 +1458,7 @@ function gone(el,why){
   if(d&&!d.querySelector('[data-live="pick"]:not([hidden]),[data-live="lw"]:not([hidden])'))d.hidden=true;
   var g=document.getElementById('gonenote');
   if(g){var n=OFFN.closed+OFFN.started+OFFN.odds,p=[];
-    if(OFFN.started)p.push(OFFN.started+(OFFN.started===1?' because its game started':' because their games started'));
+    if(OFFN.started)p.push(OFFN.started+(OFFN.started===1?' because its game is under way':' because their games are under way')+' (over '+HOLD[0]+' minutes in, or the price moved more than '+HOLD[1]+'¢)');
     if(OFFN.odds)p.push(OFFN.odds+' because '+(OFFN.odds===1?'its':'their')+' sportsbook odds are over 3 hours old');
     if(OFFN.closed)p.push(OFFN.closed+' because Kalshi closed '+(OFFN.closed===1?'its market':'their markets'));
     g.hidden=false;g.textContent=n+(n===1?' pick':' picks')+' left the list: '+p.join('; ')+'.';}
@@ -1465,8 +1469,25 @@ function timed(){var now=Date.now();
   document.querySelectorAll('[data-live="pick"]').forEach(function(el){
     var box=el.parentElement;if(el.hidden||!box||!(box.classList.contains('notbet')||el.dataset.parked==='1'))return;
     var s=+el.dataset.start||0,o=+el.dataset.oddsby||0;
-    if(s&&now>=s)gone(el,'started');else if(o&&now>=o)gone(el,'odds');});
-  settle();}
+    if(s&&now>=s+HOLD[0]*60000)gone(el,'started');else if(o&&now>=o)gone(el,'odds');});
+  apply(lastPrices);}
+/* Dec 15 (on her yes): a pick stays on Bet now for the first few minutes after its game starts,
+   tagged Started, while Kalshi's price stays within a few cents of where it was at tip-off. After
+   that the app's number from before the game is out of date, so the pick comes off Bet now; a pick
+   you hold, or one in Skipped, shows Kalshi's price now and no pre-game gain. */
+function startState(el,ask){var s=+el.dataset.start||0,now=Date.now();
+  if(!s||now<s){if(ask!=null)el.dataset.tip=ask;return null;}
+  var tip=el.dataset.tip?Number(el.dataset.tip):Number(el.dataset.price);
+  return {m:Math.floor((now-s)/60000),hold:now<s+HOLD[0]*60000&&Math.abs(ask-tip)*100<=HOLD[1]+1e-6};}
+/* Skipped picks: the reason follows the price now, not the price at the last update. */
+function wasLine(el,ask,ev,prob){var w=q(el,'.wasnow'),ln=q(el,'.wasline');if(!w||!ln)return;
+  if(ev!=null&&Math.abs(ask-Number(el.dataset.price))<0.01){w.textContent=w.dataset.orig||w.textContent;return;}
+  if(!w.dataset.orig)w.dataset.orig=w.textContent;
+  var mine=ln.dataset.held==='1',t;
+  if(ev==null)t='The game is under way, so the app’s number from before the game is out of date.';
+  else if(ev<=0)t='At Kalshi’s '+c(ask)+' now, the app’s '+pct(prob)+' no longer beats the price.';
+  else{var ec=ev*100;t='At Kalshi’s '+c(ask)+' now it’s about '+(ec>=1?Math.round(ec):ec.toFixed(1))+'¢ ahead after the fee, but it was off the list at the last update. The next update decides if it comes back.';}
+  w.textContent=(mine?'You have this. ':'Dropped off the list. ')+t+(mine?' Keeping or selling is your call.':'');}
 // A pick Kalshi's price has moved past (no longer worth it) moves from Bet now to Skipped,
 // since you can't act on it, and back if the price comes back before the next update.
 var moved=false;
@@ -1522,14 +1543,32 @@ function apply(prices){
       var ask=yes?m.ya:m.na,was=Number(el.dataset.price),prob=Number(el.dataset.prob);
       if(!open){gone(el);return;}
       if(ask==null||ask<=0||ask>=1){note(el,'No one is selling this right now.',true);return;}
+      var ss=startState(el,ask),box=el.parentElement,isWas=el.classList.contains('was');
+      if(ss&&!ss.hold&&box&&box.classList.contains('notbet')){gone(el,'started');return;}
       set(el,'.lc',c(ask));set(el,'.lp',pct(ask));
+      var stf=q(el,'.fstart');
+      if(stf){stf.hidden=!ss;if(ss)set(stf,'.flag-started',ss.hold?'Started · '+(ss.m<1?'just now':ss.m+' min in'):'Game on');}
+      var bb=q(el,'.buyb');
+      if(ss&&!ss.hold){
+        el.classList.add('inplay');el.classList.remove('stale');if(bb)bb.hidden=true;
+        set(el,'.le','Game on · Kalshi now '+pct(ask));
+        el.querySelectorAll('.lg').forEach(function(g){g.textContent='—';g.className='lg';});
+        var ad0=q(el,'.flag-add');if(ad0)ad0.style.display='none';
+        var fd0=q(el,'.fdrop');if(fd0)fd0.hidden=true;
+        var dw0=q(el,'.dropwhy');if(dw0){dw0.hidden=false;dw0.textContent='The game is under way. The app’s '+pct(prob)+
+          ' is from before the game, so it makes no call now. Game day shows the chance from the score, as practice until it’s graded (about Dec 28).';}
+        note(el,'',false);if(isWas)wasLine(el,ask,null,prob);
+        return;}
+      el.classList.remove('inplay');if(bb)bb.hidden=false;
       var first=el.dataset.first?Number(el.dataset.first):null,od0=q(el,'.prord'),
         need=od0?Number(od0.dataset.drop||3):3,fell=first!=null?Math.round((first-ask)*100):0,low=!!od0&&fell>=need;
       var fd=q(el,'.fdrop');if(fd){fd.hidden=!low;set(fd,'.flag-drop','Price fell '+fell+'¢');}
       var ev=prob-ask-fee(ask,10),ten=ev*10/ask;
       set(el,'.lg',money(ten));
       el.querySelectorAll('.lg').forEach(function(g){g.className='lg '+(ten>=0?'won':'lost');});
-      var ec=ev*100;set(el,'.le',ev>0?'You’d gain about '+(ec>=1?Math.round(ec):ec.toFixed(1))+'¢ a share':'no edge now');
+      var ec=ev*100,ecw=(ec>=1?Math.round(ec):ec.toFixed(1))+'¢';
+      set(el,'.le',isWas?(ev>0?'About '+ecw+' ahead now, off the list':'No edge now'):ev>0?'You’d gain about '+ecw+' a share':'no edge now');
+      if(isWas){wasLine(el,ask,ev,prob);return;}
       var od=q(el,'.prord');
       if(od){var lc=Math.round(ask*100)-(ec<Number(od.dataset.thin)?Number(od.dataset.under):0);
         var sh=low?1:Number(od.dataset.n);od.textContent=sh+(sh===1?' share':' shares');set(el,'.plim','pay up to '+Math.max(1,lc)+'¢');
@@ -2038,6 +2077,14 @@ def odds_deadline_ms(p, cfg):
     return int((t.timestamp() + float(most) * 3600) * 1000)
 
 
+def started_hold(cfg):
+    """[minutes, cents]: how long a pick stays on Bet now after its game starts, and how far
+    Kalshi's price may move from tip-off in that time (Dec 15, her yes; untested guesses that the
+    in-game practice grades)."""
+    pc = cfg.get("picks") or {}
+    return [int(pc.get("started_keep_minutes", 5)), int(pc.get("started_keep_cents", 3))]
+
+
 def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropped=False, start_ms=None,
                kind=None, game=None, kind_rec=None, audit=None):
     """One pick as a one-line row (kind, what, the app's chance against Kalshi's, side, price
@@ -2111,7 +2158,8 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
          f"<span class='prk'>{_kind_short(p, when)}</span>"
          f"<span class='prl3'><span class='edge le'>{_edge_words(p['ev_cents'])}</span>"
          + (f"<span class='flags'>{flag_html}</span>" if flag_html else "")
-         + drop_html + "<span class='nmore' hidden></span></span>"
+         + drop_html + "<span class='flags fstart' hidden><span class='flag flag-started'></span></span>"
+         "<span class='nmore' hidden></span></span>"
          + (f"<span class='prmine{' held' if held else ''}'>{note}</span>" if note else "")
          + "<span class='livenote' hidden></span></span>"
          "<span class='prr'>"
@@ -2119,7 +2167,8 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
          + f"<span class='side {side} sidealt'>{side.upper()} <span class='lc'>{_c(p['price'])}</span></span>"
          "</span></summary><div class='pbody'><p class='allnotes' hidden></p><p class='sub dropwhy' hidden></p>"]
     if dropped:
-        h.append(f"<p class='sub'>{E(earlier_status(p, cfg, held)[1])} First shown at {_c(p['logged_price'])}; "
+        h.append(f"<p class='sub wasline' data-held='{1 if held else 0}'><span class='wasnow'>"
+                 f"{E(earlier_status(p, cfg, held)[1])}</span> First shown at {_c(p['logged_price'])}; "
                  "it counts in the app's record at that price.</p>")
     if kind == "likely":
         lkc = cfg["picks"].get("likely") or {}
@@ -2141,7 +2190,7 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
              f"<div><b class='lp'>{_pct(p['price'])}</b><span>Kalshi's chance (<span class='lc'>{_c(p['price'])}</span>)</span></div></div>")
     if kind_record_words(kind_rec) and not dropped:
         h.append(f"<p class='prkr{' behind' if weak else ''}'>{E(kind_record_words(kind_rec))}</p>")
-    more = [f"<div class='stats two'><div class='gain'><b class='lg'>+${ten:.2f}</b><span>Expected gain on $10</span></div></div>",
+    more = [f"<div class='stats two'><div class='gain'><b class='lg'>{_money(ten)}</b><span>Expected gain on $10</span></div></div>",
             f"<div class='vs'><span class='app' style='width:{p['prob'] * 100:.0f}%'></span>"
             f"<span class='k' style='left:{min(p['price'], 0.99) * 100:.0f}%'></span></div>"
             "<div class='vslegend'><span>Bar: the app</span><span>Line: Kalshi</span></div>"]
@@ -2289,12 +2338,18 @@ def _verdict_card(b):
     rows = [("App picks you bet", app), ("Your own bets", own)]
     a = b["all"]
     rate = f"{a['ahead'] / a['n']:.0%}" if a["n"] else "–"
-    h = ["<div class='card verdict'><table class='vtab'><thead><tr><th></th><th>Last 7 days</th>"
+    # Dec 15 (on her yes): one real-money number on top, the split under it.
+    n_all, v_all = tot(fin)
+    h = [f"<div class='card verdict'><div class='vtop'><span>Your real money since {E(since)}, after fees</span>"
+         f"<b class='{'won' if v_all >= 0 else 'lost'}'>{_money(v_all)}</b>"
+         f"<small>{n_all} finished bet{'' if n_all == 1 else 's'} · {a['ahead']} came out ahead ({rate})</small></div>"
+         "<table class='vtab'><thead><tr><th></th><th>Last 7 days</th>"
          f"<th>Since {E(since)}</th></tr></thead><tbody>"]
     for name, rs in rows:
         h.append(f"<tr><th>{name}</th>{cell(wk(rs))}{cell(rs)}</tr>")
     h.append(f"<tr class='vsum'><th>All your bets</th>{cell(wk(fin))}{cell(fin)}</tr></tbody></table>"
-             f"<p class='muted'>Real money after Kalshi's fees. {a['ahead']} of {a['n']} came out ahead ({rate}).</p></div>")
+             "<p class='muted'>Real money from your Kalshi account, after Kalshi's fees. Practice numbers "
+             "further down are in gray.</p></div>")
     return "".join(h)
 
 
@@ -2640,11 +2695,11 @@ def _trust_summary(tally):
          f"<div><b class='{'lost' if behind else 'muted'}'>{len(behind)}</b><span>behind lately</span></div>"
          f"<div><b class='muted'>{rest}</b><span>practice only or too few</span></div></div>"]
     if best:
-        h.append("<div class='lbl2'>Doing best on Bet now</div><div class='nums'>")
+        h.append("<div class='lbl2'>Doing best on Bet now · practice</div><div class='nums prac'>")
         for name, n, pnl, verdict, cls in best:
             h.append(f"<div><span>{E(name)}<small>{n} finished · {E(verdict)}</small></span>"
-                     f"<b class='won'>{_money(pnl)}</b></div>")
-        h.append("</div><p class='muted'>Practice totals, before you sized them to your shares.</p>")
+                     f"<b class='prac'>{_money(pnl)}</b></div>")
+        h.append("</div><p class='muted'>Practice totals (pretend bets on every pick), not your money.</p>")
     h.append("</div>")
     return "".join(h)
 
@@ -3196,7 +3251,7 @@ def render_practice(g, cfg):
         out.append(_seen_card(g))
         out.append(f"<div class='card allprac'><span>Every pick, including ones you never saw"
                    f"<small>Practice, {stake} contracts a pick · won {t['w']} of {t['n']} · {g['open']} waiting</small></span>"
-                   f"<b class='{'won' if pnl >= 0 else 'lost'}'>{_money(pnl)}</b></div>")
+                   f"<b class='prac'>{_money(pnl)}</b></div>")
     else:
         out.append(f"<div class='card'><p class='plain'>No results yet. {g['open']} practice bet(s) are waiting "
                    "to finish (weather the morning after, games once they end).</p></div>")
@@ -3723,7 +3778,7 @@ function heads(box,now){var on=mode==='time'&&!!box.closest('#picks');box.classL
   var em=((el.querySelector('.prk')||{}).textContent||'').split(' ')[0],n=g.rows.length;
   var nm=document.createElement('b');nm.textContent=el.dataset.gname?(em?em+' ':'')+el.dataset.gname:(s?label(s,now):'Other picks');
   var sub=document.createElement('span');var w=el.dataset.gname?when(s,now):'';
-  sub.textContent=(w?w+' · ':'')+n+(n===1?' bet':' bets');
+  sub.textContent=(w?w+' · ':'')+n+(n===1?' pick':' picks');
   t.appendChild(nm);t.appendChild(sub);box.insertBefore(t,el);g.rows[n-1].classList.add('glast');});}
 function apply(){var now=Date.now();
  document.querySelectorAll('.sortable').forEach(function(box){
@@ -3744,7 +3799,7 @@ NOTES_JS = r"""<script>(function(){
 /* Dec 14 redesign, on her yes: a pick row shows one note, the one that matters most for what to do
    now (wait, then a price drop, then a warning, then what you already have). The rest are listed
    when you open the pick, and the row says "+1 more". Wait dims the order box: it isn't time yet. */
-var PRI=['flag-early','flag-drop','flag-stop','flag-ls','flag-weak','flag-add','flag-have','flag-small'];
+var PRI=['flag-started','flag-early','flag-drop','flag-stop','flag-ls','flag-weak','flag-add','flag-have','flag-small'];
 function rank(f){for(var i=0;i<PRI.length;i++)if(f.classList.contains(PRI[i]))return i;return 99;}
 function vis(f){if(f.hidden||f.style.display==='none')return false;
  for(var p=f.parentElement;p&&!p.classList.contains('prs');p=p.parentElement)if(p.hidden)return false;return true;}
@@ -3898,7 +3953,7 @@ def render_picks(g, cfg, today):
         new = sum(1 for p, k in groups["now"] if _is_new(p))
         # Dec 14 (UX, on her yes): only the counts that aren't zero; the live code hides one that drops to 0.
         words = (f"<span class='dc'{'' if nn else ' hidden'}><span class='nowc'>{nn}</span> to bet</span>"
-                 + f"<span class='dc'{'' if nh else ' hidden'}>{nh} you have</span>"
+                 + f"<span class='dc'{'' if nh else ' hidden'}><span class='havec'>{nh}</span> you have</span>"
                  + f"<span class='dc'{'' if new else ' hidden'}><span class='newc'>{new}</span> new</span>")
         h.append(f"<div class='day{'' if nn else ' segoff'}' data-segday='picks'>{_day_head(d, today, words)}")
         for v in ("now", "have", "skip"):
@@ -4176,7 +4231,12 @@ function show(g,v){
 function recount(g){var s=document.querySelector('.seg[data-seg="'+g+'"][data-live-count]');if(!s)return;
  s.querySelectorAll('button').forEach(function(b){var e=b.querySelector('b');if(!e)return;
   e.textContent=document.querySelectorAll('[data-pane="'+g+':'+b.dataset.v+'"] [data-live]:not([hidden])').length;});}
-window.kwSeg=function(){document.querySelectorAll('.seg[data-seg]').forEach(function(s){
+/* Dec 15: each day's "to bet" and "you have" counts come from the same cards as the buttons above,
+   so a bet you just placed moves both at once (she saw 11 on the button and 12 in the days). */
+function days(){document.querySelectorAll('#picks .day').forEach(function(d){
+ [['.nowc','notbet'],['.havec','bet']].forEach(function(x){var w=d.querySelector(x[0]),b=d.querySelector('.sortable.'+x[1]);
+  if(w&&b){var n=b.querySelectorAll('[data-live]:not([hidden])').length;w.textContent=n;w.parentNode.hidden=!n;}});});}
+window.kwSeg=function(){days();document.querySelectorAll('.seg[data-seg]').forEach(function(s){
  var g=s.dataset.seg,v=cur(g);if(v){recount(g);show(g,v);}});};
 document.querySelectorAll('.seg[data-seg] button').forEach(function(b){b.addEventListener('click',function(){
  show(b.closest('.seg').dataset.seg,b.dataset.v);if(window.kwSort)window.kwSort();});});
@@ -4359,6 +4419,7 @@ def render_html(g, cfg, demo=False):
         f"<span>{n}</span></a>" for i, n, d in TABS
         if i != "combos" or (cfg.get("combos") or {}).get("enabled")) + "</nav>")
     h.append(GD_JS + LIVE_JS.replace("__RATE__", str(float(cfg["picks"].get("fee_rate", 0.07))))
+             .replace("__HOLD__", json.dumps(started_hold(cfg)))
              + SEEN_JS.replace("__RATE__", str(float(cfg["picks"].get("fee_rate", 0.07))))
              + FOLD_JS + SORT_JS + NOTES_JS + SEG_JS + MENU_JS + TAB_JS + "</body></html>")
     return "".join(h)
