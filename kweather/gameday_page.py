@@ -290,7 +290,7 @@ function betName(b){
 }
 function moneyRow(b){
   var m=mk('div','gval');m.dataset.live='bet';m.dataset.tk=b.tk;m.dataset.side=b.side;
-  m.dataset.n=String(b.n||0);m.dataset.paid=b.paid==null?'':String(b.paid);
+  m.dataset.n=String(b.n||0);m.dataset.paid=b.paid==null?'':String(b.paid);m.dataset.bfee=String(b.bfee||0);
   m.appendChild(mk('span','ls',''));m.appendChild(mk('span','lgain',''));return m;
 }
 // Two tiles: the practice chance now (when there is one) and Kalshi's price now with your gain or loss.
