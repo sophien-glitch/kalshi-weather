@@ -86,13 +86,6 @@ jobs:
         if: inputs.scorecard_only
         run: python run.py review
 
-      - name: Probe upload
-        if: inputs.scorecard_only
-        uses: actions/upload-artifact@v7
-        with:
-          name: probe
-          path: ${{ runner.temp }}/probe
-          retention-days: 1
 
       - name: Check the live data sources (manual runs only)
         if: github.event_name == 'workflow_dispatch'

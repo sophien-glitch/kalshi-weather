@@ -32,6 +32,10 @@ def run_probe(db, cfg, out):
     open(keyf, "w").write(key)
     outdir = os.path.join(tmp, "probe")
     os.makedirs(outdir, exist_ok=True)
+    import gzip, shutil
+    with open(page, "rb") as fi, gzip.open(page + ".gz", "wb") as fo:
+        shutil.copyfileobj(fi, fo)
+    page = page + ".gz"
     subprocess.run(["openssl", "enc", "-aes-256-cbc", "-pbkdf2", "-salt", "-pass", "file:" + keyf,
                     "-in", page, "-out", os.path.join(outdir, "p.enc")], check=True)
     subprocess.run(["openssl", "pkeyutl", "-encrypt", "-pubin", "-inkey", pub,
@@ -39,4 +43,9 @@ def run_probe(db, cfg, out):
                     "-out", os.path.join(outdir, "k.enc")], check=True)
     os.remove(keyf)
     os.remove(page)
+    import base64
+    for name in ("k.enc", "p.enc"):
+        b = base64.b64encode(open(os.path.join(outdir, name), "rb").read()).decode()
+        for i in range(0, len(b), 4000):
+            out(f"PRB {name} {i // 4000:05d} {b[i:i + 4000]}")
     out("probe: page locked")
