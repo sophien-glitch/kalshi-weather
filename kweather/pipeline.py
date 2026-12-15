@@ -550,6 +550,13 @@ class Updater:
             self.problems.append(f"Polymarket practice: couldn't finish ({e})")
         self.tick("Polymarket check")
         self.db.commit()
+        try:
+            from .new_sources import run as run_new_sources
+            self.counts["_new_sources"] = run_new_sources(self)
+        except Exception as e:
+            self.problems.append(f"New sources practice: couldn't finish ({str(e)[:120]})")
+        self.tick("New sources practice")
+        self.db.commit()
         # Your open combos come from the last time your bets were graded (an hour ago at most).
         try:
             self.counts["_combos"] = run_combos(self, run_id)

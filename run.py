@@ -98,6 +98,9 @@ def summarize(up, g):
     hp = up.counts.get("_hourly_practice")
     if hp:
         print(f"Hourly weather practice: {hp} settled hourly market(s) checked against Kalshi's trade history")
+    ns = up.counts.get("_new_sources")
+    if ns:   # counts and error kinds only; never names or prices
+        print("New sources practice: " + ", ".join(f"{k} {v}" for k, v in ns.items()))
     s = up.counts.get("_settled")
     if s:
         print(f"Results: {s['ranges_recorded']} ranges settled, {s['picks_graded']} practice bet(s) graded")

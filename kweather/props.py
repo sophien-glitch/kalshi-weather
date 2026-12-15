@@ -398,6 +398,11 @@ def run_props(up, run_id, environ=None):
                 up.problems.append(f"{name} props: sportsbook odds unavailable ({msg})")
                 events = None
             if events is not None:
+                try:   # practice only: Novig's own price for the same props (new_sources.py)
+                    from .new_sources import save_novig
+                    save_novig(up, name, events)
+                except Exception as e:
+                    up.problems.append(f"{name} props: Novig practice prices not saved ({str(e)[:80]})")
                 batch = []
                 use_alts = bool(pc.get("use_alt_lines", True))
                 for ev in events:
