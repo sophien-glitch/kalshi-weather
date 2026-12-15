@@ -167,7 +167,7 @@ class Builds(unittest.TestCase):
         self.assertIn("Different games", html)
         self.assertIn("Edge there", html)
         self.assertIn("sure thing", html)
-        self.assertIn("Limits.", html)
+        self.assertIn("<b>With an edge</b>: up to", html)   # Dec 14: limits as a short list
         self.assertIn("Safer, mixing in sure things", html)
         self.assertIn("Break-even", html)
         self.assertIn("up to 3 a day", html)
