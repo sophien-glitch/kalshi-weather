@@ -75,7 +75,10 @@ class TabCleanup(unittest.TestCase):
         for call in (None, "even", "hold"):
             row = _open_row(r, {"KXT": {"call": call}} if call else {})
             summ = row[:row.index("</summary>")]
-            self.assertNotIn("class='pill", summ)
+            # Dec 14 (live Sell call): the pill is there for the live price to switch on, but hidden.
+            import re as _re
+            for m in _re.finditer(r"<span class='pill[^>]*>", summ):
+                self.assertIn(" hidden", m.group(0))
             self.assertIn("class='callwhy'", row)
         self.assertIn("<b>Either way:</b>", _open_row(r, {"KXT": {"call": "even"}}))
         sell = _open_row(r, {"KXT": {"call": "sell"}})
@@ -113,3 +116,39 @@ class TabCleanup(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LiveSellCall(unittest.TestCase):
+    """Dec 14, on her yes: a pre-game Sell call comes off once the game starts, and "if sold"
+    counts the buy fee so it matches the break-even."""
+
+    def _row(self):
+        return {"ticker": "KXNCAAMBGAME-26DEC14UTUT-UTU", "side": "yes", "contracts": 1, "price": 0.61,
+                "status": "open", "title": "T", "label": "Utah Tech", "followed_pick": 0, "fees": 0.02,
+                "kind": "sports", "legs": None, "day": None, "last_at": None, "pnl": None, "bid_now": 0.77}
+
+    def test_gain_counts_buy_fee(self):
+        from kweather.digest import sell_advice
+
+        class DB:
+            def q(self, sql, args=()):
+                if "evaluations" in sql:
+                    return [{"prob": 0.55, "side": "yes"}]
+                return []
+        a = sell_advice(DB(), 1, [self._row()], {"picks": {"fee_rate": 0.07}, "bets": {}})["KXNCAAMBGAME-26DEC14UTUT-UTU"]
+        # 77c bid - 2c sell fee - 61c paid - 2c buy fee
+        self.assertAlmostEqual(a["gain"], 0.12)
+        self.assertEqual(a["call"], "even")  # 22 points from Kalshi: too far to call
+
+    def test_started_game_shows_live_not_sell(self):
+        from kweather.digest import render_open_bets
+        r = self._row()
+        b = {"rows": [r], "advice": {r["ticker"]: {"call": "sell", "why": None, "prob": 0.55, "bid": 0.77,
+                                                    "gain": 0.12, "fee": 0.02, "bfee": 0.02}}}
+        g = {"run": {"started_at": "2026-12-15T02:45:00+00:00"},
+             "starts": {r["ticker"]: "2026-12-15T02:00:00Z"}}
+        html = render_open_bets(b, {}, None, g)
+        self.assertNotIn("class='lbl'>Needs a decision", html)
+        self.assertIn(">Live</span>", html)
+        self.assertIn("<b>In play:</b>", html)
+        self.assertIn("know the score", html)

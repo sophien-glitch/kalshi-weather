@@ -27,7 +27,7 @@ def _n(x):
     return f"{round(x, 2):g}"
 
 
-from .fees import break_even_sell, fee_per_contract
+from .fees import break_even_sell, fee_per_contract, taker_fee_total
 from .kinds import same_market
 from .flag import pct as _pct
 from .icon import APP_NAME, head_tags, write_icons
@@ -411,14 +411,23 @@ def sell_advice(db, rid, rows, cfg):
     for r in rows:
         if r["status"] != "open" or not r["ticker"]:
             continue
-        a = {"bid": r["bid_now"], "prob": None, "call": None, "gain": None, "fee": None, "why": None}
+        a = {"bid": r["bid_now"], "prob": None, "call": None, "gain": None, "fee": None, "why": None,
+             "rule": (near_sure, max_gap, margin), "bfee": 0.0}
         n = r["contracts"] or 0
         bid = r["bid_now"]
+        # Dec 14 (on her yes): "if sold" counts the fee paid on the buy too, the same way the
+        # break-even does, so the two always agree.
+        keys = r.keys() if hasattr(r, "keys") else []
+        if n and r["price"] is not None:
+            paid_fee = r["fees"] if "fees" in keys and r["fees"] is not None else None
+            if paid_fee is None:
+                paid_fee = taker_fee_total(r["price"], max(1, int(round(n))), rate)
+            a["bfee"] = round(float(paid_fee) / n, 4)
         if bid is not None and bid > 0 and n:
             fee = fee_per_contract(bid, max(1, int(round(n))), rate)
             a["fee"] = fee
             if r["price"] is not None:
-                a["gain"] = round((bid - fee - r["price"]) * n, 2)
+                a["gain"] = round((bid - fee - r["price"] - a["bfee"]) * n, 2)
         ev = db.q("SELECT prob, side FROM evaluations WHERE run_id=? AND ticker=? ORDER BY side=? DESC LIMIT 1",
                   (rid, r["ticker"], r["side"]))
         if ev:
@@ -620,7 +629,7 @@ font-size:13px;font-weight:700}
 .betrow .br .muted{font-size:13px}
 .pill{display:inline-block;border-radius:999px;padding:1px 9px;font-size:12px;font-weight:700;margin-top:2px}
 .pwon{background:var(--goodbg);color:var(--good)}.plost{background:var(--badbg);color:var(--bad)}
-.psold{background:var(--line);color:var(--mute)}.phold{background:var(--accentbg);color:var(--accent)}.ptake{background:var(--warnbg);color:var(--warn)}.chip-weak{background:var(--warnbg);color:var(--warn)}.warnline{background:var(--warnbg);color:var(--warn);border-radius:12px;padding:10px 12px;font-size:14px}.warnline a{color:inherit;font-weight:650}
+.psold{background:var(--line);color:var(--mute)}.phold{background:var(--accentbg);color:var(--accent)}.plive{background:var(--accentbg);color:var(--accent)}.ptake{background:var(--warnbg);color:var(--warn)}.chip-weak{background:var(--warnbg);color:var(--warn)}.warnline{background:var(--warnbg);color:var(--warn);border-radius:12px;padding:10px 12px;font-size:14px}.warnline a{color:inherit;font-weight:650}
 .stats .loss b{color:var(--bad)}
 details.more{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:0 14px;margin:10px 0}
 details.more>summary{color:var(--ink);font-size:15px;font-weight:600;padding:12px 30px 12px 0;min-height:48px}
@@ -1121,7 +1130,25 @@ def render_open_bets(b, dates=None, today=None, g=None):
     if not rows:
         h.append("<div class='card'><p class='muted'>Nothing open right now.</p></div>")
         return "".join(h)
-    order = {"sell": 0, "take": 1, "hold": 2, "even": 3, None: 4}
+    order = {"sell": 0, "take": 1, "hold": 2, "even": 3, "live": 3, None: 4}
+    # Dec 14 (on her yes): once a bet's game has started, the app's number is from before the game
+    # and doesn't know the score, so Sell, Take profit, Hold and Either way come off. The bet shows
+    # Live; Game day's practice Chance now is graded first (~Dec 28) before it makes any call.
+    if g:
+        now_ms = None
+        if g.get("run"):
+            now_ms = int(datetime.fromisoformat(g["run"]["started_at"]).timestamp() * 1000)
+        adv = dict(adv)
+        for r in rows:
+            a = adv.get(r["ticker"])
+            ms = _game_start_ms(g, r["ticker"])
+            if a is None or ms is None:
+                continue
+            a = dict(a, start=ms)
+            if (now_ms and ms <= now_ms and a.get("call") in ("sell", "take", "hold", "even")
+                    and a.get("why") != "near_sure" and not a.get("decided")):
+                a["call"], a["why"] = "live", "live"
+            adv[r["ticker"]] = a
 
     def day(r):
         d = _day_of(dates.get(r["ticker"]), today)
@@ -1165,14 +1192,16 @@ def render_open_bets(b, dates=None, today=None, g=None):
              "<b>Hold</b>: holding is worth more than selling. Anything Kalshi already prices at 85¢ or "
              "more says Hold, because holding to the end pays the rest of the dollar. "
              "<b>Sell</b>: Kalshi pays clearly more right now than the app thinks the bet is worth. "
+             "<b>Live</b>: the game has started, so the app's number from before the game is out of date "
+             "and it makes no call. Game day shows the chance now from the score (practice). "
              "<b>Either way</b>: no real difference, or the app's number is far from Kalshi's, which "
              "usually means it's missing live news like the score, so it goes by Kalshi. "
              "<b>Can't judge</b>: the app has no number for it. Only Sell, Take profit and Lost show on the "
-             "row, under Needs a decision, so the calls that need you stand out; open any bet for its call "
-             "and why. "
+             "row, under Needs a decision, so the calls that need you stand out; Live shows on the row once "
+             "the game starts. Open any bet for its call and why. "
              "<b>Take profit</b>: you're up at least 40%, the bet could still swing either way, and the "
              "app sees no real reason to hold, so selling locks in most of the gain for a small cost. "
-             "\"If sold\" is your profit or loss after the fee if you sold all of it now. "
+             "\"If sold\" is your profit or loss if you sold all of it now, after Kalshi's fees on the buy and the sell. "
              "<b>Break-even</b> is the lowest price you can sell at and still come out ahead once "
              "Kalshi's fees on the buy and the sell are paid. Selling for a penny more than you paid "
              "usually loses money. You sell on "
@@ -1193,6 +1222,11 @@ def _call_why(a, r):
     if why == "stale":
         return ("The app's number is from before the game and is far from Kalshi's, so it goes by Kalshi. "
                 "Selling only costs the fee, so either is fine.")
+    if why == "live":
+        return ("The game has started. The app's number"
+                + (f" ({_pct(prob)})" if prob is not None else "")
+                + " is from before the game and doesn't know the score, so it makes no call. Game day shows "
+                "the chance now from the score, as practice until it's graded (about Dec 28).")
     if why == "take_profit":
         return ("You're up a lot, it could still swing either way, and the app sees no real reason to hold, "
                 "so selling locks in most of the gain.")
@@ -1208,7 +1242,8 @@ def _call_why(a, r):
     return "The app has no number for this one. Hold unless something changed."
 
 
-CALL_WORD = {"sell": "Sell", "take": "Take profit", "hold": "Hold", "even": "Either way", "dead": "Lost"}
+CALL_WORD = {"sell": "Sell", "take": "Take profit", "hold": "Hold", "even": "Either way", "dead": "Lost",
+             "live": "In play"}
 
 
 def _open_row(r, adv, dates=None, today=None):
@@ -1218,19 +1253,26 @@ def _open_row(r, adv, dates=None, today=None):
     a = adv.get(r["ticker"]) or {}
     call = a.get("call")
     loud = " loud" if call in ("sell", "take") else ""
-    pill = {"sell": "<span class='pill pwon{l}'>Sell</span>", "hold": "<span class='pill phold'>Hold</span>",
-            "even": "<span class='pill pquiet'>Either way</span>",
-            "take": "<span class='pill ptake{l}'>Take profit</span>",
-            "dead": "<span class='pill plost'>Lost</span>"}.get(call, "<span class='pill pquiet'>Can't judge</span>")
-    pill = pill.format(l=loud)
+    pill = {"sell": "<span class='pill cpill pwon{l}'>Sell</span>", "hold": "<span class='pill cpill phold'{h}>Hold</span>",
+            "even": "<span class='pill cpill pquiet'{h}>Either way</span>",
+            "take": "<span class='pill cpill ptake{l}'>Take profit</span>",
+            "live": "<span class='pill cpill plive'>Live</span>",
+            "dead": "<span class='pill cpill plost'>Lost</span>"}.get(
+                call, "<span class='pill cpill pquiet'{h}>Can't judge</span>")
     act = call in ("sell", "take", "dead")
+    pill = pill.format(l=loud, h="" if act or call == "live" else " hidden")
     now = "No buyers now" if not a.get("bid") else f"Sells for {_c(a['bid'])}"
     keys = r.keys() if hasattr(r, "keys") else []
     be = break_even_sell(r["price"], r["contracts"] or 0, r["fees"] if "fees" in keys else None)
     gain = "" if a.get("gain") is None else (
         f"<span class='{'won' if a['gain'] >= 0 else 'lost'}'>{_money(a['gain'])} if sold</span>")
+    rule = a.get("rule") or ("", "", "")
     attrs = (f" data-live='bet' data-tk='{E(r['ticker'] or '')}' data-side='{E(r['side'] or '')}' "
-             f"data-n='{r['contracts'] or 0}' data-paid='{r['price'] if r['price'] is not None else ''}'")
+             f"data-n='{r['contracts'] or 0}' data-paid='{r['price'] if r['price'] is not None else ''}' "
+             f"data-bfee='{a.get('bfee') or 0}' data-call='{E(call or '')}' "
+             f"data-why='{E(a.get('why') or '')}' data-decided='{E(a.get('decided') or '')}' "
+             f"data-prob='{'' if a.get('prob') is None else round(a['prob'], 4)}' "
+             f"data-start='{a.get('start') or ''}' data-rule='{','.join(str(x) for x in rule)}'")
     head, bet = _bet_words(r)
     n = r["contracts"] or 0
     cnt = f"{n:.0f}" if abs(n - round(n)) < 0.01 else f"{n:.2f}"
@@ -1252,7 +1294,7 @@ def _open_row(r, adv, dates=None, today=None):
             f"<span class='dot{'' if r['followed_pick'] else ' own'}'></span><span class='prm'>"
             f"<span class='prt'>{E(head)}</span>"
             f"<span class='prsub'>{E(bet)}{paid}{dword} · {E(who)}</span>"
-            f"</span><span class='prr'>" + (pill if act else "")
+            f"</span><span class='prr'>" + pill
             + f"<span class='ls bnow'>{now}</span><span class='lgain'>{gain}</span>"
             "</span></summary>"
             f"<div class='pbody'><p class='callwhy'><b>{CALL_WORD.get(call, 'No call')}:</b> "
@@ -1435,6 +1477,30 @@ function settle(){
     if(w&&b){var nw=b.querySelectorAll('[data-live]:not([hidden])').length;w.textContent=nw;w.parentNode.hidden=!nw;}});
   if(window.kwSort)window.kwSort();if(window.kwSeg)window.kwSeg();
 }
+/* Dec 14 (on her yes): the Sell / Hold call follows the live price with the same rule the update
+   uses, and once the game starts the pre-game call comes off (Live). Take profit and Lost stay as the
+   update set them. */
+var CW={sell:'Sell',hold:'Hold',even:'Either way',live:'In play'},
+  PC={sell:'pwon loud',hold:'phold',even:'pquiet',live:'plive'};
+function recall(el,bid,n){
+  var was=el.dataset.call,why0=el.dataset.why;
+  if(el.dataset.rule===undefined||(!el.dataset.call&&el.dataset.prob===''))return;
+  if(el.dataset.decided||was==='take'||was==='dead')return;
+  var r=(el.dataset.rule||'').split(',').map(Number),ns=r[0]||0.85,gap=r[1]||0.2,mg=r[2]||0.03,
+    pr=el.dataset.prob===''?null:Number(el.dataset.prob),st=Number(el.dataset.start)||0,call,why;
+  if(bid>=ns){call='hold';why='Kalshi already prices it near-sure, so holding to the end pays up to '+c(1-bid+fee(bid,n))+' more a contract than selling.';}
+  else if(st&&Date.now()>=st){call='live';why='The game has started. The app’s number'+(pr!=null?' ('+pct(pr)+')':'')+
+    ' is from before the game and doesn’t know the score, so it makes no call. Game day shows the chance now from the score, as practice until it’s graded (about Dec 28).';}
+  else if(pr==null)return;
+  else if(Math.abs(pr-bid)>gap+1e-9){call='even';why='The app’s number is from before the game and is far from Kalshi’s, so it goes by Kalshi. Selling only costs the fee, so either is fine.';}
+  else{var sell=bid-fee(bid,n);call=sell>pr+mg?'sell':pr>sell+mg?'hold':'even';
+    why=call==='sell'?'Kalshi pays more right now than the app thinks it’s worth (about '+pct(pr)+' to win).':
+      call==='hold'?'The app thinks holding is worth more (about '+pct(pr)+' to win).':'Selling and holding come out about the same.';}
+  var pl=q(el,'.cpill'),cw=q(el,'.callwhy');
+  if(pl){pl.className='pill cpill '+PC[call];pl.textContent=call==='live'?'Live':CW[call];pl.hidden=!(call==='sell'||call==='live');}
+  if(cw){cw.innerHTML='';var b=document.createElement('b');b.textContent=CW[call]+':';cw.appendChild(b);cw.appendChild(document.createTextNode(' '+why));}
+  el.classList.toggle('act',call==='sell');
+}
 var lastPrices={};
 window.kwPrices=function(){apply(lastPrices);};
 function apply(prices){
@@ -1479,8 +1545,10 @@ function apply(prices){
       if(m.result==='yes'||m.result==='no'){set(el,'.ls',(cp?'':'Settled: ')+(m.result===el.dataset.side?(cp?'Won':'won'):(cp?'Lost':'lost')));set(el,'.lgain','');return;}
       if(!bid){set(el,'.ls','No buyers now');set(el,'.lgain','');return;}
       set(el,'.ls',cp&&n?'$'+(bid*n).toFixed(2):'Sells for '+c(bid));
-      if(paid!=null&&n){var v=(bid-fee(bid,n)-paid)*n,e=q(el,'.lgain');
-        if(e)e.innerHTML='<span class="'+(v>=0?'won':'lost')+'">'+money(v)+(cp?'':' if sold')+'</span>';}
+      if(paid!=null&&n){var v=(bid-fee(bid,n)-paid-(Number(el.dataset.bfee)||0))*n;
+        el.querySelectorAll('.lgain').forEach(function(e){
+          e.innerHTML='<span class="'+(v>=0?'won':'lost')+'">'+money(v)+(cp?'':' if sold')+'</span>';});}
+      if(!cp)recall(el,bid,n);
     }
   });
   document.querySelectorAll('.cbuild').forEach(function(el){

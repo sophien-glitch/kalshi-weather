@@ -12,6 +12,7 @@ import re
 import unicodedata
 from datetime import datetime, timedelta, timezone
 
+from .fees import taker_fee_total
 from .kinds import SPORTS_STARTS, is_combo_ticker, same_market, series_of
 from .sources import espn
 from .sports import EASTERN, _norm, game_date, team_matches
@@ -197,7 +198,7 @@ def _open_bets(db):
     """Your open bets by (ticker, side): contracts held, average price, and buy orders waiting."""
     out = {}
     try:
-        rows = db.q("""SELECT ticker, side, label, price, contracts, status, followed_pick FROM bet_results
+        rows = db.q("""SELECT ticker, side, label, price, contracts, status, followed_pick, fees FROM bet_results
                        WHERE status IN ('open','waiting','partial') AND ticker IS NOT NULL
                        AND side IN ('yes','no')""")
     except Exception:
@@ -208,6 +209,10 @@ def _open_bets(db):
         n = float(r["contracts"] or 0)
         b["n"] += n
         b["cost"] += n * float(r["price"] or 0)
+        # Dec 14 (on her yes): the fee paid on the buy, so the gain here matches My bets.
+        f = r["fees"] if r["fees"] is not None else (taker_fee_total(float(r["price"]), max(1, int(round(n))))
+                                                      if r["price"] is not None and n else 0)
+        b["fees"] = b.get("fees", 0.0) + float(f or 0)
         b["pick"] = max(b["pick"], int(r["followed_pick"] or 0))
     try:
         orders = db.q("""SELECT ticker, title, side, price, remaining FROM waiting_orders
@@ -228,6 +233,7 @@ def _open_bets(db):
             b["label"] = (m[0]["label"] if m else "") or _label_player(b.get("title")) and b.get("title") or ""
         b.pop("title", None)
         b["paid"] = round(b["cost"] / b["n"], 4) if b["n"] else None
+        b["bfee"] = round(b.pop("fees", 0.0) / b["n"], 4) if b["n"] else 0
         b["n"] = round(b["n"], 2)
         b["wait"] = round(b["wait"], 2)
     return out
