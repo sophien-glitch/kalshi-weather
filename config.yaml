@@ -210,6 +210,16 @@ picks:
     under_cents: 2
     since: "2026-12-07"
     max_per_run: 60
+  weather_sources_practice:     # practice only, never bets (Dec 14, on her yes): new weather sources saved next
+    enabled: true               # to Kalshi's prices at 8 AM and noon ET, graded once Kalshi settles
+    record_hours: [8, 12]       # Eastern; the first run after each hour saves that day's brackets
+    min_edge_cents: 5           # a practice pick where the source beats Kalshi's ask by this much after the fee
+    poly_max_spread: 0.1        # Polymarket price counts only when buyers and sellers are within 10c
+    polymarket_slugs: {New York: nyc, Chicago: chicago, Miami: miami, Austin: austin, Denver: denver,
+                       Phoenix: phoenix, Dallas: dallas}
+    extra_cities:               # tracked with the NWS range only; station read from Kalshi's settlement rules
+      - {name: Phoenix, series: KXHIGHTPHX, utc_offset_standard: -7}
+      - {name: Dallas, series: KXHIGHTDAL, utc_offset_standard: -6}
   hourly_practice:              # practice only, never bets: what buying the favorite in each hourly temperature
     enabled: true               # band shortly before the hour would have made, read from Kalshi's public trade
     since: "2026-12-07T13:00:00Z"   # history once the hour settles (Dec 7: 5-day check +3-4c a share when Yes

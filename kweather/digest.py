@@ -221,7 +221,12 @@ def gather(db, cfg):
         hourlyp = hourly_stats(db, cfg)
     except Exception:
         hourlyp = {}
-    return {"closing": closing_grade, "waitp": waitp, "hourlyp": hourlyp, "safer": safer, "sure5": sure5, "paused": paused, "proven": proven, "cut": cut, "cut_back": cut_back, "pinnacle": pin, "poly": poly, "ingame": ingame, "likely_winners": lwin, "sure_things": sure, "orders": orders, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
+    try:
+        from .wx_practice import stats as wx_stats
+        wxp = wx_stats(db, cfg)
+    except Exception:
+        wxp = {}
+    return {"closing": closing_grade, "waitp": waitp, "hourlyp": hourlyp, "wxp": wxp, "safer": safer, "sure5": sure5, "paused": paused, "proven": proven, "cut": cut, "cut_back": cut_back, "pinnacle": pin, "poly": poly, "ingame": ingame, "likely_winners": lwin, "sure_things": sure, "orders": orders, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
             "results": results, "totals": totals, "open": open_n, "calibration": calibration(db),
             "bets": bets, "by_cat": by_cat, "by_kind": by_kind, "yes_props": yes_props, "kind_rows": kind_rows, "by_band": by_band, "my_combos": my_combos, "odds_meta": odds_meta,
             "closest": closest, "mine": mine, "waiting": waiting, "earlier": earlier, "starts": starts,
@@ -2769,6 +2774,41 @@ def render_hourly_practice(g, cfg):
     return "".join(out)
 
 
+def render_wx_practice(g, cfg):
+    """Record: new weather sources (wx_practice.py), practice only: the NWS forecast range,
+    Polymarket's price, and Phoenix and Dallas, each next to Kalshi's ask at 8 AM and noon."""
+    st = ((cfg.get("picks") or {}).get("weather_sources_practice")) or {}
+    if not st.get("enabled"):
+        return ""
+    edge = int(st.get("min_edge_cents", 5))
+    d = g.get("wxp") or {}
+    out = ["<div class='lbl'>New weather sources, practice only</div><div class='card'>",
+           "<p class='plain'>Started Dec 15. At 8 AM and noon ET the app saves each high-temperature bracket's "
+           "price on Kalshi next to two other sources: the National Weather Service's forecast range and "
+           "Polymarket's price for the same bracket. Phoenix and Dallas are tracked too, with the NWS range. "
+           f"A practice pick is wherever a source beats Kalshi's price by {edge}¢ or more after the fee, "
+           "1 share, the better side. \"Kalshi favorite\" rows show what buying the most likely bracket at "
+           "that hour made, so you can see whether 8 AM or noon is the better time. Nothing is ever bet. "
+           "Give it about 3 weeks.</p>"]
+    groups = d.get("groups") or {}
+    if not groups:
+        saved = d.get("saved") or 0
+        out.append(f"<p class='plain'>{saved} brackets saved, none graded yet.</p></div>" if saved
+                   else "<p class='plain'>Nothing saved yet. The first prices are saved after 8 AM.</p></div>")
+        return "".join(out)
+    out.append("<div class='list'>")
+    for (label, hour), b in sorted(groups.items(), key=lambda kv: (kv[0][0].startswith("Kalshi"), kv[0])):
+        when = "8 AM" if hour == 8 else ("noon" if hour == 12 else f"{hour}:00")
+        out.append(f"<div class='vrow'><span class='prm'><span class='prt'>{E(label)} · {when}</span>"
+                   f"<span class='prsub'>Won {b['won']} of {b['n']} · {b['pnl'] / b['n'] * 100:+.1f}¢ a share</span></span>"
+                   f"<span class='prr'><b class='{'won' if b['pnl'] >= 0 else 'lost'}'>{_money(b['pnl'])}</b>"
+                   "<span class='prsub'>total</span></span></div>")
+    out.append(f"</div><p class='muted'>Over {d.get('days') or 0} day{'s' if d.get('days') != 1 else ''}"
+               + (f" · {d['waiting']} practice picks waiting on today's high" if d.get("waiting") else "")
+               + ".</p></div>")
+    return "".join(out)
+
+
 def render_safer_practice(g, cfg):
     """Record: the safer-line test. Each No prop pick is also logged at the next safer line on
     the same player and stat, 1 share each after the fee, so the two can be compared."""
@@ -3014,6 +3054,13 @@ def _practice_headline(name, g):
     elif name == "hourly":
         d = g.get("hourlyp") or {}
         n, pnl = d.get("n") or 0, d.get("pnl") or 0
+    elif name == "wx":
+        d = g.get("wxp") or {}
+        rows = [x for (lab, _), x in (d.get("groups") or {}).items() if not lab.startswith("Kalshi")]
+        n, pnl = sum(x["n"] for x in rows), sum(x["pnl"] for x in rows)
+        if not n:
+            return (f"Saving prices · {d.get('saved') or 0} brackets saved, none graded yet" if d.get("saved")
+                    else "Starts saving at 8 AM")
     elif name == "sure5":
         d = g.get("sure5") or {}
         n, pnl = d.get("n") or 0, d.get("pnl") or 0
@@ -3211,7 +3258,7 @@ def render_practice(g, cfg):
     # each, tap to open, so six long cards don't bury them.
     tests = []
     for name, fn in (("cut", render_cut_practice), ("safer", render_safer_practice),
-                     ("waiting", render_waiting_practice), ("hourly", render_hourly_practice),
+                     ("waiting", render_waiting_practice), ("hourly", render_hourly_practice), ("wx", render_wx_practice),
                      ("sure5", render_sure5_practice), ("pinnacle", render_pinnacle_practice),
                      ("polymarket", render_polymarket_practice), ("ingame", render_ingame_practice)):
         try:
