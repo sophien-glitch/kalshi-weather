@@ -163,7 +163,7 @@ def run_combos(up, run_id):
             else:
                 s = f"The {n} legs' own Kalshi prices put this combo at {about(1 - prob)} to hit, so No wins {about(prob)} of the time"
             return (s + f". Kalshi sells {side.title()} at {price * 100:.0f}¢. After the {fee * 100:.1f}¢ "
-                    f"fee, that's about {ev_c:.1f}¢ expected gain per contract. The legs are from "
+                    f"fee, that's about {ev_c:.1f}¢ expected gain a share. The legs are from "
                     "different games, so multiplying their chances is fair, but leg prices move "
                     "fast: check them before trusting this.")
 

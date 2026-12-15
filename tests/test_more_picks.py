@@ -152,7 +152,7 @@ class PageOrder(unittest.TestCase):
         self.assertLess(page.index("id='mine'"), c)
         self.assertNotIn("data-tab='combos'", page)   # Dec 15: combos are a part of Picks now
         self.assertIn("Did the likely ones win?", page)
-        self.assertIn("Is the app working?", page)
+        self.assertIn("Your real money first", page)
         self.assertIn("Yes prop picks are practice only", page)   # Yes props stay hidden; weather shows again
         self.assertIn("class='tabs'", page)
         self.assertIn("/api/prices", page)

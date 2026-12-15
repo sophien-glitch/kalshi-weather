@@ -10,33 +10,33 @@ import json
 from html import escape as E
 
 GD_CSS = """
-#gameday .gsub{color:var(--mute);font-size:14px;margin:2px 0 10px}
+#gameday .gsub{color:var(--mute);font-size:15px;margin:2px 0 10px}
 #gameday .gstamp{font-size:12px;color:var(--mute);margin:0 0 8px}
 #gameday .gstamp.on{color:var(--good)}#gameday .gstamp.old{color:var(--warn)}
 #gameday .gsum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
 #gameday .gsum div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;box-shadow:var(--shadow)}
-#gameday .gsum b{display:block;font-size:20px}#gameday .gsum span{font-size:12px;color:var(--mute)}
+#gameday .gsum b{display:block;font-size:18px}#gameday .gsum span{font-size:12px;color:var(--mute)}
 #gameday .gsum .g b{color:var(--good)}#gameday .gsum .w b{color:var(--warn)}#gameday .gsum .r b{color:var(--bad)}
 #gameday .gwatch{background:var(--warnbg);color:var(--warn);border-radius:14px;padding:12px 14px;margin:14px 0}
 #gameday .gwatch h3{font-size:15px;margin:0 0 6px}
-#gameday .gwatch ul{margin:0;padding-left:18px;font-size:14px}#gameday .gwatch li+li{margin-top:4px}
-#gameday h3.gh{font-size:18px;margin:24px 0 6px}#gameday h3.gh .n{color:var(--mute);font-weight:500;font-size:14px;margin-left:6px}
+#gameday .gwatch ul{margin:0;padding-left:18px;font-size:15px}#gameday .gwatch li+li{margin-top:4px}
+#gameday h3.gh{font-size:18px;margin:24px 0 6px}#gameday h3.gh .n{color:var(--mute);font-weight:500;font-size:15px;margin-left:6px}
 #gameday .gcard{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin:10px 0;box-shadow:var(--shadow)}
 #gameday .gcard.hot{border-color:var(--warn)}
 #gameday .ghead{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
-#gameday .gchip{display:inline-flex;background:var(--accentbg);color:var(--accent);border-radius:999px;padding:3px 10px;font-size:13px;font-weight:650}
-#gameday .gclock{font-size:14px;font-weight:700;color:var(--bad)}#gameday .gclock.later{color:var(--mute);font-weight:600}
+#gameday .gchip{display:inline-flex;background:var(--accentbg);color:var(--accent);border-radius:999px;padding:3px 10px;font-size:12px;font-weight:650}
+#gameday .gclock{font-size:15px;font-weight:700;color:var(--bad)}#gameday .gclock.later{color:var(--mute);font-weight:600}
 #gameday .ghead .gline{flex:1;min-width:0;font-size:15px;font-weight:650}
 #gameday .ghead .gline b{font-weight:800;margin:0 3px}#gameday .ghead .gline .trail{color:var(--mute)}
 #gameday .glive{color:var(--bad);font-size:12px;font-weight:800;letter-spacing:.06em;white-space:nowrap}
 #gameday .glive::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--bad);margin-right:5px;vertical-align:1px}
-#gameday .gball{font-size:13px;font-weight:650;color:var(--warn);margin:4px 0 0}
-#gameday .glast{font-size:13px;color:var(--mute);margin:4px 0 0}
+#gameday .gball{font-size:12px;font-weight:650;color:var(--warn);margin:4px 0 0}
+#gameday .glast{font-size:12px;color:var(--mute);margin:4px 0 0}
 #gameday .gbet{padding:12px 0 6px;border-top:1px solid var(--line);margin-top:10px}#gameday .gbet+.gbet{margin-top:0}
 #gameday .gbl{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
 #gameday .gval{flex:none;text-align:right;line-height:1.25}#gameday .gval .ls{display:block;font-size:15px}
 #gameday .gval .lgain{display:block;font-size:15px}#gameday .gval .lgain .won,#gameday .gval .lgain .lost{font-weight:750}
-#gameday .gsub{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;font-size:13px;color:var(--mute);margin:3px 0 0}
+#gameday .gsub{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;font-size:12px;color:var(--mute);margin:3px 0 0}
 #gameday .gname{font-weight:650;font-size:15px;min-width:0}
 #gameday .gside{display:inline-block;border-radius:7px;padding:1px 7px;font-size:12px;font-weight:800;margin-right:6px}
 #gameday .gside.yes{background:var(--goodbg);color:var(--good)}#gameday .gside.no{background:var(--badbg);color:var(--bad)}
@@ -53,28 +53,28 @@ GD_CSS = """
 #gameday .gscale span{position:absolute;top:0;white-space:nowrap}#gameday .gscale .z{left:0}#gameday .gscale .end{right:0}
 #gameday .gscale .now{transform:translateX(-50%);color:var(--ink);font-weight:700}
 #gameday .gscale .now.atz{transform:none}#gameday .gscale .now.ate{transform:translateX(-100%)}
-#gameday .gplain{font-size:14px;color:var(--mute);margin:4px 0 0}
-#gameday .gp{font-size:13px;font-weight:650;color:var(--warn);margin:6px 0 0}
-#gameday .glegs{list-style:none;margin:8px 0 0;padding:0;font-size:14px}
+#gameday .gplain{font-size:15px;color:var(--mute);margin:4px 0 0}
+#gameday .gp{font-size:12px;font-weight:650;color:var(--warn);margin:6px 0 0}
+#gameday .glegs{list-style:none;margin:8px 0 0;padding:0;font-size:15px}
 #gameday .glegs li{display:flex;justify-content:space-between;gap:8px;padding:5px 0}#gameday .glegs li+li{border-top:1px dashed var(--line)}
-#gameday .glegend{display:grid;gap:6px;font-size:13px;color:var(--mute);margin:8px 0 4px}
+#gameday .glegend{display:grid;gap:6px;font-size:12px;color:var(--mute);margin:8px 0 4px}
 #gameday .glegend div{display:flex;gap:8px;align-items:baseline}#gameday .glegend .gst{min-width:84px;text-align:center}
 #gameday .gsumline{font-size:15px;color:var(--mute);margin:6px 0 4px}#gameday .gsumline .w{color:var(--warn);font-weight:650}#gameday .gsumline .r{color:var(--bad);font-weight:650}
 #gameday details.gbet{background:none;border:0;border-top:1px solid var(--line);border-radius:0;margin:10px 0 0;padding:12px 0 4px;box-shadow:none}
 #gameday details.gbet>summary{padding-right:26px;min-height:0;font-weight:400}#gameday details.gbet>summary::after{top:22px;margin-top:0}
-#gameday .gname{font-size:16px;font-weight:650}
-#gameday .gsw{flex:none;font-size:14px;font-weight:750;white-space:nowrap}
+#gameday .gname{font-size:15px;font-weight:650}
+#gameday .gsw{flex:none;font-size:15px;font-weight:750;white-space:nowrap}
 #gameday .gsw.ok,#gameday .gsw.won{color:var(--good)}#gameday .gsw.close{color:var(--warn)}#gameday .gsw.bad,#gameday .gsw.lost{color:var(--bad)}
 #gameday .gsw.wait,#gameday .gsw.early{color:var(--mute)}
 #gameday .gtiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:10px 0 2px}
 #gameday .gt{background:var(--bg);border-radius:12px;padding:8px 10px}#gameday .gt>span{display:block;font-size:12px;color:var(--mute)}
-#gameday .gt>b{font-size:20px}#gameday .gt .gval{text-align:left}#gameday .gt .gval .ls{font-size:17px;font-weight:700}
-#gameday .gt .gval .lgain{font-size:14px}
-#gameday .gbody{padding:4px 0 6px}#gameday .gpr{margin:8px 0 0;font-size:13px;color:var(--mute)}
+#gameday .gt>b{font-size:18px}#gameday .gt .gval{text-align:left}#gameday .gt .gval .ls{font-size:18px;font-weight:700}
+#gameday .gt .gval .lgain{font-size:15px}
+#gameday .gbody{padding:4px 0 6px}#gameday .gpr{margin:8px 0 0;font-size:12px;color:var(--mute)}
 #gameday .gspark{display:block;width:100%;height:48px}#gameday .gspark path{fill:none;stroke:var(--accent);stroke-width:2}
 #gameday details.gcalm{background:none;border:0;padding:0;margin:18px 0 0;box-shadow:none}#gameday details.gcalm>summary{font-size:18px;font-weight:700;padding:6px 30px 6px 0}
-#gameday details.ghow summary{cursor:pointer;color:var(--accent);font-weight:600;min-height:44px;display:flex;align-items:center;font-size:14px}
-@media (max-width:380px){#gameday .gsum b{font-size:18px}#gameday .ghead .gline{font-size:14px}}
+#gameday details.ghow summary{cursor:pointer;color:var(--accent);font-weight:600;min-height:44px;display:flex;align-items:center;font-size:15px}
+@media (max-width:380px){#gameday .gsum b{font-size:18px}#gameday .ghead .gline{font-size:15px}}
 """
 
 LEGEND = (("ok", "Looking good", "On track to win if the game keeps going like this."),

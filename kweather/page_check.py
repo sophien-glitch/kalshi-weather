@@ -1,42 +1,32 @@
 """Page check (Dec 14, her ask: "Do we need to build regression tests?"): after the page is
 built, check it doesn't disagree with itself. Runs on every update and in the tests:
 
-1. Every kind of pick on Bet now has its own row on Record (What to trust).
-2. A pick card's "Behind lately" tag and its Record row agree.
-3. The shares on a pick card match the shares its Record row says.
-4. Every combo Build your own shows is logged as practice, so Record counts it.
+1. Every kind of pick on Bet now has its own row on Record (Practice, Kinds on Bet now).
+2. A pick card's tag (Ahead, Behind, Your call, Too new to judge) and its Record row agree.
+3. The shares on a pick card match the shares its Record row says; only Ahead kinds get more
+   than 1 (Dec 15, her rule: 100+ Bet now picks in 3 weeks, up after fees).
+4. No practice-only pick sits on Bet now (Dec 15).
+5. Every combo Build your own shows is logged as practice, so Record counts it.
 
 Problems print in the run log by kind only (like "NBA threes No"), never her bets.
 """
 import re
 
 
-def _record_key(c, record):
-    """The Record row a card belongs under, or None when Record has none."""
+def _key(c):
+    """The Record row a card belongs under (learning.pick_group)."""
+    if c.get("tier") in ("smaller", "eight"):
+        return f"tier|{c['tier']}"
     if c["category"] == "weather":
-        return "weather" if "weather" in record else None
+        return "weather"
     if c["category"] == "sports":
-        own = f"sports|{c['series']}"
-        return own if own in record else ("sports|OTHER" if "sports|OTHER" in record else
-                                          ("sports" if "sports" in record else None))
-    if c["category"] == "props":
-        own = f"props|{c['series']}|{c['side']}"
-        if own in record:
-            return own
-        other = f"props|OTHER|{c['side']}"
-        if other in record:
-            return other
-        return f"props-{c['side']}" if f"props-{c['side']}" in record else None
-    return c["category"] if c["category"] in record else None
+        return f"sports|{c['series']}"
+    return f"props|{c['series']}|{c['side']}"
 
 
 def _name(c):
     from .learning import kind_name
-    if c["category"] == "sports":
-        return kind_name(f"sports|{c['series']}")
-    if c["category"] == "props":
-        return kind_name(f"props|{c['series']}|{c['side']}")
-    return c["category"]
+    return kind_name(_key(c))
 
 
 def check(g, db=None):
@@ -46,29 +36,35 @@ def check(g, db=None):
     problems = []
     seen = set()
     for c in cards:
-        if c["pane"] != "now" or c["card"] != "pick" or c["category"] not in ("props", "sports", "weather"):
+        if c["pane"] != "now" or c["category"] not in ("props", "sports", "weather"):
             continue
-        key = _record_key(c, record)
         name = _name(c)
-        if key is None:
+        if c.get("practice") and c["card"] in ("pick", "small", "likely"):
+            if ("practice", name) not in seen:
+                problems.append(f"{name} is practice only but shows on Bet now")
+                seen.add(("practice", name))
+            continue
+        if c["card"] != "pick":
+            continue
+        key = _key(c)
+        if key not in record:
             if name not in seen:
                 problems.append(f"{name} is on Bet now but has no row on Record")
                 seen.add(name)
             continue
         verdict = record[key]
-        own_row = "OTHER" not in key and "|" in key
-        if own_row and c.get("weak") != verdict.startswith("Behind lately"):
-            problems.append(f"{name}: card {'says' if c.get('weak') else 'does not say'} Behind lately, "
-                            f"Record says '{verdict}'")
+        label = c.get("label") or "Too new to judge"
+        if not verdict.startswith(label):
+            problems.append(f"{name}: card says {label}, Record says '{verdict}'")
         if "n" in c:
-            if c.get("weak") and c["n"] != 1:
-                problems.append(f"{name}: Behind lately but the card says {c['n']} shares")
+            if label != "Ahead" and c["n"] != 1:
+                problems.append(f"{name}: {label} but the card says {c['n']} shares")
             m = re.search(r"(up to )?(\d+) shares?", verdict)
-            if m and own_row:
+            if m:
                 most = int(m.group(2))
                 if c["n"] > most:
                     problems.append(f"{name}: card says {c['n']} shares, Record says {m.group(0)}")
-                elif not m.group(1) and not c.get("other_warn") and not c.get("weak") and c["n"] != most:
+                elif not m.group(1) and not c.get("other_warn") and c["n"] != most:
                     problems.append(f"{name}: card says {c['n']} shares, Record says {m.group(0)}")
     shown = a.get("combos") or []
     if shown and db is not None:

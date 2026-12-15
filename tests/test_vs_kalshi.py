@@ -60,7 +60,7 @@ class Page(unittest.TestCase):
         cfg["picks"]["hidden_kinds"] = []   # this checks the Behind lately tuck-away
         cfg["picks"]["hide_weak_types"] = True
         html = render_picks(g, cfg, date(2026, 11, 22))
-        self.assertIn("Behind lately", html)
+        self.assertIn("Your call", html)
         self.assertIn("hidden: practice only, still tracked", html)
         self.assertIn("Not beating Kalshi", render_vs_kalshi(g))
 

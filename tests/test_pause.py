@@ -132,10 +132,13 @@ class StepUp(unittest.TestCase):
         self.assertEqual(set(proven_types(self.db, cfg)), {("KXNBAPTS", "no")})
 
     def test_rebounds_no_get_one_share(self):
+        # Dec 15, her rule: only kinds that are Ahead (100+ Bet now picks in 3 weeks, up after
+        # fees) get more than 1 share; rebounds No isn't one.
         from kweather.digest import order_plan
         cfg = load_config()
         pk = cfg["picks"]
-        cfg = dict(cfg, picks=dict(pk, order=dict(pk["order"], _proven={("KXNBAREB", "no")})))
+        cfg = dict(cfg, picks=dict(pk, order=dict(pk["order"], _proven={("KXNBAREB", "no")},
+                                                  _kind_ok={"props|KXNBAPTS|no"})))
         p = {"category": "props", "side": "no", "price": 0.60, "ev_cents": 9.0,
              "ticker": "KXNBAREB-26DEC01AAABBB-AAAP1-10"}
         self.assertEqual(order_plan(p, cfg, "pick")[0], 1)

@@ -164,7 +164,7 @@ def gather(db, cfg):
         proven = {}
     try:
         cut = closing.cut_stats(db)
-        cut_back = closing.cut_ready(db, cfg)
+        cut_back = closing.cut_met(db, cfg)
     except Exception:
         cut, cut_back = {}, {}
     try:
@@ -506,14 +506,14 @@ CSS = """
 --line:#2e2e34;--good:#5fd39a;--goodbg:#15302a;--bad:#ff8f86;--badbg:#3a1e1c;--accent:#8fa8ff;--accentbg:#1f2747;
 --bar:#8fa8ff;--mkt:#f2f2f4;--warn:#ffcf66;--warnbg:#3a2f12;--shadow:none}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);
-font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
 main{max-width:600px;margin:0 auto;padding:10px 16px calc(96px + env(safe-area-inset-bottom))}
 body{font-variant-numeric:tabular-nums}[hidden]{display:none!important}
 .top{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 88%,transparent);
 -webkit-backdrop-filter:saturate(1.4) blur(12px);backdrop-filter:saturate(1.4) blur(12px);
 border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top)}
 .topin{max-width:600px;margin:0 auto;padding:10px 16px;display:flex;justify-content:space-between;align-items:center;gap:10px}
-.topin b{font-size:17px;letter-spacing:-.01em}
+.topin b{font-size:18px;letter-spacing:-.01em}
 .brand{display:flex;align-items:center;gap:9px;min-width:0}.brand svg{width:34px;height:34px;flex:none}
 .brand div{display:flex;flex-direction:column;line-height:1.15}.brand small{font-size:12px;color:var(--mute)}
 .live{font-size:12px;font-weight:650;color:var(--mute);background:var(--card);border:1px solid var(--line);
@@ -527,10 +527,10 @@ border-bottom:2px solid var(--mute);transform:rotate(-135deg);transition:transfo
 .dayh.fold{padding-right:46px}.dayh.fold::after{right:24px}.dayh>span:first-child{flex:1}
 .fold.shut::after{transform:rotate(45deg);margin-top:-7px}.fold:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
 .fz2,.fz3,.fzd{display:none!important}
-.foldbar{display:flex;gap:14px;justify-content:flex-start;margin:6px 0 0;font-size:14px;border-top:1px solid var(--line)}
+.foldbar{display:flex;gap:14px;justify-content:flex-start;margin:6px 0 0;font-size:15px;border-top:1px solid var(--line)}
 .tools{display:flex;justify-content:flex-end;margin:2px 0 -6px}
 details.menu{position:relative;background:none;border:0;padding:0;margin:0}
-details.menu>summary{font-size:14px;font-weight:600;color:var(--accent);display:flex;align-items:center;gap:6px;padding:0 24px 0 8px}
+details.menu>summary{font-size:15px;font-weight:600;color:var(--accent);display:flex;align-items:center;gap:6px;padding:0 24px 0 8px}
 details.menu>summary::after{border-color:var(--accent);right:6px}
 .menupop{position:absolute;right:0;top:46px;z-index:15;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,.18);padding:12px 14px 6px;width:250px}
 .menupop .sortbar{margin:0 0 8px}
@@ -540,18 +540,18 @@ section{scroll-margin-top:58px}.sech,.dayh{scroll-margin-top:58px}
 background:color-mix(in srgb,var(--card) 92%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
 border-top:1px solid var(--line);padding:4px 6px calc(4px + env(safe-area-inset-bottom))}
 .tabs a{flex:1;max-width:120px;min-height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;
-gap:2px;text-decoration:none;color:var(--mute);font-size:11px;font-weight:650;border-radius:12px}
+gap:2px;text-decoration:none;color:var(--mute);font-size:12px;font-weight:650;border-radius:12px}
 .tabs svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .tabs a.cur{color:var(--accent)}
 .dayh{position:sticky;top:50px;z-index:5;display:flex;justify-content:space-between;align-items:baseline;gap:8px;
 background:var(--bg);margin:18px -16px 0;padding:8px 16px 6px;font-size:18px}
-.dsub{color:var(--mute);font-weight:500;font-size:14px}.dcount{color:var(--mute);font-weight:500;font-size:13px;white-space:nowrap}
-.sech{font-size:17px;margin:28px 0 4px}
+.dsub{color:var(--mute);font-weight:500;font-size:15px}.dcount{color:var(--mute);font-weight:500;font-size:12px;white-space:nowrap}
+.sech{font-size:18px;margin:28px 0 4px}
 .newb{display:inline-block;background:var(--accent);color:var(--card);border-radius:999px;padding:2px 8px;
-font-size:11px;font-weight:800;letter-spacing:.03em;text-transform:uppercase;margin-left:6px;vertical-align:1px}
+font-size:12px;font-weight:800;letter-spacing:.03em;text-transform:uppercase;margin-left:6px;vertical-align:1px}
 .chip-ls{background:var(--warnbg);color:var(--warn)}
-.chip-small{background:var(--accentbg);color:var(--accent)}.risk{font-size:14px;color:var(--mute);margin:2px 0 6px}
-.livenote{font-size:13px;color:var(--mute);margin-top:8px}.livenote.bad{color:var(--warn);font-weight:600}
+.chip-small{background:var(--accentbg);color:var(--accent)}.risk{font-size:15px;color:var(--mute);margin:2px 0 6px}
+.livenote{font-size:12px;color:var(--mute);margin-top:8px}.livenote.bad{color:var(--warn);font-weight:600}
 .pick.stale{border-color:var(--warn)}.pick.stale .stats,.pick.stale .vs{opacity:.55}
 details>summary{min-height:44px;display:block;padding-top:2px;list-style:none;position:relative;padding-right:30px}
 details>summary::-webkit-details-marker{display:none}
@@ -559,76 +559,76 @@ details>summary::after{content:"";position:absolute;right:8px;top:50%;width:8px;
 details[open]>summary::after{transform:rotate(-135deg);margin-top:-2px}
 details>summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:8px}
 h1{font-size:26px;margin:2px 0 2px;letter-spacing:-.01em}
-h2{font-size:24px;margin:38px 0 4px;letter-spacing:-.02em}main>section>h2:first-child{margin-top:14px}h3{font-size:15px;margin:16px 0 6px}
-.sub{color:var(--mute);font-size:14px;margin:0 0 12px}
-.banner{background:var(--goodbg);color:var(--good);border-radius:12px;padding:10px 12px;font-size:14px;margin:10px 0}
+h2{font-size:26px;margin:38px 0 4px;letter-spacing:-.02em}main>section>h2:first-child{margin-top:14px}h3{font-size:15px;margin:16px 0 6px}
+.sub{color:var(--mute);font-size:15px;margin:0 0 12px}
+.banner{background:var(--goodbg);color:var(--good);border-radius:12px;padding:10px 12px;font-size:15px;margin:10px 0}
 .nav{display:flex;gap:8px;overflow-x:auto;padding:4px 0 2px;margin:10px 0 4px;scrollbar-width:none}
 .nav a{white-space:nowrap;text-decoration:none;color:var(--ink);background:var(--card);border:1px solid var(--line);
-border-radius:999px;padding:6px 12px;font-size:14px;font-weight:550}
+border-radius:999px;padding:6px 12px;font-size:15px;font-weight:550}
 .summary{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
 .summary a{display:block;text-decoration:none;color:var(--ink);background:var(--card);border:1px solid var(--line);
 border-radius:14px;padding:10px;box-shadow:var(--shadow);min-height:64px}
-.summary b{display:block;font-size:20px}.summary span{font-size:12px;color:var(--mute)}
+.summary b{display:block;font-size:18px}.summary span{font-size:12px;color:var(--mute)}
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:12px 0;box-shadow:var(--shadow)}
 .head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 .chip{display:inline-flex;align-items:center;gap:4px;background:var(--accentbg);color:var(--accent);
-border-radius:999px;padding:3px 10px;font-size:13px;font-weight:650}
+border-radius:999px;padding:3px 10px;font-size:12px;font-weight:650}
 .chip-wx{background:#fdeee0;color:#a4510e}
 @media (prefers-color-scheme:dark){.chip-wx{background:#3a2615;color:#ffb57a}}
-.date{font-size:14px;color:var(--mute)}.date b{color:var(--ink)}
+.date{font-size:15px;color:var(--mute)}.date b{color:var(--ink)}
 .matchup{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:12px 0 2px;font-weight:600;font-size:15px}
 .matchup .at{color:var(--mute);font-weight:400;margin:0 2px}
 .logo{width:28px;height:28px;object-fit:contain}
 .logo-wrap .ini{display:none}.logo-wrap.nologo img{display:none}.logo-wrap.nologo .ini{display:inline-flex}
-.ini{width:28px;height:28px;border-radius:50%;background:var(--line);color:var(--ink);font-size:11px;
+.ini{width:28px;height:28px;border-radius:50%;background:var(--line);color:var(--ink);font-size:12px;
 font-weight:700;display:inline-flex;align-items:center;justify-content:center}
-.title{font-size:20px;font-weight:700;margin:10px 0 6px;letter-spacing:-.01em}
+.title{font-size:18px;font-weight:700;margin:10px 0 6px;letter-spacing:-.01em}
 .betline{display:flex;gap:10px;align-items:flex-start}
-.side{flex:none;display:inline-block;border-radius:8px;padding:2px 9px;font-size:13px;font-weight:800;letter-spacing:.02em}
+.side{flex:none;display:inline-block;border-radius:8px;padding:2px 9px;font-size:12px;font-weight:800;letter-spacing:.02em}
 .yes{background:var(--goodbg);color:var(--good)}.no{background:var(--badbg);color:var(--bad)}
 .win{font-size:15px}
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0 6px}.stats.two{grid-template-columns:repeat(2,1fr)}.pill.pquiet{background:none;color:var(--mute);font-weight:500;padding-left:0;padding-right:0}.lims{margin:6px 0 0;padding-left:18px}.lims li{margin:2px 0}.dcount .dc:not([hidden])~.dc:not([hidden])::before{content:' · '}.why .stats{margin-top:8px}
 .stats div{background:var(--bg);border-radius:12px;padding:8px 10px}
-.stats b{display:block;font-size:19px}.stats span{font-size:12px;color:var(--mute)}
+.stats b{display:block;font-size:18px}.stats span{font-size:12px;color:var(--mute)}
 .stats .gain b{color:var(--good)}
 .vs{position:relative;height:10px;background:var(--line);border-radius:5px;margin:10px 0 4px}
 .vs .app{position:absolute;left:0;top:0;bottom:0;background:var(--bar);border-radius:5px}
 .vs .k{position:absolute;top:-4px;bottom:-4px;width:3px;border-radius:2px;background:var(--mkt)}
 .vslegend{display:flex;justify-content:space-between;font-size:12px;color:var(--mute)}
-.caution{background:var(--warnbg);color:var(--warn);border-radius:10px;padding:8px 10px;font-size:14px;margin:10px 0 4px}
-.why{font-size:14px;margin-top:10px;border:0;padding:0;background:none;box-shadow:none}
-.why>summary{color:var(--accent);font-weight:600;font-size:14px;display:inline-block;padding-top:10px}
+.caution{background:var(--warnbg);color:var(--warn);border-radius:10px;padding:8px 10px;font-size:15px;margin:10px 0 4px}
+.why{font-size:15px;margin-top:10px;border:0;padding:0;background:none;box-shadow:none}
+.why>summary{color:var(--accent);font-weight:600;font-size:15px;display:inline-block;padding-top:10px}
 .why>summary::after{border-color:var(--accent)}
 .why p{margin:6px 0 0;color:var(--mute)}
-.nums{display:flex;gap:14px;font-size:14px;color:var(--mute);flex-wrap:wrap}.nums b{color:var(--ink)}
+.nums{display:flex;gap:14px;font-size:15px;color:var(--mute);flex-wrap:wrap}.nums b{color:var(--ink)}
 .gain{color:var(--good);font-weight:700}
-.muted{color:var(--mute);font-size:14px}
+.muted{color:var(--mute);font-size:15px}
 .plain{font-size:15px;margin:6px 0}
-table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:8px 4px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+table{width:100%;border-collapse:collapse;font-size:15px}td,th{padding:8px 4px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
 tr:last-child td{border-bottom:0}
-th{color:var(--mute);font-weight:500;font-size:13px}td.r,th.r{text-align:right}
+th{color:var(--mute);font-weight:500;font-size:12px}td.r,th.r{text-align:right}
 .barwrap{position:relative;height:8px;background:var(--line);border-radius:4px;min-width:70px}
 .barfill{position:absolute;left:0;top:0;bottom:0;background:var(--bar);border-radius:4px}
 .mkt{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--mkt)}
 details{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 16px;margin:12px 0}
 summary{cursor:pointer;font-weight:600}
 .won{color:var(--good);font-weight:650}.lost{color:var(--bad);font-weight:650}
-.verdict{font-size:13px;font-weight:650}.ok{color:var(--good)}.off{color:var(--warn)}
-.foot{color:var(--mute);font-size:13px;margin-top:32px}
+.verdict{font-size:12px;font-weight:650}.ok{color:var(--good)}.off{color:var(--warn)}
+.foot{color:var(--mute);font-size:12px;margin-top:32px}
 .btn{display:inline-block;background:var(--accent);color:#fff;border-radius:10px;padding:8px 14px;
 font-weight:600;text-decoration:none;font-size:15px;margin:4px 0}
 @media (prefers-color-scheme:dark){.btn{color:#121214}}
-.split{font-size:14px;margin:6px 0 2px}.split div{display:flex;justify-content:space-between;padding:3px 0}
+.split{font-size:15px;margin:6px 0 2px}.split div{display:flex;justify-content:space-between;padding:3px 0}
 .tag{font-size:12px;color:var(--accent);font-weight:600}
 .tag-own{color:var(--mute);font-weight:500}
-.sortbar{font-size:14px;color:var(--mute);margin:0 0 12px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
-.sortbar button{font:inherit;font-size:13px;font-weight:600;padding:5px 12px;border-radius:14px;cursor:pointer;
+.sortbar{font-size:15px;color:var(--mute);margin:0 0 12px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.sortbar button{font:inherit;font-size:12px;font-weight:600;padding:5px 12px;border-radius:14px;cursor:pointer;
 border:1px solid var(--line);background:var(--card);color:var(--ink)}
 .sortbar button.on{background:var(--accent);border-color:var(--accent);color:#fff}
-.grp{font-size:14px;font-weight:650;margin:14px 0 8px;display:flex;justify-content:space-between}
+.grp{font-size:15px;font-weight:650;margin:14px 0 8px;display:flex;justify-content:space-between}
 .minerow{margin:10px 0 0}
 .mine{display:inline-block;background:var(--goodbg);color:var(--good);border-radius:999px;padding:2px 10px;
-font-size:13px;font-weight:700}
+font-size:12px;font-weight:700}
 .mine.done{background:var(--line);color:var(--mute)}.mine.other{background:var(--warnbg);color:var(--warn)}
 .mine.wait{background:var(--accentbg);color:var(--accent)}
 .kind{font-size:12px;color:var(--mute);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
@@ -637,23 +637,23 @@ font-size:13px;font-weight:700}
 .legs{margin:4px 0;padding-left:18px}.legs li{margin:3px 0}
 .betrow:last-child{border-bottom:0}.betrow .bl{min-width:0;flex:1}
 .betrow .bh{font-weight:650;font-size:15px;line-height:1.3;margin:2px 0;overflow-wrap:anywhere}
-.betrow .bd{font-size:14px;overflow-wrap:anywhere}.betrow .br{flex:none;text-align:right;max-width:42%;font-size:14px}
-.betrow .br .muted{font-size:13px}
+.betrow .bd{font-size:15px;overflow-wrap:anywhere}.betrow .br{flex:none;text-align:right;max-width:42%;font-size:15px}
+.betrow .br .muted{font-size:12px}
 .pill{display:inline-block;border-radius:999px;padding:1px 9px;font-size:12px;font-weight:700;margin-top:2px}
 .pwon{background:var(--goodbg);color:var(--good)}.plost{background:var(--badbg);color:var(--bad)}
-.psold{background:var(--line);color:var(--mute)}.phold{background:var(--accentbg);color:var(--accent)}.plive{background:var(--accentbg);color:var(--accent)}.ptake{background:var(--warnbg);color:var(--warn)}.chip-weak{background:var(--warnbg);color:var(--warn)}.warnline{background:var(--warnbg);color:var(--warn);border-radius:12px;padding:10px 12px;font-size:14px}.warnline a{color:inherit;font-weight:650}
+.psold{background:var(--line);color:var(--mute)}.phold{background:var(--accentbg);color:var(--accent)}.plive{background:var(--accentbg);color:var(--accent)}.ptake{background:var(--warnbg);color:var(--warn)}.chip-weak{background:var(--warnbg);color:var(--warn)}.warnline{background:var(--warnbg);color:var(--warn);border-radius:12px;padding:10px 12px;font-size:15px}.warnline a{color:inherit;font-weight:650}
 .stats .loss b{color:var(--bad)}
 details.more{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:0 14px;margin:10px 0}
 details.more>summary{color:var(--ink);font-size:15px;font-weight:600;padding:12px 30px 12px 0;min-height:48px}
 details.more[open]{padding-bottom:10px}.card details.more{background:var(--bg);border:0}
 .rangebest td{font-weight:650}
-.mini{font-size:13px;color:var(--mute)}
+.mini{font-size:12px;color:var(--mute)}
 .seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;background:var(--line);border-radius:14px;padding:4px;margin:12px 0}
 .seg button{font:inherit;border:0;border-radius:10px;background:transparent;color:var(--mute);padding:7px 4px;cursor:pointer;
 display:flex;flex-direction:column;align-items:center;line-height:1.2;min-height:44px;justify-content:center}
-.seg button b{font-size:19px;color:var(--ink)}.seg button span{font-size:12px;font-weight:650}
+.seg button b{font-size:18px;color:var(--ink)}.seg button span{font-size:12px;font-weight:650}
 .seg button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
-.seg.slim button{flex-direction:row;gap:6px}.seg.slim button span{font-size:14px}.seg.slim button b{font-size:14px;order:2;color:var(--mute)}
+.seg.slim button{flex-direction:row;gap:6px}.seg.slim button span{font-size:15px}.seg.slim button b{font-size:15px;order:2;color:var(--mute)}
 .seg button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .day.segoff{display:none}
 .sortable,.list{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:0 14px;margin:8px 0;box-shadow:var(--shadow)}
@@ -665,10 +665,10 @@ details.prow:last-child,details.brow:last-child{border-bottom:0}
 .brow>.prs{padding-left:17px}.brow>.prs>.dot{position:absolute;left:0;top:16px}
 .prs::after{right:4px;top:20px}
 .prs::-webkit-details-marker{display:none}
-.prk{font-size:13px;color:var(--mute);font-weight:500}.prl3{font-size:13px;color:var(--mute)}.prl3 .edge{color:var(--good)}.prt .newb{margin-left:6px;padding:0 7px;font-size:10px;vertical-align:2px}
+.prk{font-size:12px;color:var(--mute);font-weight:500}.prl3{font-size:12px;color:var(--mute)}.prl3 .edge{color:var(--good)}.prt .newb{margin-left:6px;padding:0 7px;font-size:12px;vertical-align:2px}
 .prt{font-weight:650;font-size:15px;line-height:1.3;overflow-wrap:anywhere}
-.prsub{font-size:13px;color:var(--mute);font-weight:400}
-.prord{font-size:13px;font-weight:600;color:var(--ink)}.plim{font-size:12px;color:var(--mute)}
+.prsub{font-size:12px;color:var(--mute);font-weight:400}
+.prord{font-size:12px;font-weight:600;color:var(--ink)}.plim{font-size:12px;color:var(--mute)}
 .buyb{display:none;flex-direction:column;align-items:flex-end;line-height:1.3}.buy,.buy.yes,.buy.no{font-size:15px;font-weight:700;background:none}.buy.yes{color:var(--good)}.buy.no{color:var(--bad)}
 .sortable.notbet .buyb{display:flex}.sortable.notbet .sidealt{display:none}
 .prs>.prm>.prk{grid-column:1;grid-row:2}.prs>.prr{grid-row:1/span 2}
@@ -682,46 +682,46 @@ details.prow[data-kb=ahead]::before{background:var(--good)}details.prow[data-kb=
 .pick.stale .edge{color:var(--warn)}.pick.stale .lc{text-decoration:line-through}
 .pbody{padding:2px 0 14px}.pbody .stats{margin-top:10px}
 .flags{display:flex;gap:4px;flex-wrap:wrap;margin-top:3px}.prl3 .flags{display:inline-flex;margin:0 0 0 6px;vertical-align:1px}
-.flag{display:inline-block;font-size:11px;font-weight:750;border-radius:999px;padding:1px 8px}
+.flag{display:inline-block;font-size:12px;font-weight:750;border-radius:999px;padding:1px 8px}
 .flag-small,.flag-have,.flag-early,.flag-add{background:var(--accentbg);color:var(--accent)}.flag-have{background:var(--goodbg);color:var(--good)}
 .flag-ls,.flag-weak,.flag-stop,.flag-drop{background:var(--warnbg);color:var(--warn)}
-.prk .newb{margin-left:6px;padding:0 7px;font-size:10px}
+.prk .newb{margin-left:6px;padding:0 7px;font-size:12px}
 .tgrp{font-size:12px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.04em;padding:12px 0 2px;border-bottom:1px solid var(--line)}
 .tgrp.tgame{color:var(--mute);text-transform:none;letter-spacing:0;font-size:12px;font-weight:650;padding:10px 0 2px}
-.lbl{font-size:17px;font-weight:700;letter-spacing:-.01em;color:var(--ink);margin:26px 2px 8px}
+.lbl{font-size:18px;font-weight:700;letter-spacing:-.01em;color:var(--ink);margin:26px 2px 8px}
 .lbl span{font-weight:500;margin-left:6px;color:var(--mute);font-size:15px}
 .kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
 .kpis div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;box-shadow:var(--shadow)}
-.kpis b{display:block;font-size:22px}.kpis span{font-size:12px;color:var(--mute)}
+.kpis b{display:block;font-size:26px}.kpis span{font-size:12px;color:var(--mute)}
 .dot{width:9px;height:9px;border-radius:50%;flex:none;background:var(--accent)}.dot.own{background:transparent;border:1.5px solid var(--mute)}
-.pill.loud{font-size:13px;padding:4px 11px}.pill.loud.pwon{background:var(--good);color:var(--card)}
+.pill.loud{font-size:12px;padding:4px 11px}.pill.loud.pwon{background:var(--good);color:var(--card)}
 .pill.loud.ptake{background:var(--warn);color:var(--card)}
 .vrow{display:flex;gap:12px;align-items:center;padding:11px 0;border-bottom:1px solid var(--line)}.vrow:last-child{border-bottom:0}
 .vp{flex:none;font-size:12px;font-weight:700;border-radius:999px;padding:4px 10px;white-space:nowrap}
 .vp-good{background:var(--good);color:var(--card)}.vp-bad{background:var(--bad);color:var(--card)}
 .vp-quiet{border:1px solid var(--line);color:var(--mute)}
-.bigtot{display:flex;flex-direction:column;gap:4px}.bigtot b{font-size:32px;line-height:1.1}.bigtot>span:last-child{font-size:14px;color:var(--mute)}
-.vtop{display:flex;flex-direction:column;gap:2px;margin-bottom:10px}.vtop span{font-size:14px;color:var(--mute)}.vtop b{font-size:32px;line-height:1.1}.vtop small{font-size:13px;color:var(--mute)}
+.bigtot{display:flex;flex-direction:column;gap:4px}.bigtot b{font-size:26px;line-height:1.1}.bigtot>span:last-child{font-size:15px;color:var(--mute)}
+.vtop{display:flex;flex-direction:column;gap:2px;margin-bottom:10px}.vtop span{font-size:15px;color:var(--mute)}.vtop b{font-size:26px;line-height:1.1}.vtop small{font-size:12px;color:var(--mute)}
 b.prac,.prac b{color:var(--mute)!important}
-.bigtot>.seensub{font-size:14px;color:var(--mute)}.seensplit{border-top:1px solid var(--line);margin-top:8px;padding-top:6px}.seensplit b{font-size:15px}.seensplit small{color:var(--mute);font-size:13px}
-.allprac{display:flex;justify-content:space-between;align-items:center;gap:12px}.allprac>span{display:flex;flex-direction:column;font-size:14px}.allprac small{color:var(--mute);font-size:13px}.allprac>b{font-size:17px;white-space:nowrap}
-.bars{margin:10px 0}.barrow{margin:8px 0}.barhd{display:flex;justify-content:space-between;font-size:14px}
+.bigtot>.seensub{font-size:15px;color:var(--mute)}.seensplit{border-top:1px solid var(--line);margin-top:8px;padding-top:6px}.seensplit b{font-size:15px}.seensplit small{color:var(--mute);font-size:12px}
+.allprac{display:flex;justify-content:space-between;align-items:center;gap:12px}.allprac>span{display:flex;flex-direction:column;font-size:15px}.allprac small{color:var(--mute);font-size:12px}.allprac>b{font-size:18px;white-space:nowrap}
+.bars{margin:10px 0}.barrow{margin:8px 0}.barhd{display:flex;justify-content:space-between;font-size:15px}
 .hbar{height:6px;background:var(--line);border-radius:3px;margin-top:4px}.hbar span{display:block;height:6px;border-radius:3px}
 .hbar .up{background:var(--good)}.hbar .down{background:var(--bad)}
 .slip{padding:0;overflow:hidden}.sliph{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line)}
 .legn{list-style:none;margin:0;padding:8px 14px}.legn li{display:flex;gap:10px;align-items:center;padding:5px 0}
-.legn .ln{flex:none;width:22px;height:22px;border-radius:50%;background:var(--accentbg);color:var(--accent);font-size:11px;font-weight:700;
-display:flex;align-items:center;justify-content:center}.legn .lt{flex:1;min-width:0;font-size:14px;overflow-wrap:anywhere}
+.legn .ln{flex:none;width:22px;height:22px;border-radius:50%;background:var(--accentbg);color:var(--accent);font-size:12px;font-weight:700;
+display:flex;align-items:center;justify-content:center}.legn .lt{flex:1;min-width:0;font-size:15px;overflow-wrap:anywhere}
 .cells{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line)}
 .cells div{padding:10px 6px;text-align:center;border-right:1px solid var(--line)}.cells div:last-child{border-right:0}
-.cells b{display:block;font-size:17px}.cells b.act{color:var(--good)}.cells span{font-size:11px;color:var(--mute)}
+.cells b{display:block;font-size:18px}.cells b.act{color:var(--good)}.cells span{font-size:12px;color:var(--mute)}
 .sliptail{padding:8px 14px 12px}
 details.fold2{padding:14px 16px}details.fold2>summary{display:flex;flex-direction:column;gap:2px;min-height:0}
-details.fold2>summary span{font-weight:400;font-size:13px;color:var(--mute)}
+details.fold2>summary span{font-weight:400;font-size:12px;color:var(--mute)}
 details.fold2 .card{border:0;box-shadow:none;padding:0;background:none}details.ptests details.fold2{margin:8px 0;background:var(--bg);border:0}
 details.warnline{border:0;margin:8px 0}details.warnline>summary{min-height:0;font-weight:650}details.warnline ul{margin:6px 0 0;padding-left:18px}
-@media (max-width:380px){main{padding:14px 12px 48px}.card{padding:14px}.stats b{font-size:17px}
-.summary b{font-size:18px}td,th{padding:7px 3px}table{font-size:13px}.title{font-size:18px}}
+@media (max-width:380px){main{padding:14px 12px 48px}.card{padding:14px}.stats b{font-size:18px}
+.summary b{font-size:18px}td,th{padding:7px 3px}table{font-size:12px}.title{font-size:18px}}
 """
 
 
@@ -735,19 +735,32 @@ REDESIGN_CSS = """
 #picks .sortable.bytime{background:none;border:0;box-shadow:none;padding:0}
 #picks .sortable.bytime>.tgrp{display:flex;flex-direction:column;gap:1px;background:var(--card);border:1px solid var(--line);
 border-bottom:1px solid var(--line);border-radius:16px 16px 0 0;margin:14px 0 0;padding:12px 14px 10px;text-transform:none;letter-spacing:0}
-#picks .sortable.bytime>.tgrp b{font-size:16px;font-weight:700;color:var(--ink)}
-#picks .sortable.bytime>.tgrp span{font-size:13px;font-weight:500;color:var(--mute)}
+#picks .sortable.bytime>.tgrp b{font-size:15px;font-weight:700;color:var(--ink)}
+#picks .sortable.bytime>.tgrp span{font-size:12px;font-weight:500;color:var(--mute)}
 #picks .sortable.bytime>details.prow{background:var(--card);border-left:1px solid var(--line);border-right:1px solid var(--line);padding:0 14px 0 26px}
 #picks .sortable.bytime>details.prow[data-kb]::before{left:12px}
 #picks .sortable.bytime>details.prow.glast{border-bottom:1px solid var(--line);border-radius:0 0 16px 16px;box-shadow:var(--shadow)}
 #picks .sortable.bytime>details.prow[data-gname] .prk{display:none}
-.prt{font-size:16px;font-weight:650}
+.prt{font-size:15px;font-weight:650}
 .prt .newb{font-size:0;width:9px;height:9px;padding:0;margin-left:7px;vertical-align:2px;border-radius:50%}
-.prk{font-size:13px}
-.prl3{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:8px;row-gap:2px;font-size:13px}
-.prl3 .edge{flex-basis:100%;font-size:14px;font-weight:600;white-space:normal}
+.prk{font-size:12px}
+.prl3{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:8px;row-gap:2px;font-size:12px}
+.prl3 .edge{flex-basis:100%;font-size:15px;font-weight:600;white-space:normal}
+details.prow.was .prl3 .edge{color:var(--mute);font-weight:500}
+.ktag{display:inline-block;margin-left:6px;font-size:12px;font-weight:650;border-radius:999px;padding:0 7px;border:1px solid currentColor;line-height:1.5}
+.kt-ahead{color:var(--good)}.kt-behind,.kt-call{color:var(--warn)}.kt-new{color:var(--mute)}
+/* Dec 15 (her audit): one size for every small line, and a row's name never breaks mid-word. */
+small{font-size:12px}
+.vrow>.prm{display:flex;flex-direction:column;flex:1;min-width:0}.vrow>.prm>.prt{overflow-wrap:normal;word-break:normal}
+.vrow>.ktag,.vrow>.vp,.vrow>.prr{flex:none}.prsub.callw{color:var(--warn)}
+.kkeys{display:flex;flex-direction:column;gap:6px;margin:4px 0 14px}.kkey{display:flex;gap:10px;align-items:baseline;font-size:12px;color:var(--mute)}
+.kkey .ktag{flex:none;min-width:112px}
+.lbl2{font-size:12px;font-weight:600;color:var(--mute);margin:12px 0 4px;text-transform:uppercase;letter-spacing:.04em}
+.vtab.lately{width:100%;border-collapse:collapse;font-size:12px}.vtab.lately th,.vtab.lately td{font-size:12px;width:auto}
+.vtab.lately tbody th{font-weight:600;padding-right:8px}.vtab.lately thead th{text-align:right}
+.vdue{font-style:normal;font-size:12px;font-weight:600;color:var(--accent);margin-left:6px;white-space:nowrap}
 .prl3 .flags,.prl3 .fdrop{display:inline-flex;margin:0}
-.prs .flag{background:none!important;padding:0;border-radius:0;font-size:13px;font-weight:650}
+.prs .flag{background:none!important;padding:0;border-radius:0;font-size:12px;font-weight:650}
 body.kwn .prs .flag:not(.top){display:none}
 .prs .flag::before{margin-right:4px}
 .prs .flag-early{color:var(--accent)}.prs .flag-early::before{content:'\\23F2\\FE0E'}
@@ -755,31 +768,31 @@ body.kwn .prs .flag:not(.top){display:none}
 .prs .flag-drop::before{content:'\\2193'}.prs .flag-ls::before,.prs .flag-weak::before,.prs .flag-stop::before{content:'!'}
 .prs .flag-add,.prs .flag-have{color:var(--good)}.prs .flag-add::before,.prs .flag-have::before{content:'\\2713'}
 .prs .flag-small{color:var(--accent)}.prs .flag-small::before{content:'\\2022'}
-.prl3 .fstart{display:inline-flex;margin:0}.sortable.bet .prs .flag-add,.sortable.bet .prs .flag-have{display:none!important}dl.gloss{margin:6px 0;font-size:14px}dl.gloss dt{font-weight:600;margin-top:6px}dl.gloss dd{margin:0 0 0 0;color:var(--mute)}.addrow .prsub{color:var(--good);font-weight:600}.prs .flag-started{color:var(--accent)}.prs .flag-started::before{content:'\\25B6\\FE0E'}
+.prl3 .fstart{display:inline-flex;margin:0}.sortable.bet .prs .flag-add,.sortable.bet .prs .flag-have{display:none!important}dl.gloss{margin:6px 0;font-size:15px}dl.gloss dt{font-weight:600;margin-top:6px}dl.gloss dd{margin:0 0 0 0;color:var(--mute)}.addrow .prsub{color:var(--good);font-weight:600}.prs .flag-started{color:var(--accent)}.prs .flag-started::before{content:'\\25B6\\FE0E'}
 .flag-started{background:var(--accentbg);color:var(--accent)}.pick.inplay .edge{color:var(--mute)}
 .nmore{font-size:12px;color:var(--mute)}
-.allnotes{font-size:13px;color:var(--mute);margin:8px 0 0}
+.allnotes{font-size:12px;color:var(--mute);margin:8px 0 0}
 .buyb{min-width:92px;min-height:44px;justify-content:center;border:1.5px solid var(--line);border-radius:12px;padding:5px 10px;background:var(--card)}
 .buyb.yes{border-color:var(--good)}.buyb.no{border-color:var(--bad)}
-.buyb .prord{font-size:14px}.buyb .plim{font-size:13px;color:var(--ink2)}
+.buyb .prord{font-size:15px}.buyb .plim{font-size:12px;color:var(--ink2)}
 details.prow.wait .buyb{opacity:.45}
-.pbody .prkr{font-size:13px;margin:8px 0 0}
+.pbody .prkr{font-size:12px;margin:8px 0 0}
 /* My bets: the total, then what needs a decision, then what you're holding. */
 .mtot{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin:12px 0;box-shadow:var(--shadow)}
 .mtot .mtop,.mtot .mday{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
-.mtot .mtop span{font-size:14px;color:var(--mute)}.mtot .mtop b{font-size:26px;font-weight:700}
-.mtot .mday{font-size:14px;color:var(--mute);margin-top:2px}.mtot .mday b{font-size:15px}
+.mtot .mtop span{font-size:15px;color:var(--mute)}.mtot .mtop b{font-size:26px;font-weight:700}
+.mtot .mday{font-size:15px;color:var(--mute);margin-top:2px}.mtot .mday b{font-size:15px}
 .actlist{border:1.5px solid var(--warn)}
 details.brow .prr{min-width:96px}details.brow .prr .bnow{font-size:15px;font-weight:600;white-space:nowrap}
-details.brow .prr .lgain{font-size:14px;white-space:nowrap}details.brow .prr .pill{font-size:13px}
-details.brow .prsub{font-size:13px}
-.callwhy{font-size:14px;margin:4px 0 0}.bfacts{grid-template-columns:repeat(3,1fr)}.bfacts b{font-size:16px}
+details.brow .prr .lgain{font-size:15px;white-space:nowrap}details.brow .prr .pill{font-size:12px}
+details.brow .prsub{font-size:12px}
+.callwhy{font-size:15px;margin:4px 0 0}.bfacts{grid-template-columns:repeat(3,1fr)}.bfacts b{font-size:15px}
 .bfacts:has(div:nth-child(2):last-child){grid-template-columns:repeat(2,1fr)}
-#mine .tgrp.tgame{font-size:14px;font-weight:700;color:var(--ink);padding:14px 0 4px}
+#mine .tgrp.tgame{font-size:15px;font-weight:700;color:var(--ink);padding:14px 0 4px}
 /* Combos: the price to pay leads; legs are a checklist with Yes and No in color. */
-.slip .sliph{align-items:flex-start}.slipl{display:flex;flex-direction:column;gap:2px;min-width:0}.slipl b{font-size:16px}
+.slip .sliph{align-items:flex-start}.slipl{display:flex;flex-direction:column;gap:2px;min-width:0}.slipl b{font-size:15px}
 .payb{flex:none;display:flex;flex-direction:column;align-items:flex-end;border:1.5px solid var(--good);border-radius:12px;padding:5px 10px;min-height:44px;justify-content:center}
-.payb b{font-size:16px;color:var(--good);white-space:nowrap}.payb span{font-size:12px;color:var(--mute)}
+.payb b{font-size:15px;color:var(--good);white-space:nowrap}.payb span{font-size:12px;color:var(--mute)}
 .legn{padding:4px 14px}.legn li{padding:0;border-bottom:1px solid var(--line)}.legn li:last-child{border-bottom:0}
 .legn label{display:flex;gap:10px;align-items:center;min-height:48px;padding:6px 0;cursor:pointer;width:100%}
 .legn .lck{flex:none;width:22px;height:22px;margin:0;accent-color:var(--good)}
@@ -793,14 +806,14 @@ details.brow .prsub{font-size:13px}
 .vtab tbody th{text-align:left;font-size:15px;font-weight:600;color:var(--ink)}
 .vtab td{text-align:right;width:31%}.vtab td b{display:block;font-size:18px;font-weight:700}
 .vtab td small{display:block;font-size:12px;color:var(--mute)}
-.vtab tr.vsum th,.vtab tr.vsum td{border-bottom:0;padding-top:11px}.vtab tr.vsum td b{font-size:20px}
+.vtab tr.vsum th,.vtab tr.vsum td{border-bottom:0;padding-top:11px}.vtab tr.vsum td b{font-size:18px}
 .fsum .tcount{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}
 .fsum .tcount b{display:block;font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
 .fsum .tcount span{font-size:12px;color:var(--mute)}
-.fsum .lbl2{font-size:13px;font-weight:600;color:var(--mute);margin:14px 0 4px}
+.fsum .lbl2{font-size:12px;font-weight:600;color:var(--mute);margin:14px 0 4px}
 .nums div{display:flex;justify-content:space-between;align-items:baseline;padding:7px 0;border-bottom:1px solid var(--line)}
 .nums div:last-child{border-bottom:0}.nums span{font-size:15px}.nums small{display:block;font-size:12px;color:var(--mute)}
-.nums b{font-size:17px;font-variant-numeric:tabular-nums;text-align:right;min-width:72px}
+.nums b{font-size:18px;font-variant-numeric:tabular-nums;text-align:right;min-width:72px}
 #record .split div b{font-variant-numeric:tabular-nums;text-align:right;min-width:72px}
 """
 
@@ -903,7 +916,7 @@ def _finished_row(r):
             pill, word = "psold", f"Sold{at}"
     val = ""
     if st in ("won", "lost") and r["city"] and r["settled_value"]:
-        val = f"<div class='muted'>High was {E(str(r['settled_value']))}°</div>"
+        val = f"<div class='muted'>High was {E(_deg(r['settled_value']))}</div>"
     return (f"<div class='betrow'>{_bet_left(r, E(_when(r)))}<div class='br'>"
             f"<b class='{'won' if pnl >= 0 else 'lost'}'>{_money(pnl)}</b><br>"
             f"<span class='pill {pill}'>{E(word)}</span>{val}</div></div>")
@@ -1599,11 +1612,12 @@ function apply(prices){
       var first=el.dataset.first?Number(el.dataset.first):null,od0=q(el,'.prord'),
         need=od0?Number(od0.dataset.drop||3):3,fell=first!=null?Math.round((first-ask)*100):0,low=!!od0&&fell>=need;
       var fd=q(el,'.fdrop');if(fd){fd.hidden=!low;set(fd,'.flag-drop','Price fell '+fell+'¢');}
-      var ev=prob-ask-fee(ask,10),ten=ev*10/ask;
-      set(el,'.lg',money(ten));
-      el.querySelectorAll('.lg').forEach(function(g){g.className='lg '+(ten>=0?'won':'lost');});
-      var ec=ev*100,ecw=(ec>=1?Math.round(ec):ec.toFixed(1))+'¢';
-      set(el,'.le',isWas?(ev>0?'About '+ecw+' ahead now, off the list':'No edge now'):ev>0?'You’d gain about '+ecw+' a share':'no edge now');
+      var ev=prob-ask-fee(ask,10);
+      var ec=ev*100,ecw=(Math.abs(ec)>=1?Math.round(ec):ec.toFixed(1))+'¢';
+      /* Dec 15 (her audit): one unit everywhere, cents a share after the fee. */
+      set(el,'.lg',(ec>=0?'+':'')+ecw);
+      el.querySelectorAll('.lg').forEach(function(g){g.className='lg '+(ec>=0?'won':'lost');});
+      set(el,'.le',isWas?(ev>0?'Dropped off: now about '+ecw+' a share, less than a pick needs':'Dropped off: no edge now'):ev>0?'You’d gain about '+ecw+' a share':'no edge now');
       if(isWas){wasLine(el,ask,ev,prob);return;}
       var od=q(el,'.prord'),limc=null,shn=null;
       if(od){var lc=Math.round(ask*100)-(ec<Number(od.dataset.thin)?Number(od.dataset.under):0);
@@ -1842,7 +1856,7 @@ def is_smaller(p):
 def risk_line(p):
     """What one contract costs and what it pays, in plain cents."""
     cost = round((p["price"] + (p["fee"] or 0)) * 100)
-    return f"Risk {cost}¢ to win {100 - cost}¢ a contract (fee included)"
+    return f"Risk {cost}¢ to win {100 - cost}¢ a share (fee included)"
 
 
 def order_plan(p, cfg, kind, warn=False, thin=False):
@@ -1869,11 +1883,20 @@ def order_plan(p, cfg, kind, warn=False, thin=False):
             n = max(n, int(((cfg.get("picks") or {}).get("step_up") or {}).get("shares", 2)))
         if series in (oc.get("series_shares") or {}):
             n = min(n, int(oc["series_shares"][series]))
+        if series in ((((cfg.get("picks") or {}).get("practice_only") or {}).get("no_series")) or ()):
+            n = 1   # practice-only No series (rebounds, assists) never get more than 1
     else:
         n = int(oc.get("shares", 1))
         if not warn and series in yes_extra:
             # Dec 13: NBA points Yes, the steadiest kind (+4.6c a share over 253 practice picks).
             n = max(n, int(yes_extra[series]))
+    ok = oc.get("_kind_ok")
+    if n > 1 and ok is not None and kind == "pick":
+        # Dec 15, her rule: more than 1 share only for a kind with 100+ finished Bet now picks in
+        # the last 3 weeks that's ahead after fees (learning.kind_health label "Ahead").
+        hk = f"props|{series}|{p['side']}" if p["category"] == "props" else f"{p['category']}|{series}"
+        if hk not in ok:
+            n = 1
     price = round((p["price"] or 0) * 100)
     under = int(oc.get("under_cents", 1)) if (p["ev_cents"] or 0) < float(oc.get("thin_edge_cents", 5)) else 0
     limit = max(1, price - under)
@@ -1881,17 +1904,20 @@ def order_plan(p, cfg, kind, warn=False, thin=False):
     return n, limit, expires
 
 
-SERIES_SHARE_NAMES = {"KXNFLRECYDS": "NFL receiving yards", "KXNFLREC": "NFL receptions", "KXNBAREB": "NBA rebounds", "KXNBAPTS": "NBA points", "KXNBAAST": "NBA assists"}
+SERIES_SHARE_NAMES = {"KXNFLRECYDS": "NFL receiving yards", "KXNFLREC": "NFL receptions", "KXNBAREB": "NBA rebounds", "KXNBAPTS": "NBA points", "KXNBAAST": "NBA assists",
+                      "KXNBA3PT": "NBA threes", "KXNCAAMBGAME": "College basketball winners",
+                      "KXNBAGAME": "NBA game winners"}
 
 
 def _series_shares_note(oc):
     """' (2 on NFL receiving yards, 1 on NBA rebounds, which have lost money or won less often
     than expected)' for the markets listed under picks.order.series_shares, or ''."""
     ss = oc.get("series_shares") or {}
-    bits = [f"{int(n)} on {SERIES_SHARE_NAMES.get(k, k)}" for k, n in ss.items()]
+    bits = [f"{int(n)} on {SERIES_SHARE_NAMES.get(k, k)} No" for k, n in ss.items()]
     if not bits:
         return ""
-    return f" ({', '.join(bits)}, which have done worse than the app expected)"
+    return f" ({', '.join(bits)}, which has done worse than the app expected)" if len(bits) == 1 else \
+        f" ({', '.join(bits)}, which have done worse than the app expected)"
 
 
 def _coin_flip_note(cfg):
@@ -2007,29 +2033,62 @@ def is_weak(p, weak):
     """True when this pick's kind is in weak (from weak_kinds)."""
     if not weak:
         return False
-    from .learning import health_kind
+    from .learning import pick_group
     try:
-        return health_kind(p) in weak
+        return pick_group(p) in weak
     except (KeyError, IndexError, TypeError):
         return False
 
 
 def kind_record(g, p):
-    """This pick's kind's last-3-weeks record (learning.kind_health stats), or None."""
-    from .learning import health_kind
+    """This pick's kind's last-3-weeks record (learning.kind_health stats), or None. Smaller
+    bets and picks from 8c go by their own group's record."""
+    from .learning import kind_name, pick_group
+    health = g.get("kind_health") or {}
     try:
-        return (g.get("kind_health") or {}).get(health_kind(p))
+        k = pick_group(p)
     except (KeyError, IndexError, TypeError):
         return None
+    if k in health:
+        return health[k]
+    if not health:
+        return None
+    # Dec 15: a kind with no finished picks in 3 weeks still gets its tag.
+    return {"name": kind_name(k), "n": 0, "won": 0, "pnl": 0.0, "avg_cents": 0.0, "label": "Too new to judge",
+            "behind": False}
+
+
+RULE_WORDS = {"Ahead": "Ahead after fees with 100+ picks.",
+              "Behind": "Behind after fees with 100+ picks.",
+              "Your call": "Behind after 100+ picks, so your rule says practice. It stays on Bet now until you decide."}
 
 
 def kind_record_words(st):
-    """'NBA points Yes, last 3 weeks: won 131 of 150, +3.8¢ a share' (1 share, after the fee)."""
+    """'Its kind so far (NBA points Yes, last 3 weeks): won 231 of 260, +6.6¢ a share. Ahead after
+    fees with 100+ picks.' (1 share, after the fee). Dec 15: labels follow her rule (100 picks in 3
+    weeks, ahead after fees), one pick set per kind (learning.kind_health)."""
     if not st or not st.get("n"):
         return ""
-    few = " (few picks so far)" if st["n"] < 30 else ""
-    return (f"{st['name']}, last 3 weeks: won {st['won']} of {st['n']}, "
-            f"{st['avg_cents']:+.1f}¢ a share{few}")
+    lab = st.get("label")
+    if lab == "Too new to judge" or (lab is None and st["n"] < 100):
+        tail = f"Too new to judge: {max(0, 100 - st['n'])} more picks to reach 100."
+    elif lab == "Your call" and not st.get("live", True):
+        tail = "Ahead after 100+ picks, so your rule says it could come back. Your call."
+    else:
+        tail = RULE_WORDS.get(lab, "")
+    return (f"Its kind so far ({st['name']}, last 3 weeks): won {st['won']} of {st['n']}, "
+            f"{_sc(st['avg_cents'])} a share. {tail}").strip()
+
+
+KIND_TAG = {"Ahead": "ahead", "Behind": "behind", "Your call": "call", "Too new to judge": "new"}
+
+
+def _kind_tag(st):
+    """The kind's standing as one small tag on a pick row (Dec 15: one label set)."""
+    lab = (st or {}).get("label") or ("Too new to judge" if st else None)
+    if not lab:
+        return ""
+    return f"<span class='ktag kt-{KIND_TAG.get(lab, 'new')}'>{E(lab)}</span>"
 
 
 def big_gap(p, cfg):
@@ -2156,12 +2215,8 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
         flags.append(("have", "Still a pick"))
     elif kind in ("pick", "small", "likely") and _held_other_line(mine, p):
         flags.append(("have", "You have this at another line"))
-    if kind in ("small", "likely"):
-        flags.append(("small", "Go small"))
     if long_shot:
         flags.append(("ls", "Long shot"))
-    if weak:
-        flags.append(("weak", "Behind lately"))
     flag_html = "".join(f"<span class='flag flag-{c}'>{E(t)}</span>" for c, t in flags)
     until = early_until(p, cfg, start_ms) if kind in ("pick", "small") and not held else None
     if until and datetime.now(timezone.utc).timestamp() * 1000 < until:
@@ -2181,6 +2236,9 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
         # 1-share rule on or take it off as Kalshi's price moves between updates.
         n_base = order_plan(p, cfg, kind, warn, thin)[0]
         n, limit, expires = order_plan(p, cfg, kind, warn or bool(fell), thin)
+        if kind in ("small", "likely") and n_base <= 1:
+            # Dec 15 (her audit): "Go small" only where the pick asks for 1 share.
+            flag_html += "<span class='flag flag-small'>Go small</span>"
         if audit is not None:
             audit.update(n=n_base, weak=bool(weak), other_warn=bool(long_shot or big_gap(p, cfg)), thin=thin)
         have_n = _held_count(mine, p)
@@ -2203,6 +2261,15 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
                  f" data-under='{int(oc.get('under_cents', 1))}'"
                  f" data-thin='{float(oc.get('thin_edge_cents', 5)):g}'>"
                  f"{n} share{'' if n == 1 else 's'}</span><span class='plim'>pay up to {limit}¢</span>")
+    if kind in ("pick", "small", "likely") and _practice_now(p, cfg):
+        # Dec 15 (her audit): a practice-only pick (one you hold, or one in Record's practice list)
+        # never shows a Buy box or Add more: nothing to buy here.
+        order = ""
+        hn = _held_count(mine, p)
+        action = (f"Practice only now · don't buy more · you have {hn:g}" if hn
+                  else "Practice only · nothing to buy")
+        import re as _re
+        flag_html = _re.sub(r"<span class='flag flag-add'[^>]*>.*?</span>", "", flag_html)
     # Dec 14, on her yes: a color bar on the left says how this kind of pick has done lately, and
     # the right side says what to do in words (Buy Yes, 2 shares, pay up to 82¢).
     h = [f"<details class='pick prow{' was' if dropped else ''}'{_live_attrs(p, 'pick')} data-new='{new}'"
@@ -2213,8 +2280,8 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
          f"<span class='prt'>{E(d['title'])}<span class='newb'{'' if new else ' hidden'}>New</span></span>"
          # Dec 14 redesign, on her yes: the row is the pick, the gain and one note. The sport and
          # time sit in the game's header, the app vs Kalshi chances and the kind's record in the open card.
-         f"<span class='prk'>{_kind_short(p, when)}</span>"
-         f"<span class='prl3'><span class='edge le'>{E(action) if action else _edge_words(p['ev_cents'])}</span>"
+         f"<span class='prk'>{_kind_short(p, when)}{_kind_tag(kind_rec) if not dropped else ''}</span>"
+         f"<span class='prl3'><span class='edge le'>{E(action) if action else (_dropped_words(p['ev_cents']) if dropped else _edge_words(p['ev_cents']))}</span>"
          + (f"<span class='flags'>{flag_html}</span>" if flag_html else "")
          + drop_html + "<span class='flags fstart' hidden><span class='flag flag-started'></span></span>"
          "<span class='nmore' hidden></span></span>"
@@ -2240,15 +2307,20 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
     h.append(f"<div class='betline'><span class='side {side}'>BET {side.upper()}</span>"
              f"<span class='win'>{E(d['win'])}</span></div>")
     h.append(f"<div class='risk'>{risk_line(p)}</div>")
-    ten = (p["ev_cents"] / 100) * (10 / p["price"]) if p["price"] else 0
+    evc = float(p["ev_cents"] or 0)
     # Dec 14 (UX, on her yes): an open card shows what you need to place it (who, what wins, risk,
     # the two chances and any warning). The rest sits under More detail (Hick's Law).
     h.append("<div class='stats two'>"
              f"<div><b>{_pct(p['prob'])}</b><span>App's chance</span></div>"
              f"<div><b class='lp'>{_pct(p['price'])}</b><span>Kalshi's chance (<span class='lc'>{_c(p['price'])}</span>)</span></div></div>")
+    if not dropped and (p["ev_cents"] or 0) > 0:
+        ev = float(p["ev_cents"])
+        h.append(f"<p class='prkr'>This pick: the app expects about {ev:.0f}¢ a share after the fee.</p>"
+                 if ev >= 1 else f"<p class='prkr'>This pick: the app expects about {ev:.1f}¢ a share after the fee.</p>")
     if kind_record_words(kind_rec) and not dropped:
         h.append(f"<p class='prkr{' behind' if weak else ''}'>{E(kind_record_words(kind_rec))}</p>")
-    more = [f"<div class='stats two'><div class='gain'><b class='lg'>{_money(ten)}</b><span>Expected gain on $10</span></div></div>",
+    more = [f"<div class='stats two'><div class='gain'><b class='lg {'won' if evc >= 0 else 'lost'}'>{evc:+.1f}¢</b>"
+            "<span>Expected gain a share, after the fee</span></div></div>",
             f"<div class='vs'><span class='app' style='width:{p['prob'] * 100:.0f}%'></span>"
             f"<span class='k' style='left:{min(p['price'], 0.99) * 100:.0f}%'></span></div>"
             "<div class='vslegend'><span>Bar: the app</span><span>Line: Kalshi</span></div>"]
@@ -2297,7 +2369,7 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
         h.append(f"<p>Practice bet logged {lt.strftime('%a')} "
                  f"{lt.strftime('%I:%M %p').lstrip('0')} at {_c(p['logged_price'])}.</p>")
     elif "logged_run" in keys:
-        h.append(f"<p>Logged as a practice bet ({int(cfg['picks']['paper_stake'])} contracts).</p>")
+        h.append("<p>Graded as practice on Record, 1 share, after the fee.</p>")
     h.append("</details>")
     h.append("</div></details>")
     return "".join(h)
@@ -2347,8 +2419,30 @@ def _waiting_now(p, cfg):
     ask = p["m_yes_ask"] if p["side"] == "yes" else p["m_no_ask"]
     if bid is None and ask is None:
         return None, None
+    if _book_empty(bid, ask):
+        # Dec 15 (her audit): a market nobody is quoting has no price. Its middle (50c) is not a
+        # price, and 63 such picks made Still waiting look $161.90 behind.
+        return None, None
     now = (bid + ask) / 2 if bid is not None and ask is not None else (bid if bid is not None else ask)
-    return round((p["stake"] or 0) * (now - p["price"]), 2), now
+    return round(now - p["price"], 4), now
+
+
+def _book_empty(bid, ask):
+    """True when nobody is buying or selling: no bid (or 0) and no ask (or 100c)."""
+    return (bid is None or bid <= 0.005) and (ask is None or ask >= 0.995)
+
+
+def _waiting_over(p, today):
+    """True for a waiting pick whose game or day is over but Kalshi hasn't settled it yet: its
+    book is empty and its settle day is today or past (Dec 15, her audit)."""
+    if p["m_result"] in ("yes", "no"):
+        return False
+    bid = p["m_yes_bid"] if p["side"] == "yes" else p["m_no_bid"]
+    ask = p["m_yes_ask"] if p["side"] == "yes" else p["m_no_ask"]
+    if not _book_empty(bid, ask):
+        return False
+    d, _ = _settle_word(p, today)
+    return d is None or d <= today
 
 
 def _own_by_price(b):
@@ -2421,7 +2515,9 @@ def _record_mine(g, cfg):
     if not fin:
         return ""
     out = ["<div class='card'>"
-           f"<p class='plain'>You bet <b>{len(took)}</b> of the <b>{len(fin)}</b> finished picks.</p>"]
+           f"<p class='plain'>You bet <b>{len(took)}</b> of the app's <b>{len(fin)}</b> finished picks."
+           + (f" Some you bet more than once, so that's <b>{f['n']}</b> bets." if f.get("n", 0) > len(took)
+              else "") + "</p>"]
     if f.get("n") or o.get("n"):
         out.append("<div class='split'>")
         if f.get("n"):
@@ -2444,13 +2540,21 @@ def render_waiting(g, cfg, today):
     if not rows:
         return ""
     mine = g.get("mine") or {}
-    ahead = behind = unpriced = 0
+    ahead = behind = unpriced = over = 0
     total = 0.0
     by_day = defaultdict(int)
     lines = []
     for p in rows:
         gain, now = _waiting_now(p, cfg)
         d, word = _settle_word(p, today)
+        if _waiting_over(p, today):
+            over += 1
+            state = "<span class='pill psold'>Over, waiting for Kalshi</span>"
+            d_ = describe(p, _stations(cfg))
+            lines.append(f"<div class='betrow'><div class='bl'><div class='bh'>{E(d_['title'])}</div>"
+                         f"<div class='mini'>Bet {p['side'].upper()} · over, Kalshi settles it next</div></div>"
+                         f"<div class='br'>{state}</div></div>")
+            continue
         by_day[word if d is not None and (d - today).days <= 1 else "later"] += 1
         if gain is None and now is None:
             unpriced += 1
@@ -2473,21 +2577,28 @@ def render_waiting(g, cfg, today):
                      f"<div class='mini'>Bet {p['side'].upper()} · decided {E(word)}</div>{you}</div>"
                      f"<div class='br'>{state}</div></div>")
     held = sum(1 for p in rows if (mine.get((p["ticker"], p["side"])) or {}).get("open"))
-    soon = [f"{by_day[w]} {w}" for w in ("any time now", "today", "tomorrow") if by_day.get(w)]
-    out = [f"<h3>The {len(rows)} still waiting</h3>"
-           f"<p class='plain'>Right now <b>{ahead}</b> look ahead and <b>{behind}</b> look behind"
-           + (f" ({unpriced} have no price yet)" if unpriced else "")
-           + f": since the app logged them, Kalshi's prices have moved <b class='{'won' if total >= 0 else 'lost'}'>"
-           f"{'up' if total >= 0 else 'down'} {_money(total)[1:]}</b> in total. That's only a sign; each "
-           "pick still pays all or nothing at the end.</p>"]
-    if soon:
-        out.append(f"<p class='muted'>Results due: {', '.join(soon)}"
+    soon = [f"{by_day[w]} {'decide ' if w in ('today', 'tomorrow') else ''}{w}"
+            for w in ("any time now", "today", "tomorrow") if by_day.get(w)]
+    still = len(rows) - over
+    out = [f"<h3>The {len(rows)} still waiting</h3>"]
+    if still:
+        out.append(f"<p class='plain'>Of the {still} still to play, right now <b>{ahead}</b> look ahead and "
+                   f"<b>{behind}</b> look behind"
+                   + (f" ({unpriced} have no price yet)" if unpriced else "")
+                   + f": since the app logged them, Kalshi's prices have moved <b class='prac'>"
+                   f"{'up' if total >= 0 else 'down'} {_money(total)[1:]}</b> in total at 1 share each. That's only "
+                   "a sign; each pick still pays all or nothing at the end.</p>")
+    if over or soon:
+        bits = ([f"{over} {'is' if over == 1 else 'are'} over and waiting for Kalshi to settle "
+                 f"{'it' if over == 1 else 'them'}"] if over else []) + soon
+        out.append(f"<p class='muted'>Results due: {', '.join(bits)}"
                    + (f", {by_day['later']} later" if by_day.get("later") else "") + ".</p>")
     if held:
         out.append(f"<p class='muted'>You have real money on {held} of them.</p>")
     out.append(f"<details class='more'><summary>See all {len(rows)}</summary>{''.join(lines)}"
                "<p class='muted'>Up or down is how far Kalshi's price has moved since the pick was logged, "
-               f"times its {int(cfg['picks']['paper_stake'])} contracts, before fees. It can swing a lot before the result.</p></details>")
+               "for 1 share, before fees. It can swing a lot before the result. A market nobody is quoting "
+               "has no price, so it isn't counted.</p></details>")
     return "".join(out)
 
 
@@ -2513,8 +2624,8 @@ def render_vs_kalshi(g):
     h.append("</div><p class='muted'>Beating Kalshi means winning more often than Kalshi's price said, "
              "or Kalshi's price moving toward the pick after it was made. Under about 100 finished "
              "picks, luck can swamp either way. These lump every kind of player prop (and every game) "
-             "together; the Behind lately tag on a pick goes by its own kind over the last 3 weeks, "
-             "shown under What to trust.</p>")
+             "together; the tag on each pick goes by its own kind over the last 3 weeks, shown under "
+             "Record, Practice, Kinds on Bet now.</p>")
     return "".join(h)
 
 
@@ -2616,7 +2727,7 @@ def _yes_prop_parts(g, cfg):
 
 
 def _record_row(name, w, n, pnl, verdict, pill_cls, rec=None):
-    recent = (f" · last 3 weeks {rec['avg_cents']:+.1f}¢ a share over {rec['n']}"
+    recent = (f" · last 3 weeks {_sc(rec['avg_cents'])} a share over {rec['n']}"
               if rec and rec.get("n") else "")
     return (f"<div class='vrow'><span class='prm'><span class='prt'>{E(name)}</span>"
             f"<span class='prsub'>won {w} of {n}, practice {_money(pnl or 0)}{E(recent)}</span></span>"
@@ -2775,8 +2886,8 @@ def render_cut_practice(g, cfg):
            "<p class='plain'>Since Nov 30 the app uses the sportsbooks' own prices for far lines, which cut "
            "the No picks it used to make by stretching their main line. Those aren't on Bet now. The app "
            "still logs each one at the price you'd have paid, 1 share, and grades it after Kalshi's fee. "
-           f"A kind comes back by itself once it's been tracked {days} days with {need} or more finished "
-           "bets, wins more often than it needs to break even, and is ahead after fees.</p>"]
+           f"Your rule: a kind could come back once it has {need}+ finished picks over {days} days, wins more "
+           "often than it needs to break even, and is ahead after fees. I ask you before it goes back.</p>"]
     rows = sorted(cut.items(), key=lambda kv: (-kv[1]["n"], kv[1]["name"]))
     if not any(d["n"] for _, d in rows):
         waiting = sum(d["open"] for _, d in rows)
@@ -2789,8 +2900,12 @@ def render_cut_practice(g, cfg):
             continue
         span = _day_span(d)
         ahead = (d["pnl"] or 0) > 0   # Dec 7: the label goes by money after fees, not win rate
-        tag = ("<span class='won'>Back on Bet now</span>" if k in back
-               else f"<span class='{'won' if ahead else 'lost'}'>{'Ahead' if ahead else 'Behind'} after fees</span>")
+        if k in back:
+            tag = _label_pill("Your call")
+        elif d["n"] < need or ahead:
+            tag = _label_pill("Too new to judge")   # ahead but not yet 3 weeks of picks
+        else:
+            tag = _label_pill("Behind")
         out.append(f"<div class='vrow'><span class='prm'><span class='prt'>{E(d['name'])} {E(k[1].title())}</span>"
                    f"<span class='prsub'>Won {d['won']} of {d['n']} ({d['win_rate'] * 100:.0f}%) · needs "
                    f"{d['break_even'] * 100:.0f}% to break even · {span} day{'s' if span != 1 else ''}"
@@ -3064,22 +3179,24 @@ def render_ingame_practice(g, cfg):
     if not d.get("snaps"):
         out.append("<p class='muted'>Nothing saved yet: it starts with the next live game.</p></div>")
         return "".join(out)
-    out.append(f"<p class='muted'>{d['snaps']} checks on {d['markets']} markets so far, {d['open']} not settled yet.</p>")
+    out.append(f"<p class='muted'>{_pl(d['markets'], 'market')} checked {_pl(d['snaps'], 'time')} so far"
+               + (f"; {_pl(d['n'], 'had', 'had')} a moment worth grading" if d.get("n") else "")
+               + f". {d['open']} not settled yet.</p>")
     if d.get("n"):
         out.append("<div class='nums'>")
         names = {"prop": "Player stats", "winner": "Game winners"}
         for k, x in sorted((d.get("by_kind") or {}).items()):
             if x["n"]:
-                out.append(f"<div><span>{E(names.get(k, k))}<small>won {x['w']} of {x['n']} at 1 share</small></span>"
-                           f"<b class='{'won' if x['pnl'] >= 0 else 'lost'}'>{_money(x['pnl'])}</b></div>")
-        out.append(f"<div><span><b>All</b><small>won {d['w']} of {d['n']}</small></span>"
-                   f"<b class='{'won' if d['pnl'] >= 0 else 'lost'}'>{_money(d['pnl'])}</b></div></div>")
+                out.append(f"<div><span>{E(names.get(k, k))}<small>won {x['w']} of {x['n']} graded at 1 share</small></span>"
+                           f"{_prac_money(x['pnl'])}</div>")
+        out.append(f"<div><span><b>All</b><small>won {d['w']} of {d['n']} graded</small></span>"
+                   f"{_prac_money(d['pnl'])}</div></div>")
     if d.get("waiting"):
         out.append(f"<p class='muted'>{d['waiting']} more would have been bought and are waiting to settle.</p>")
     if d.get("bands"):
         out.append("<h3>Did the chances come true?</h3><div class='split'>")
         for b in d["bands"]:
-            out.append(f"<div><span>App said {b['lo']}-{b['hi']}% ({b['n']} checks): came true</span>"
+            out.append(f"<div><span>App said {b['lo']}-{b['hi']}% ({_pl(b['n'], 'check')}): came true</span>"
                        f"<b>{b['came']:.0%}</b></div>")
         out.append("</div><p class='muted'>Checks in the same game count more than once here, so read it as a "
                    "rough guide until about 100 markets have settled.</p>")
@@ -3249,7 +3366,10 @@ def _practice_headline(name, g):
         d = g.get("ingame") or {}
         n, pnl = d.get("n") or 0, d.get("pnl") or 0
         if not n and d.get("snaps"):
-            return f"Watching · {d['snaps']} checks on {d['markets']} markets, none graded yet"
+            return f"Watching · {_pl(d['markets'], 'market')} checked {_pl(d['snaps'], 'time')}, none graded yet"
+        if n:
+            return (f"{n} graded · {_money_word(pnl)} at 1 share · {_pl(d.get('markets') or 0, 'market')} checked "
+                    f"{_pl(d.get('snaps') or 0, 'time')}")
     elif name == "polymarket":
         d = g.get("poly") or {}
         hi, rest = d.get("higher") or {}, [d.get(k) or {} for k in ("lower", "thin", "none")]
@@ -3263,7 +3383,7 @@ def _practice_headline(name, g):
         n = sum(x.get("n") or 0 for k in ("flow", "novig", "refs", "nflverse") for x in (d.get(k) or {}).values())
         n_open = sum(x.get("open") or 0 for k in ("flow", "novig", "refs", "nflverse") for x in (d.get(k) or {}).values())
         if n:
-            return f"{n} checks on finished picks · results due about Jan 5"
+            return f"{_pl(n, 'check')} on finished picks · results due about Jan 5"
         return f"Checking · {n_open} picks noted, none finished yet" if n_open else "Starts with the next picks"
     else:
         return ""
@@ -3272,13 +3392,14 @@ def _practice_headline(name, g):
     return f"{n} finished · {_money_word(pnl)}"
 
 
-def _fold_practice(html, line):
-    """A practice card folded to one row: its name and a one-line headline; tap to open."""
+def _fold_practice(html, line, due=None):
+    """A practice card folded to one row: its name, its verdict date and a one-line headline; tap to open."""
     import re as _re
     m = _re.match(r"<div class='lbl'>(.*?)</div>", html)
     name, body = (m.group(1), html[m.end():]) if m else ("Practice test", html)
     name = _re.sub(r",? practice only$", "", name)
-    return (f"<details class='fold2 ptest'><summary><b>{name}</b>"
+    pill = f" <i class='vdue'>Verdict {E(due)}</i>" if due else ""
+    return (f"<details class='fold2 ptest'><summary><b>{name}{pill}</b>"
             + (f"<span>{E(line)}</span>" if line else "") + f"</summary>{body}</details>")
 
 
@@ -3359,35 +3480,259 @@ def _cents_word(c):
     return f"+{c:g}¢" if c > 0 else (f"−{abs(c):g}¢" if c < 0 else "0¢")
 
 
+LABEL_KEY = [("Ahead", "ahead", "100+ finished picks in 3 weeks and up after fees"),
+             ("Behind", "behind", "100+ finished picks in 3 weeks and down after fees"),
+             ("Too new to judge", "new", "under 100 finished picks in 3 weeks"),
+             ("Your call", "call", "meets your rule to move on or off Bet now; waits for you")]
+
+# Dec 15 (her plan v3): each idea being tested ends on a date with a verdict.
+VERDICT_DAYS = {"cut": "Dec 21", "safer": "Dec 23", "waiting": "Dec 28", "hourly": "Dec 28", "wx": "Jan 5",
+                "sure5": "Dec 19", "pinnacle": "Dec 21", "polymarket": "Dec 18", "ingame": "Dec 28",
+                "newsrc": "Jan 5"}
+
+
+def _prac_money(v):
+    return f"<b class='prac'>{_money(v or 0)}</b>"
+
+
+def _stat_words(st):
+    """'won 231 of 260 · +6.6¢ a share' at 1 share after the fee."""
+    if not st or not st.get("n"):
+        return "no finished picks"
+    return f"won {st['won']:,} of {st['n']:,} · {_sc(st['avg_cents'])} a share"
+
+
+def _label_pill(lab):
+    return f"<span class='ktag kt-{KIND_TAG.get(lab, 'new')}'>{E(lab)}</span>"
+
+
+def _krow(name, sub, lab, extra=""):
+    return (f"<div class='vrow'><span class='prm'><span class='prt'>{E(name)}</span>"
+            f"<span class='prsub'>{E(sub)}</span>{extra}</span>{_label_pill(lab)}</div>")
+
+
+def _live_kinds(g, cfg):
+    """Every kind that can show on Bet now: its 3-week record on the picks that would have shown
+    there (learning.kind_health), plus any kind on today's cards with no finished picks yet."""
+    from .learning import kind_live, kind_name, pick_group
+    health = g.get("kind_health") or {}
+    out = {k: st for k, st in health.items() if st.get("live") and k != "weather"}
+    for p in (g.get("picks") or []) + (g.get("likely") or []):
+        try:
+            k = pick_group(p)
+        except (KeyError, IndexError, TypeError):
+            continue
+        if p["category"] not in ("props", "sports") or k in out or not kind_live(k, cfg):
+            continue
+        if closing.practice_only(p, cfg) or is_hidden(p, cfg):
+            continue
+        out[k] = {"name": kind_name(k), "n": 0, "won": 0, "pnl": 0.0, "avg_cents": 0.0, "live": True,
+                  "label": "Too new to judge", "behind": False, "kept_off": None}
+    return out
+
+
+def _kind_share_words(k, st, cfg):
+    cat, series, side = (k.split("|") + ["", "", ""])[:3]
+    if cat == "tier":
+        oc = (cfg.get("picks") or {}).get("order") or {}
+        return (f"{int(oc.get('no_props_smaller_shares', 1))} share" if series == "smaller" else "")
+    return shares_words(*kind_shares(cfg, cat, series, side or "yes", bool(st.get("behind"))))
+
+
+def render_kinds_on_bet_now(g, cfg):
+    """Practice section 3 (Dec 15): every kind that shows on Bet now, its own row, one label from
+    her rule, its shares and its 3-week record on the picks that would have shown there. Fills
+    the page check's Record verdicts (_audit["record"])."""
+    kinds = _live_kinds(g, cfg)
+    audit = g.setdefault("_audit", {}).setdefault("record", {})
+    if not kinds:
+        return ""
+    order = {"Your call": 0, "Ahead": 1, "Behind": 2, "Too new to judge": 3}
+    rows = sorted(kinds.items(), key=lambda kv: (order.get(kv[1].get("label"), 4), -kv[1]["n"]))
+    count = defaultdict(int)
+    h = []
+    for k, st in rows:
+        lab = st.get("label") or "Too new to judge"
+        count[lab] += 1
+        sw = _kind_share_words(k, st, cfg)
+        audit[k] = f"{lab}, {sw}" if sw else lab
+        sub = f"3 weeks: {_stat_words(st)}"
+        extra = ""
+        if lab == "Your call":
+            extra = ("<span class='prsub callw'>Behind with 100+ picks. Your rule says practice; it stays on "
+                     "Bet now until you decide.</span>")
+        elif lab == "Too new to judge" and st["n"]:
+            extra = f"<span class='prsub'>{100 - st['n']} picks to go before it can be judged.</span>"
+        ko = st.get("kept_off")
+        if ko and ko.get("n"):
+            extra += (f"<span class='prsub'>Not counted here: {ko['n']} of its picks kept off Bet now by a "
+                      f"practice rule ({_stat_words(ko)}).</span>")
+        h.append(_krow(st["name"] + (f" · {sw}" if sw else ""), sub, lab, extra))
+    head = [f"{len(rows)} on Bet now"] + [f"{count[x]} {x.lower()}" for x in ("Ahead", "Your call", "Behind",
+                                                                             "Too new to judge") if count[x]]
+    return ("<div class='lbl'>Kinds on Bet now</div>"
+            f"<p class='sub'>{E(' · '.join(head))}. How the picks you see are doing, pretend 1 share each, "
+            "after the fee.</p><div class='card list'>" + "".join(h) + "</div>")
+
+
+def render_come_back(g, cfg, today):
+    """Practice section 1 (Dec 15): every group of picks kept off Bet now, nearest to her rule
+    first (100+ picks in 3 weeks, ahead after fees), with today's practice-only picks."""
+    ps = g.get("practice_sum") or {}
+    groups = list((ps.get("groups") or {}).values())
+    h = ["<div class='lbl'>Could a practice kind come back?</div>"
+         "<p class='sub'>Your rule: 100+ finished picks in 3 weeks, ahead after fees. Ahead ones first, then the "
+         "nearest to even. Nothing goes back to Bet now until you say so.</p>"]
+    if groups:
+        groups.sort(key=lambda st: (0 if st["pnl"] > 0 else 1, -st["avg_cents"] if st["pnl"] > 0 else -st["avg_cents"]))
+        top, rest = groups[:5], groups[5:]
+
+        def row(st):
+            if st["n"] >= 100:
+                need = ("ahead after fees" if st["pnl"] > 0 else f"{abs(st['avg_cents']):.1f}¢ a share from even")
+            else:
+                need = f"{100 - st['n']} picks to go" + (", ahead so far" if st["pnl"] > 0 else "")
+            return _krow(st["name"], f"3 weeks: {_stat_words(st)}", st["label"],
+                         f"<span class='prsub'>{E(need)}</span>")
+        h.append("<div class='card list'>" + "".join(row(st) for st in top) + "</div>")
+        if rest:
+            h.append(f"<details class='more'><summary>{len(rest)} more kinds</summary><div class='card list'>"
+                     + "".join(row(st) for st in rest) + "</div></details>")
+    hid = g.get("hidden_today") or []
+    if hid:
+        cut = float(cfg["picks"].get("long_shot_below", 0.5))
+        h.append(f"<details class='more'><summary>Today's practice-only picks · {len(hid)}</summary>"
+                 "<p class='muted'>Kept off Bet now, still logged and graded. Nothing to buy here.</p>"
+                 "<div class='card list hidp'>"
+                 + "".join(_pick_card(p, cfg, today, g.get("mine"), long_shot=p["prob"] < cut,
+                                      weak=is_weak(p, weak_kinds(g)), kind_rec=kind_record(g, p))
+                           for p in sorted(hid, key=lambda p: -p["ev_cents"]))
+                 + "</div></details>")
+    return "".join(h)
+
+
+def render_lately(g, cfg, today):
+    """Practice section 2 (Dec 15): the last game day and last 7 days by group, then Latest
+    results and Still waiting, all at 1 share after the fee."""
+    ps = g.get("practice_sum") or {}
+    lat = ps.get("lately") or {}
+    stake = int(cfg["picks"]["paper_stake"])
+    h = ["<div class='lbl'>How it went lately</div>"]
+    if lat and ps.get("last_day"):
+        last, wk = nice_day(ps["last_day"]), nice_day(ps["week_from"])
+        names = sorted((k for k in lat if k != "__live__"), key=lambda k: -lat[k]["week"]["n"])
+
+        def cell(st):
+            if not st or not st.get("n"):
+                return "<td class='muted'>–</td>"
+            return f"<td>{st['won']} of {st['n']}<br>{_prac_money(st['pnl'])}</td>"
+
+        def tr(name, d, cls=""):
+            return f"<tr{cls}><th>{E(name)}</th>{cell(d['last'])}{cell(d['week'])}</tr>"
+        body = "".join(tr(k, lat[k]) for k in names[:8])
+        more = "".join(tr(k, lat[k]) for k in names[8:])
+
+        def total(keys):
+            out = {}
+            for w in ("last", "week"):
+                n = sum(lat[k][w]["n"] for k in keys)
+                out[w] = {"n": n, "won": sum(lat[k][w]["won"] for k in keys), "pnl": sum(lat[k][w]["pnl"] for k in keys)}
+            return out
+        foot = tr("All practice-only picks", total(names), " class='vsum'")
+        if "__live__" in lat:
+            foot += tr("Picks that showed on Bet now", lat["__live__"], " class='vsum'")
+        h.append("<div class='card'><p class='muted'>Practice, 1 share each, after the fee. Not your money.</p>"
+                 f"<table class='vtab lately'><thead><tr><th>Kind</th><th>Last game day · {E(last)}</th>"
+                 f"<th>Last 7 days · {E(wk)} to {E(last)}</th></tr></thead><tbody>{body}</tbody>"
+                 f"<tbody>{foot}</tbody></table>"
+                 + (f"<details class='more'><summary>{len(names) - 8} more kinds</summary><table class='vtab lately'>"
+                    f"<tbody>{more}</tbody></table></details>" if more else "")
+                 + "</div>")
+    t = g["totals"]
+    if t["n"]:
+        def res_row(r):
+            res = r["result"]
+            val = (f" · high was {E(_deg(r['settled_value']))}"
+                   if r["settled_value"] and r["category"] == "weather" else "")
+            d = describe(r, _stations(cfg))
+            one = (r["pnl_dollars"] or 0) / stake if stake else 0
+            return (f"<div class='vrow'><span class='prm'><span class='prt'>{E(d['title'])} · "
+                    f"{r['side'].upper()}</span><span class='prsub'>{E(nice_day(r['market_date']))}{val}</span></span>"
+                    f"<span class='prr'><span class='prac'>{E(res.capitalize())} {_money(one)}</span></span></div>")
+        res = g["results"]
+        h.append("<details class='fold2'><summary><b>Latest results</b><span>Practice, 1 share each. Not your "
+                 "money.</span></summary><div class='card list'>" + "".join(res_row(r) for r in res[:5]) + "</div>"
+                 + (f"<details class='more'><summary>See all · {len(res[5:30])} more</summary><div class='card list'>"
+                    + "".join(res_row(r) for r in res[5:30]) + "</div></details>" if len(res) > 5 else "")
+                 + "</details>")
+    wait = render_waiting(g, cfg, today)
+    if wait:
+        import re as _re
+        n_wait = len(g.get("waiting") or [])
+        wait = _re.sub(r"^<h3>.*?</h3>", "", wait)
+        h.append(f"<details class='fold2'><summary><b>Still waiting · {n_wait}</b><span>Practice picks not "
+                 f"decided yet, and how they look right now</span></summary><div class='card'>{wait}</div></details>")
+    return "".join(h)
+
+
+def _sc(c):
+    """'+6.6¢' / '−1.6¢' with a true minus sign, like the money amounts."""
+    return f"{'+' if c >= 0 else '−'}{abs(c):.1f}¢"
+
+
+def _pl(n, one, many=None):
+    """'1 check' / '2 checks': a count with its word, singular or plural."""
+    return f"{n:,} {one if n == 1 else (many or one + 's')}"
+
+
+def _deg(v):
+    """'54°' from a settled value like '54.00'."""
+    try:
+        f = float(v)
+        return f"{f:g}°"
+    except (TypeError, ValueError):
+        return f"{v}°"
+
+
+def render_practice_summary(g, cfg):
+    """The Practice section's top card (Dec 15): last 3 weeks split by whether the picks would
+    show on Bet now today, then all-time, all at 1 share after the fee."""
+    ps = g.get("practice_sum") or {}
+    if not ps or not (ps.get("ever") or {}).get("n"):
+        return ""
+    span = f"picks made {nice_day(ps['from'])} to {nice_day(ps['to'])}" if ps.get("from") else "last 3 weeks"
+    rows = [("Would show on Bet now under today's rules", ps["live"]),
+            ("Practice only under today's rules", ps["practice"]),
+            ("All picks", ps["all"])]
+    h = [f"<div class='card'><div class='lbl2'>Last 3 weeks · {E(span)}</div><div class='split'>"]
+    for name, st in rows:
+        h.append(f"<div><span>{E(name)} · won {st['won']:,} of {st['n']:,}</span>{_prac_money(st['pnl'])}</div>")
+    ev = ps["ever"]
+    h.append("</div><p class='muted'>All-time"
+             + (f" since {E(nice_day(ps['ever_from']))}" if ps.get("ever_from") else "")
+             + f": won {ev['won']:,} of {ev['n']:,}, {_money(ev['pnl'])} at 1 share. "
+             + f"{g.get('open', 0)} still waiting.</p></div>")
+    key = "".join(f"<div class='kkey'>{_label_pill(lab)}<span>{E(why)}</span></div>" for lab, _, why in LABEL_KEY)
+    h.append(f"<div class='lbl2'>What the labels mean</div><div class='kkeys'>{key}</div>")
+    return "".join(h)
+
+
 def render_practice(g, cfg):
-    """Record: the app's practice total, what to trust, you against the app, the latest
-    results, and two folds for the math checks and the experiments."""
+    """Record (Dec 15, her plan v3): Your money first (real bets only), then Practice: a summary,
+    the label key, 1 could a practice kind come back, 2 how it went lately, 3 kinds on Bet now,
+    4 ideas being tested, 5 how the app checks itself. Practice numbers are 1 share after the fee."""
     stake = int(cfg["picks"]["paper_stake"])
     today = _today(g)
-    cut = float(cfg["picks"].get("long_shot_below", 0.5))
     out = ["<section id='record'><h2>Record</h2>"
-           f"<p class='sub'>Is the app working? It makes a pretend {stake}-contract bet on every pick, no real "
-           "money, and grades it when the game or day ends. That record is how you know which picks to "
-           "trust.</p>"]
-    # Dec 14 (UX, on her yes): four parts, then one Behind the scenes fold. 1. How you're doing:
-    # your real results (they used to be on My bets too) and the app's picks; 2. What to trust;
-    # 3. Latest results; 4. Still waiting.
-    out.append("<div class='lbl'>How you're doing</div>")
+           "<p class='sub'>Your real money first. Then practice: a pretend 1-share bet on every pick, graded "
+           "when the game or day ends. That record is how you know which picks to trust.</p>"]
+    out.append("<div class='lbl'>Your money</div>")
     b = g.get("bets") or {}
     if b.get("rows") is not None and b.get("all") is not None:
         out.append(_verdict_card(b) or render_bets(b, cfg, part="summary"))
     t = g["totals"]
     if t["n"]:
-        pnl = t["pnl"] or 0
-        # Dec 8: the record that matches real life comes first: the Bet now picks she saw on this
-        # phone, plus app picks she bet, at her share size. Practice on every pick moves under it.
         out.append(_seen_card(g))
-        out.append(f"<div class='card allprac'><span>Every pick, including ones you never saw"
-                   f"<small>Practice, {stake} contracts a pick · won {t['w']} of {t['n']} · {g['open']} waiting</small></span>"
-                   f"<b class='prac'>{_money(pnl)}</b></div>")
-    else:
-        out.append(f"<div class='card'><p class='plain'>No results yet. {g['open']} practice bet(s) are waiting "
-                   "to finish (weather the morning after, games once they end).</p></div>")
     mine_vs = _record_mine(g, cfg)
     if mine_vs:
         out.append("<details class='fold2'><summary><b>You vs the app</b><span>The app's picks you bet next to "
@@ -3398,55 +3743,23 @@ def render_practice(g, cfg):
         out.append(f"<details class='fold2'><summary><b>Every finished bet · {_a['n']}</b><span>Newest first, "
                    "and how each type did</span></summary>"
                    + render_bets(b, cfg, part="list") + "</details>")
-    card = render_report_card(g, cfg)
-    if card:
-        out.append("<details class='fold2'><summary><b>What to trust</b><span>How each kind of pick is doing, "
-                   "and which ones show on Bet now</span></summary>" + card + "</details>")
-    if t["n"]:
-        def res_row(r):
-            res = r["result"]
-            val = (f" · high was {E(str(r['settled_value']))}°"
-                   if r["settled_value"] and r["category"] == "weather" else "")
-            d = describe(r, _stations(cfg))
-            return (f"<div class='vrow'><span class='prm'><span class='prt'>{E(d['title'])} · "
-                    f"{r['side'].upper()}</span><span class='prsub'>{E(nice_day(r['market_date']))}{val}</span></span>"
-                    f"<span class='prr'><span class='{res}'>{E(res.capitalize())} {_money(r['pnl_dollars'])}</span></span></div>")
-        res = g["results"]
-        out.append("<div class='lbl'>Latest results</div><div class='card list'>"
-                   + "".join(res_row(r) for r in res[:5]) + "</div>")
-        if len(res) > 5:
-            out.append(f"<details class='more'><summary>See all · {len(res[5:30])} more</summary><div class='card list'>"
-                       + "".join(res_row(r) for r in res[5:30]) + "</div></details>")
-    behind = []
+    out.append("<div class='lbl'>Practice</div><p class='sub'>Pretend bets on every pick, 1 share each, after "
+               "Kalshi's fee. No real money. Each pick counts once, under the rule that keeps it off Bet now "
+               "today.</p>")
+    if not t["n"]:
+        out.append(f"<div class='card'><p class='plain'>No results yet. {g['open']} practice bet(s) are waiting "
+                   "to finish (weather the morning after, games once they end).</p></div>")
     try:
-        learned = render_learning(g)
-    except Exception:
-        learned = ""   # the learning card never stops the page from publishing
-    if learned:
-        behind.append(learned)
-    wait = render_waiting(g, cfg, today)
-    if wait:
-        import re as _re
-        n_wait = len(g.get("waiting") or [])
-        wait = _re.sub(r"^<h3>.*?</h3>", "", wait)
-        out.append(f"<details class='fold2'><summary><b>Still waiting · {n_wait}</b><span>Practice picks not "
-                   f"decided yet, and how they look right now</span></summary><div class='card'>{wait}</div></details>")
-    # Dec 7: today's hidden practice picks sit under your results, not above them.
-    hid = g.get("hidden_today") or []
-    if hid:
-        kinds = sorted({CATEGORY_NAMES.get(p["category"], p["category"]).lower() for p in hid})
-        behind.append(f"<details class='more'><summary>{len(hid)} {' and '.join(E(k) for k in kinds)} "
-                   f"pick{'s' if len(hid) != 1 else ''} hidden: practice only, still tracked</summary>"
-                   "<div class='card list'>"
-                   + "".join(_pick_card(p, cfg, today, g.get("mine"), long_shot=p["prob"] < cut,
-                                        weak=is_weak(p, weak_kinds(g)), kind_rec=kind_record(g, p))
-                             for p in sorted(hid, key=lambda p: -p["ev_cents"]))
-                   + "</div></details>")
-    safe = render_safe_legs(g, cfg) if (cfg.get("combos") or {}).get("enabled") else ""
-    if safe:
-        behind.append(safe)
-    # Dec 7 (Laws of UX review): your own results come first; the practice tests follow, one line
-    # each, tap to open, so six long cards don't bury them.
+        out.append(render_practice_summary(g, cfg))
+    except Exception as e:
+        print(f"  note: practice summary skipped: {e}")
+    try:
+        out.append(render_come_back(g, cfg, today))
+    except Exception as e:
+        print(f"  note: come-back list skipped: {e}")
+    out.append(render_lately(g, cfg, today))
+    out.append(render_kinds_on_bet_now(g, cfg))
+    # 4. Ideas being tested, soonest verdict first; the experiments fold keeps its cards.
     tests = []
     for name, fn in (("cut", render_cut_practice), ("safer", render_safer_practice),
                      ("waiting", render_waiting_practice), ("hourly", render_hourly_practice), ("wx", render_wx_practice),
@@ -3462,49 +3775,67 @@ def render_practice(g, cfg):
                 line = _practice_headline(name, g)
             except Exception:
                 line = ""
-            tests.append(_fold_practice(html, line))
-    if tests:
-        behind.append(f"<details class='fold2 ptests'><summary><b>Practice tests · {len(tests)}</b><span>Ideas the app "
-                   "tries with pretend money before they go on Bet now</span></summary>" + "".join(tests)
-                   + "</details>")
+            due = VERDICT_DAYS.get(name)
+            tests.append((_month_day_key(due), _fold_practice(html, line, due)))
+    tests.sort(key=lambda x: x[0])
+    exp = [render_longshot(g), render_tennis(g), render_tennis_gaps(g), render_ranges(g, cfg, today)]
+    out.append(f"<div class='lbl'>Ideas being tested</div><p class='sub'>Each tries an idea with pretend money "
+               "before it goes on Bet now, and ends on a date with a verdict. Soonest first.</p>"
+               f"<div class='ptests'>{''.join(x[1] for x in tests)}"
+               "<details class='fold2'><summary><b>Experiments</b><span>Long-shot No, tennis, temperature odds by "
+               f"city</span></summary>{''.join(exp)}</details></div>")
+    # 5. How the app checks itself.
+    checks = []
+    try:
+        learned = render_learning(g)
+    except Exception:
+        learned = ""   # the learning card never stops the page from publishing
+    if learned:
+        checks.append(learned)
     math = [render_closing(g)]
     if t["n"]:
-        pnl = t["pnl"] or 0
-        math.append(f"<p class='plain'>Of <b>{t['n']}</b> finished picks, <b>{t['w']}</b> won. Betting "
-                    f"{stake} contracts on each, the app would be <b class='{'won' if pnl >= 0 else 'lost'}'>"
-                    f"{'up' if pnl >= 0 else 'down'} ${abs(pnl):.2f}</b> after fees.</p>")
+        pnl = (t["pnl"] or 0) / stake if stake else 0
+        math.append(f"<p class='plain'>Of <b>{t['n']}</b> finished picks, <b>{t['w']}</b> won. At 1 share "
+                    f"each, the app would be <b class='prac'>{'up' if pnl >= 0 else 'down'} ${abs(pnl):.2f}</b> "
+                    "after fees, all-time.</p>")
         if len(g["by_cat"]) > 1:
-            math.append("<h3>By type</h3><div class='split'>")
+            math.append("<h3>By type, all-time, 1 share</h3><div class='split'>")
             for c in g["by_cat"]:
-                v = c["pnl"] or 0
+                v = (c["pnl"] or 0) / stake if stake else 0
                 math.append(f"<div><span>{E(CATEGORY_NAMES.get(c['category'], c['category'] or ''))}: "
-                            f"won {c['w']} of {c['n']}</span><b class='{'won' if v >= 0 else 'lost'}'>"
-                            f"{_money(v)}</b></div>")
-            math.append("</div>")
+                            f"won {c['w']} of {c['n']}</span>{_prac_money(v)}</div>")
+            math.append("</div><p class='muted'>Likely, small gain picks and smaller bets have their own rows, "
+                        "so a sport's row here leaves them out.</p>")
         if g.get("by_band"):
-            math.append("<h3>Did the likely ones win?</h3><div class='split'>")
-            for b in g["by_band"]:
-                v = b["pnl"] or 0
-                rate = b["w"] / b["n"] if b["n"] else 0
-                math.append(f"<div><span>App said {BANDS[b['band']].lower()}: won {b['w']} of {b['n']} "
-                            f"({rate:.0%})</span><b class='{'won' if v >= 0 else 'lost'}'>{_money(v)}</b></div>")
+            math.append("<h3>Did the likely ones win? All-time, 1 share</h3><div class='split'>")
+            for bb in g["by_band"]:
+                v = (bb["pnl"] or 0) / stake if stake else 0
+                rate = bb["w"] / bb["n"] if bb["n"] else 0
+                math.append(f"<div><span>App said {BANDS[bb['band']].lower()}: won {bb['w']} of {bb['n']} "
+                            f"({rate:.0%})</span>{_prac_money(v)}</div>")
             math.append("</div><p class='muted'>If the app is honest, picks it gives 80% or more should win "
                         "about 8 or 9 times in 10.</p>")
         math.append(render_vs_kalshi(g))
     math.append(render_closing_games(g))
     math.append(render_calibration(g.get("calibration")))
-    behind.append("<details class='fold2'><summary><b>Is the math honest?</b><span>Did the likely picks win as "
-               "often as the app said, did Kalshi's price move toward them, and the weather math</span>"
-               f"</summary>{''.join(math)}</details>")
-    exp = [render_longshot(g), render_tennis(g), render_tennis_gaps(g), render_ranges(g, cfg, today),
-           render_weather_checks(g)]
-    behind.append("<details class='fold2'><summary><b>Experiments</b><span>Long-shot No, tennis, temperature "
-                  f"odds by city, weather checks</span></summary>{''.join(exp)}</details>")
-    out.append("<details class='fold2 behind'><summary><b>Behind the scenes</b><span>What the app learned, "
-               "hidden picks, practice tests, math checks and experiments</span></summary>"
-               + "".join(behind) + "</details>")
+    math.append(render_weather_checks(g))
+    checks.append("<details class='fold2'><summary><b>Is the math honest?</b><span>Did the likely picks win as "
+                  "often as the app said, did Kalshi's price move toward them, and the weather math</span>"
+                  f"</summary>{''.join(math)}</details>")
+    safe = render_safe_legs(g, cfg) if (cfg.get("combos") or {}).get("enabled") else ""
+    if safe:
+        checks.append(safe)
+    out.append("<div class='lbl'>How the app checks itself</div>" + "".join(checks))
     out.append("</section>")
     return "".join(out)
+
+
+def _month_day_key(d):
+    """Sort key for 'Dec 18' / 'Jan 5' (Jan after Dec); undated last."""
+    if not d:
+        return (9, 0)
+    mon, day = d.split()
+    return ({"Nov": 0, "Dec": 1, "Jan": 2, "Feb": 3}.get(mon, 8), int(day))
 
 
 def render_closing_games(g):
@@ -3680,7 +4011,7 @@ def render_calibration(cal):
         else:
             v = "<span class='verdict ok'>about right ✓</span>"
         h.append(f"<div class='plain'>When the app said <b>{c['band'].replace('-', '% to ')}</b>, it happened "
-                 f"<b>{_pct(got)}</b> of the time <span class='muted'>({c['n']} ranges)</span> · {v}</div>")
+                 f"<b>{_pct(got)}</b> of the time <span class='muted'>({_pl(c['n'], 'range')})</span> · {v}</div>")
     h.append("<p class='muted'>\"About right\" means the app's chances can be taken at face value for "
              "that band. Give it a few weeks before trusting it.</p></div>")
     return "".join(h)
@@ -4035,21 +4366,22 @@ def render_picks(g, cfg, today):
     # the rules, and the details behind Paused and Stepped up, fold into "How picks work" under them.
     rules = []
     rules.append("<p class='muted'>Each pick shows what to enter on Kalshi. "
-             f"<b>Shares</b>: {int(oc.get('no_props_shares', 3))} on No player props"
+             "<b>Shares</b>: 1 on every kind of pick until it's Ahead: 100+ finished picks on Bet now in the last "
+             "3 weeks, up after fees. Ahead kinds get "
+             f"up to {int(oc.get('no_props_shares', 3))} on No player props"
              + _series_shares_note(oc)
-             + ", "
-             f"{int(oc.get('no_props_smaller_shares', 2))} on smaller No props"
-             + (" (more on the proven kinds listed below)" if oc.get("_proven") else "") + ", "
-             + "".join(f"{int(v)} on {SERIES_SHARE_NAMES.get(k, k)} Yes (a thin market alone doesn't lower it), "
+             + "".join(f", {int(v)} on {SERIES_SHARE_NAMES.get(k, k)} Yes"
                        for k, v in (oc.get("yes_series_shares") or {}).items())
-             + f"{int(oc.get('shares', 1))} on everything else or anything with a warning, including a price that "
+             + f", and {int(oc.get('no_props_smaller_shares', 1))} on smaller No props"
+             + (" (more on the proven kinds listed below)" if oc.get("_proven") else "") + ". "
+             + f"Any pick with a warning gets {int(oc.get('shares', 1))}, including a price that "
              f"fell {int(oc.get('price_drop_cents', 3))}¢ or more since the app first showed it. "
              + _coin_flip_note(cfg)
              + ("<b>Limit</b>: Kalshi's price, so the order fills right away. " if int(oc.get('under_cents', 1)) <= 0 else
                 f"<b>Limit</b>: Kalshi's price, or {int(oc.get('under_cents', 1))}¢ under it when the edge is under "
                 f"{float(oc.get('thin_edge_cents', 5)):g}¢ (that order may fill later or not at all). ") +
-             "<b>Expires</b>: pick At the event start for games and props, so an order that hasn't filled "
-             "cancels when the game starts. "
+             "<b>Expires</b>: choose \"At the event start\" for games and props, so an order that hasn't "
+             "filled cancels when the game starts. "
              + (f"<b>Wait: place after</b> a time: on a player prop more than "
                 f"{float((cfg.get('picks') or {}).get('place_within_hours')):g} hours before its game. Past prop picks "
                 "placed that early lost money and ones placed in the last few hours made money, so wait; the label "
@@ -4099,12 +4431,15 @@ def render_picks(g, cfg, today):
             h.append(f"<div class='sortable {cls_of[v]}' data-pane='picks:{v}'{'' if v == 'now' else ' hidden'}>")
             for p, k in sorted(groups[v], key=lambda c: pick_order(c[0], _game_start_ms(g, c[0]["ticker"]), now_ms)
                                + (_game_of(g, c[0]["ticker"])[0] or "",)):
+                krec = kind_record(g, p)
                 entry = {"pane": v, "card": k, "category": p["category"], "side": p["side"],
-                         "series": str(p["ticker"]).split("-")[0]}
+                         "series": str(p["ticker"]).split("-")[0],
+                         "tier": p["tier"] if "tier" in (p.keys() if hasattr(p, "keys") else ()) else None,
+                         "label": (krec or {}).get("label"), "practice": _practice_now(p, cfg)}
                 h.append(_pick_card(p, cfg, today, mine, long_shot=p["prob"] < cut,
                                     weak=k not in ("small", "likely") and is_weak(p, weak),
                                     start_ms=_game_start_ms(g, p["ticker"]), kind=k,
-                                    game=_game_of(g, p["ticker"]), kind_rec=kind_record(g, p), audit=entry))
+                                    game=_game_of(g, p["ticker"]), kind_rec=krec, audit=entry))
                 g.setdefault("_audit", {}).setdefault("cards", []).append(entry)
             h.append("</div>")
         h.append("</div>")
@@ -4112,7 +4447,8 @@ def render_picks(g, cfg, today):
     if hid:
         kinds = sorted({CATEGORY_NAMES.get(p["category"], p["category"]).lower() for p in hid})
         h.append(f"<p class='muted'>{len(hid)} {' and '.join(E(k) for k in kinds)} pick{'s' if len(hid) != 1 else ''} "
-                 "hidden: practice only, still tracked. They're under <a href='#record'>Record</a>, in Behind the scenes.</p>")
+                 "hidden: practice only, still tracked. They're under <a href='#record'>Record</a>, Practice, "
+                 "Could a practice kind come back.</p>")
     h.append(render_combos(g, cfg))
     h.append(_picks_explainer(g, cfg, cut, weak, hide_weak, rules))
     h.append(_problems_banner(g))
@@ -4149,9 +4485,19 @@ def _combo_legs(g, cfg):
             and p["prob"] >= cut and (is_smaller(p) or not is_hidden(p, cfg)) and not closing.practice_only(p, cfg)]
     legs += [dict(n, kind="small") for n in (g.get("likely") or [])
              if n["category"] in ("props", "sports") and not is_hidden(n, cfg) and not closing.practice_only(n, cfg)]
-    legs += [dict(n, kind="sure") for n in (g.get("likely_winners") or [])]
-    legs += [dict(n, kind="sure") for n in (g.get("sure_things") or [])]
+    # Dec 15 (her option 6): safer combos use legs only from kinds on Bet now, so no leg is a kind
+    # her rules keep to practice (NBA rebounds No, game winners moved to practice, ...).
+    legs += [dict(n, kind="sure") for n in (g.get("likely_winners") or []) if _bet_now_leg(n, cfg)]
+    legs += [dict(n, kind="sure") for n in (g.get("sure_things") or []) if _bet_now_leg(n, cfg)]
     return legs
+
+
+def _bet_now_leg(n, cfg):
+    """True when a likely winner's kind can show on Bet now: not hidden, not practice only."""
+    try:
+        return not is_hidden(n, cfg) and not closing.practice_only(n, cfg)
+    except (KeyError, IndexError, TypeError, ValueError):
+        return False
 
 
 LEG_TAG = {"pick": "pick", "small": "likely, small gain", "sure": "sure thing"}
@@ -4258,7 +4604,7 @@ def render_builds(g, cfg, today, why="", empty=True):
     h.append(_seg("combos", (("edge", "With an edge"), ("safer", "Safer")), {"edge": ne, "safer": ns}, cls="slim"))
     h.append("<div data-pane='combos:edge'>")
     if not ne:
-        h.append("<div class='card muted'>No combo with an edge right now. Safer ones are on the other tab.</div>")
+        h.append("<div class='card muted'>No combo with an edge right now. Tap Safer for steadier ones.</div>")
     for day in sorted(d for d in built if d is not None):
         h += [_build_row(c, cfg, mine, day=word(day)) for c in built[day]]
     h.append("</div><div data-pane='combos:safer' hidden><p class='muted'><b>Safer, mixing in sure things</b>: "
@@ -4310,8 +4656,9 @@ def render_combos(g, cfg):
 
 
 def render_safe_legs(g, cfg):
-    """Likely winners with no edge, the legs safer combos use. Record, Behind the scenes."""
-    lw = g.get("likely_winners") or []
+    """Likely winners with no edge from kinds on Bet now, the legs safer combos use. Record,
+    How the app checks itself."""
+    lw = [n for n in (g.get("likely_winners") or []) if _bet_now_leg(n, cfg)]
     if not lw:
         return ""
     return (f"<details class='more'><summary>Safe legs: {len(lw)} likely winner{'s' if len(lw) != 1 else ''} "
@@ -4337,6 +4684,23 @@ def _kind_short(p, when=""):
     return E(k) + (f" · {when}" if when else "")
 
 
+def _practice_now(p, cfg):
+    """True when a pick's kind is kept off Bet now right now (hidden or practice only)."""
+    try:
+        return (not is_smaller(p) and is_hidden(p, cfg)) or bool(closing.practice_only(p, cfg))
+    except (KeyError, IndexError, TypeError, ValueError):
+        return False
+
+
+def _dropped_words(ev):
+    """Skipped rows (Dec 15, her audit): why it left Bet now, in gray, not a green "You'd gain"."""
+    ev = ev or 0
+    if ev <= 0:
+        return "Dropped off: no edge now"
+    w = f"{ev:.0f}¢" if ev >= 1 else f"{ev:.1f}¢"
+    return f"Dropped off: now about {w} a share, less than a pick needs"
+
+
 def _edge_words(ev):
     """"You'd gain about 8¢ a share" from the expected gain a contract after the fee, in cents.
     Dec 14: plain words, so it reads apart from the kind's record line under it."""
@@ -4347,10 +4711,18 @@ def _edge_words(ev):
 
 
 def kind_bar(rec, weak=False):
-    """The pick card's color bar: ahead (green), behind (amber), not clearly either (gray) or few (light gray)."""
+    """The pick card's color bar, from the same label as its tag (Dec 15): Ahead green, Behind or
+    Your call amber, Too new to judge light gray."""
     if weak:
         return "behind"
-    if not rec or rec.get("n", 0) < 30:
+    lab = (rec or {}).get("label")
+    if lab == "Ahead":
+        return "ahead"
+    if lab in ("Behind", "Your call"):
+        return "behind"
+    if lab or not rec:
+        return "few"
+    if rec.get("n", 0) < 100:
         return "few"
     return "ahead" if rec.get("avg_cents", 0) > 0 else "even"
 
@@ -4418,8 +4790,8 @@ def _picks_explainer(g, cfg, cut, weak, hide_weak, rules=()):
     if run:
         t = datetime.fromisoformat(run["started_at"]).astimezone(EASTERN)
         stamp = f"{t.strftime('%a %b')} {t.day}, {t.strftime('%I:%M %p').lstrip('0')} ET"
-        bits.append(f"<p class='muted'>Picks update every hour, 6 AM to 9 PM ET (last at {E(stamp)}). "
-                    "Practice mode: nothing is bet for you.</p>")
+        bits.append(f"<p class='muted'>Picks update about every hour from 6 AM to 1 AM ET, and every half hour "
+                    f"from 7 to 11 PM (last at {E(stamp)}). Nothing is bet for you.</p>")
     # Dec 15 (UX, on her yes to the new layout): the one long paragraph became a short glossary,
     # a term and one line each, so a word can be found at a glance (Law of Prägnanz, chunking).
     terms = [
@@ -4431,16 +4803,16 @@ def _picks_explainer(g, cfg, cut, weak, hide_weak, rules=()):
         ("Started", "its game is under way. A pick stays for the first few minutes if the price hasn't "
                     "moved much, then becomes Game on (watch only)."),
         ("You'd gain about N¢ a share", "what the app expects you to gain a share after Kalshi's fee."),
-        ("Go small", "ahead after the fee by less than a full pick, so bet a little."),
+        ("Go small", "ahead after the fee by less than a full pick, so 1 share."),
         ("Long shot", f"under {cut:.0%} to win."),
         ("New", "you haven't seen it on this phone yet."),
     ]
-    bar = ("<span class='kbkey' style='background:var(--good)'></span>ahead, "
-           "<span class='kbkey' style='background:var(--warn)'></span>behind, "
-           "<span class='kbkey' style='background:var(--mute)'></span>not clearly either, "
-           "<span class='kbkey' style='background:var(--line)'></span>too few finished picks (under 30)")
+    bar = ("<span class='kbkey' style='background:var(--good)'></span>Ahead: 100+ finished picks, up after fees, "
+           "<span class='kbkey' style='background:var(--warn)'></span>Your call or Behind: 100+ picks, down after fees, "
+           "<span class='kbkey' style='background:var(--line)'></span>Too new to judge: under 100 finished picks")
     bits.append("<dl class='gloss'>" + "".join(f"<dt>{E(t)}</dt><dd>{E(d)}</dd>" for t, d in terms)
-                + f"<dt>Left bar</dt><dd>how this kind of pick has done over 3 weeks after the fee: {bar}.</dd>"
+                + f"<dt>Left bar and tag</dt><dd>how this kind of pick has done on Bet now over the last 3 weeks, "
+                f"1 share each, after the fee: {bar}. Only Ahead kinds get more than 1 share.</dd>"
                 "</dl><p class='muted'>A pick never just disappears: it stays for its day and counts in the "
                 "record at the price it was first shown. Kalshi's prices refresh every minute while the page "
                 f"is open.{E(_bets_asof(g.get('bets')))}</p>")
@@ -4454,22 +4826,28 @@ def _picks_explainer(g, cfg, cut, weak, hide_weak, rules=()):
         # were behind too. Say which ones show and that they show because they're ahead.
         short = {"props-yes": "most Yes prop" if keep_yes else "Yes prop", "props-no": "No prop", "sports": "game"}
         names = " and ".join(short.get(k, k) for k in sorted(gone, key=lambda k: k != "weather"))
-        what = ("NBA points Yes" + (f" and NBA threes Yes at {round(float(three) * 100)}c and up" if three else
-                                    (" and NBA threes Yes" if "KXNBA3PT" in ys else "")))
-        extra = (f" {what} show on Bet now anyway because their practice record is ahead "
-                 "(the shares each one gets are on its card and on Record)." if keep_yes else "")
+        what = " and ".join(SERIES_SHARE_NAMES.get(k, k) + " Yes" + (f" at {round(float(ys[k]) * 100)}¢ and up"
+                                                                       if isinstance(ys, dict) and ys.get(k) else "")
+                            for k in ys)
+        extra = (f" {what} show{'s' if len(ys) == 1 else ''} on Bet now anyway because "
+                 f"{'its' if len(ys) == 1 else 'their'} practice record is ahead." if keep_yes else "")
         bits.append(f"<p class='muted'>{E(names[0].upper() + names[1:])} picks are practice only because they've "
                     f"lost money so far.{E(extra)} The app still tracks them all. <a href='#record'>See how each "
                     "kind is doing</a>.</p>")
+    games = [SERIES_SHARE_NAMES.get(k, k) for k in
+             (((cfg.get("picks") or {}).get("practice_only") or {}).get("sports_series") or [])]
+    if games:
+        bits.append(f"<p class='muted'>{E(' and '.join(games))} picks are practice only: behind after fees over "
+                    "the last 3 weeks. The app still tracks them.</p>")
     shown_weak = sorted({(g.get("kind_health") or {})[k]["name"] for k in weak
                          if k in (g.get("kind_health") or {})
                          and any(is_weak(p, {k}) for p in (g.get("picks") or []))})
     if shown_weak:
         names = " and ".join(shown_weak)
-        bits.append(f"<p class='warnline'><b>Behind lately</b>: {E(names)} picks lost money over the last 3 "
-                    f"weeks of practice, more than luck would explain, so "
-                    f"{'they are tucked away as practice' if hide_weak else 'they show at 1 share; skip them or go tiny'}. "
-                    "Each pick's own edge is the line that says this pick; the line under it is how its kind "
+        bits.append(f"<p class='warnline'><b>Your call</b>: {E(names)} picks are behind after fees over 100+ "
+                    "picks in the last 3 weeks. Your rule says practice only; "
+                    f"{'they are tucked away as practice' if hide_weak else 'they stay at 1 share until you decide'}. "
+                    "Each pick's own line says what this pick should gain; the line under it is how its kind "
                     "has done. <a href='#record'>See how each kind is doing</a>.</p>")
     sp = ((g.get("notes") or {}).get("counts") or {}).get("_sports") or {}
     if (cfg.get("sports") or {}).get("enabled") and g.get("notes") is not None and not sp.get("key"):
@@ -4648,6 +5026,12 @@ def _write_digest(db, cfg, out_path, demo, tick):
         except Exception as e:
             print(f"  note: kind records skipped: {e}")
             g["kind_health"] = {}
+        try:  # Dec 15, her plan v3: the Practice area's summary, come-back list and lately table.
+            from .learning import practice_summary
+            g["practice_sum"] = practice_summary(db, cfg)
+        except Exception as e:
+            print(f"  note: practice summary skipped: {e}")
+            g["practice_sum"] = {}
     if not g:
         return None, None
     folder = os.path.dirname(os.path.abspath(out_path))
@@ -4657,6 +5041,12 @@ def _write_digest(db, cfg, out_path, demo, tick):
         # The share counts read which smaller-bet types have proven themselves from here.
         pk = cfg.get("picks") or {}
         cfg = dict(cfg, picks=dict(pk, order=dict(pk.get("order") or {}, _proven=set(g["proven"]))))
+    if g.get("kind_health") is not None and "kind_health" in g:
+        # Dec 15, her rule: the kinds that have earned more than 1 share (100+ Bet now picks in
+        # 3 weeks, ahead after fees). order_plan reads this.
+        pk = cfg.get("picks") or {}
+        okk = {k for k, st in g["kind_health"].items() if st.get("live") and st.get("label") == "Ahead"}
+        cfg = dict(cfg, picks=dict(pk, order=dict(pk.get("order") or {}, _kind_ok=okk)))
     try:  # Dec 14: every combo Build your own shows is logged once as practice and graded.
         from . import combo_log
         if ((cfg.get("combos") or {}).get("build") or {}).get("enabled") and g.get("run"):

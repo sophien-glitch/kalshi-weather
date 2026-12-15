@@ -21,7 +21,7 @@ how picks of each named kind did after the app first said so.
 """
 import math
 from collections import defaultdict
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 DEFAULTS = {"enabled": True, "mode": "watch", "started": "2026-12-14", "window_days": 21,
             "min_picks": 30, "off_avg_cents": -2.0, "off_z": -1.5,
@@ -225,32 +225,228 @@ def graded(db, cfg, now=None):
     return out
 
 
+RULE_PICKS = 100   # her rule (Dec 15): a kind is judged once it has 100 finished picks in 3 weeks
+
+
+def kind_live(kind, cfg):
+    """True when picks of this kind (a health_kind key) can show on Bet now at all under today's
+    settings; False for a kind kept wholly to practice (weather, Yes props not listed under
+    picks.shown_series, No props in practice_only.no_series, games in practice_only.sports_series).
+    Partial rules (a price range, a timing rule) leave a kind live."""
+    pk = (cfg or {}).get("picks") or {}
+    hidden = set(pk.get("hidden_kinds") or [])
+    po = pk.get("practice_only") or {}
+    if kind.startswith("tier|"):
+        return True
+    if kind == "weather":
+        return "weather" not in hidden
+    cat, series, side = (kind.split("|") + ["", "", ""])[:3]
+    if cat in hidden:
+        return False
+    if cat == "sports":
+        return series not in set(po.get("sports_series") or ())
+    if f"props-{side}" in hidden:
+        return series in (((pk.get("shown_series") or {}).get(f"props-{side}")) or {})
+    if side == "no" and series in set(po.get("no_series") or ()):
+        return False
+    return True
+
+
+def on_bet_now(row, cfg):
+    """True when this practice pick would have shown on Bet now under today's rules (the
+    page's own checks: hidden kinds, picks.shown_series and its lowest price, practice_only,
+    paused smaller-bet types). The Dec 15 study's "B" group."""
+    pk = (cfg or {}).get("picks") or {}
+    keys = row.keys() if hasattr(row, "keys") else []
+    tier = row["tier"] if "tier" in keys else None
+    if tier == "paused":
+        return False
+    cat, side = row["category"], row["side"]
+    hidden = set(pk.get("hidden_kinds") or [])
+    if tier not in ("smaller", "eight"):
+        if cat in hidden:
+            return False
+        kind = f"props-{side}" if cat == "props" else cat
+        if kind in hidden:
+            shown = (pk.get("shown_series") or {}).get(kind) or {}
+            series = str(row["ticker"] or "").split("-")[0]
+            if series not in shown:
+                return False
+            floor = shown.get(series) if isinstance(shown, dict) else None
+            if floor and float(row["price"] or 0) < float(floor) - 1e-9:
+                return False
+    from .closing import practice_only
+    try:
+        return not practice_only(dict(row), cfg, row["created_at"] if "created_at" in keys else None)
+    except Exception:
+        return True
+
+
+def pick_group(row):
+    """The kind a pick counts under on Record: smaller bets and picks from 8c are their own
+    groups (they're shown under their own rules), every other pick its health_kind."""
+    keys = row.keys() if hasattr(row, "keys") else []
+    tier = row["tier"] if "tier" in keys else None
+    if tier in ("smaller", "eight"):
+        return f"tier|{tier}"
+    return health_kind(row)
+
+
+def rule_label(st, live):
+    """Her rule (Dec 15) as one label: under 100 finished picks in 3 weeks is Too new to judge;
+    with 100+, a kind on Bet now is Ahead (up after fees) or Your call (down: her rule says
+    practice, and she decides); a practice kind is Your call when it's up (it meets her rule to
+    come back) or Behind."""
+    if not st or st["n"] < RULE_PICKS:
+        return "Too new to judge"
+    up = st["pnl"] > 0
+    if live:
+        return "Ahead" if up else "Your call"
+    return "Your call" if up else "Behind"
+
+
 def kind_health(db, cfg, now=None):
     """Dec 14 (her question: why does every prop say Not beating Kalshi, then show an edge?):
-    how each kind of pick did over the last window_days, at 1 share after the fee. A kind is
-    "Behind lately" when it has behind_min_picks or more finished picks, lost behind_avg_cents a
-    share or more, and won fewer times than its prices said (z at or under behind_z). The old tag
-    judged all player props as one group, so NBA points Yes (ahead) carried the props' loss.
-    Practice picks only. Returns {kind: stats}; each stats has "behind" and "name"."""
+    how each kind of pick did over the last window_days (3 weeks), at 1 share after the fee.
+    Dec 15 (her audit): one pick set per kind. A kind that can show on Bet now is judged on the
+    picks that would have shown there under today's rules (on_bet_now); its other picks are in
+    "kept_off". A practice-only kind is judged on all its picks. Smaller bets and picks from 8c
+    are their own groups ("tier|smaller", "tier|eight"). Each stats dict has "name", "live",
+    "label" (rule_label), "behind" (100+ picks and down after fees) and "kept_off".
+    Practice picks only."""
     s = settings(cfg)
     now = now or datetime.now(timezone.utc)
     since = (now - timedelta(days=int(s["window_days"]))).isoformat(timespec="seconds")
-    rows = db.q("""SELECT category, ticker, side, price, fee, ev_cents, result FROM picks
+    rows = db.q("""SELECT * FROM picks
                    WHERE result IN ('won','lost') AND created_at >= ? AND price IS NOT NULL
                    AND category IN ('props','sports','weather')""", (since,))
-    by = defaultdict(list)
+    shown, off = defaultdict(list), defaultdict(list)
     for r in rows:
-        by[health_kind(r)].append(r)
+        k = pick_group(r)
+        (shown if on_bet_now(r, cfg) else off)[k].append(r)
     out = {}
-    for kind, rs in by.items():
-        st = stats(rs)
-        st["name"] = kind_name(kind)
-        st["behind"] = is_behind(st, cfg)
+    for kind in set(shown) | set(off):
+        live = kind_live(kind, cfg)
+        judged = shown[kind] if live else shown[kind] + off[kind]
+        st = stats(judged)
+        st["name"] = TIER_NAMES.get(kind) or kind_name(kind)
+        st["live"] = live
+        st["label"] = rule_label(st, live)
+        st["behind"] = st["n"] >= RULE_PICKS and st["pnl"] <= 0
+        st["kept_off"] = stats(off[kind]) if live and off[kind] else None
         out[kind] = st
     return out
+
+
+TIER_NAMES = {"tier|smaller": "Smaller bets on thin days", "tier|eight": "Picks from 8¢"}
 
 
 def is_behind(st, cfg):
     s = settings(cfg)
     return bool(st and st["n"] >= int(s["behind_min_picks"]) and st["avg_cents"] <= float(s["behind_avg_cents"])
                 and st["z"] <= float(s["behind_z"]))
+
+
+def practice_reason(row, cfg):
+    """Why a practice pick was kept off Bet now, as a group name for Record ("NFL props before
+    game day"), or None when it would show on Bet now. Checked in the order the page applies its
+    rules (the Dec 15 study's groups)."""
+    if on_bet_now(row, cfg):
+        return None
+    pk = (cfg or {}).get("picks") or {}
+    po = pk.get("practice_only") or {}
+    keys = row.keys() if hasattr(row, "keys") else []
+    tier = row["tier"] if "tier" in keys else None
+    cat, side = row["category"], row["side"]
+    series = str(row["ticker"] or "").split("-")[0]
+    if tier == "paused":
+        return "Paused smaller-bet types"
+    if cat == "weather":
+        return "Weather"
+    hidden = set(pk.get("hidden_kinds") or [])
+    if cat in hidden:
+        return kind_name(health_kind(row))
+    from .closing import (coin_flip, too_pricey, stale_odds, before_game_day, form_against, practice_series,
+                          game_start, _when)
+    if cat == "props" and f"props-{side}" in hidden and tier not in ("smaller", "eight"):
+        shown = (pk.get("shown_series") or {}).get(f"props-{side}") or {}
+        if series not in shown:
+            return kind_name(health_kind(row))
+        floor = shown.get(series) if isinstance(shown, dict) else None
+        if floor:
+            return f"{kind_name(health_kind(row))} under {round(float(floor) * 100)}¢"
+    try:
+        if cat == "sports" and practice_series(row, po):
+            return kind_name(health_kind(row))
+        if coin_flip(row, cfg):
+            return "No props priced 40 to 60¢"
+        if too_pricey(row, po):
+            return f"Props and games {float(po.get('max_entry_cents', 93)):g}¢+ with the fee"
+        if cat == "props" and stale_odds(row, po):
+            return "NBA props on sportsbook odds over 3 hours old"
+        if cat == "props" and before_game_day(row, po):
+            return "NFL props before game day"
+        if cat == "props" and form_against(row, po):
+            return "Props whose last games point the other way"
+    except Exception:
+        pass
+    if cat == "props" and side == "no":
+        if series in (po.get("no_series") or ()):
+            return kind_name(health_kind(row))
+        floor = (po.get("no_series_from_cents") or {}).get(series)
+        if floor is not None and float(row["price"] or 0) * 100 >= float(floor) - 1e-9:
+            return f"{kind_name(health_kind(row))} at {float(floor):g}¢+"
+        if series.startswith(tuple(po.get("morning_series") or ())):
+            return f"NBA No props shown {float(po.get('early_hours', 12)):g}+ hours before tip-off"
+    return "Other practice-only picks"
+
+
+def _pick_stats(rows):
+    """stats() for any finished picks, with money at 1 share after the fee."""
+    return stats([r for r in rows if r["price"] is not None])
+
+
+def practice_summary(db, cfg, now=None):
+    """Record's Practice summary (Dec 15, her plan v3), all at 1 share after Kalshi's fee:
+    the last window_days split into picks that would show on Bet now under today's rules and
+    practice-only picks, all picks, and all-time. Also the groups kept off Bet now (by
+    practice_reason) for "Could a practice kind come back?", and the last game day and last 7
+    days by group for "How it went lately". Practice picks only, never her bets."""
+    s = settings(cfg)
+    now = now or datetime.now(timezone.utc)
+    since = (now - timedelta(days=int(s["window_days"]))).isoformat(timespec="seconds")
+    rows = db.q("SELECT * FROM picks WHERE result IN ('won','lost') AND price IS NOT NULL")
+    recent = [r for r in rows if (r["created_at"] or "") >= since]
+    live, prac = [], []
+    groups = defaultdict(list)
+    for r in recent:
+        why = practice_reason(r, cfg)
+        if why is None:
+            live.append(r)
+        else:
+            prac.append(r)
+            groups[why].append(r)
+    days = sorted({str(r["market_date"])[:10] for r in rows if r["market_date"]})
+    from .closing import _eastern_date
+    today = _eastern_date(now.isoformat()) or now.date().isoformat()
+    past = [d for d in days if d < today]
+    last = past[-1] if past else None
+    week0 = (date.fromisoformat(last) - timedelta(days=6)).isoformat() if last else None
+    lately = defaultdict(lambda: {"last": [], "week": []})
+    for r in rows:
+        md = str(r["market_date"] or "")[:10]
+        if not last or md < week0 or md > last:
+            continue
+        why = practice_reason(r, cfg)
+        key = why or "__live__"
+        lately[key]["week"].append(r)
+        if md == last:
+            lately[key]["last"].append(r)
+    first = min((str(r["created_at"])[:10] for r in recent if r["created_at"]), default=None)
+    return {"window": int(s["window_days"]), "from": first, "to": now.date().isoformat(),
+            "live": _pick_stats(live), "practice": _pick_stats(prac), "all": _pick_stats(recent),
+            "ever": _pick_stats(rows), "ever_from": days[0] if days else None,
+            "groups": {k: dict(_pick_stats(v), name=k, label=rule_label(_pick_stats(v), False))
+                       for k, v in groups.items()},
+            "last_day": last, "week_from": week0,
+            "lately": {k: {"last": _pick_stats(v["last"]), "week": _pick_stats(v["week"])} for k, v in lately.items()}}

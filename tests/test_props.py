@@ -277,7 +277,15 @@ class Pipeline(unittest.TestCase):
                     db3.x("""INSERT INTO cut_practice (ticker, side, market_date, price, fee, result, pnl_dollars)
                                VALUES (?,?,?,?,?,?,?)""", (f"KXNBAREB-26NOV01AAABBB-AAAP{i}-10", "no",
                                                               f"2026-11-{1 + i % 15:02d}", 0.8, 0.01, "won", 0.19))
-                Updater(cfg, FakeHttp(NOW, cfg["cities"]), db3, now_utc=NOW, environ=KEYS).run()
+                # Dec 15, her rule: 100+ picks over 3 weeks, and nothing goes back until she says so.
+                from kweather.closing import cut_met, cut_ready
+                self.assertEqual(cut_met(db3, cfg), {})
+                back = dict(cfg, picks=dict(cfg["picks"], cut_practice=dict(cfg["picks"]["cut_practice"],
+                                                                            min_picks=30, min_days=14)))
+                self.assertTrue(cut_met(db3, back))
+                self.assertEqual(cut_ready(db3, back), {})       # met, but waits for her (auto_back off)
+                back["picks"]["cut_practice"]["auto_back"] = True
+                Updater(back, FakeHttp(NOW, cfg["cities"]), db3, now_utc=NOW, environ=KEYS).run()
                 ev3 = db3.q("SELECT model_version FROM evaluations WHERE ticker=?", (cut[0]["ticker"],))
                 self.assertEqual({r["model_version"] for r in ev3}, {"sportsbook-props-estimate-v1"})
                 self.assertFalse(db3.q("SELECT 1 FROM cut_practice WHERE ticker=?", (cut[0]["ticker"],)))

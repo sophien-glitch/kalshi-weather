@@ -45,7 +45,8 @@ class TabCleanup(unittest.TestCase):
         card = card[:card.index("</div></details>")]
         more = card.index("<summary>More detail</summary>")
         self.assertLess(card.index("App's chance"), more)
-        self.assertGreater(card.index("Expected gain on $10"), more)
+        self.assertGreater(card.index("Expected gain a share, after the fee"), more)
+        self.assertNotIn("on $10", card)   # Dec 15: one unit, cents a share
         self.assertGreater(card.index("Bar: the app"), more)
         self.assertNotIn("Why the app likes it", self.page)
 
@@ -88,24 +89,27 @@ class TabCleanup(unittest.TestCase):
     # Record
     def test_record_has_four_parts_and_behind_the_scenes(self):
         r = section(self.page, "record")
-        order = ["How you're doing", "<b>What to trust</b>", "Latest results", "<b>Still waiting · ",
-                 "<b>Behind the scenes</b>"]
+        # Dec 15 (her plan v3): your money, then Practice in five numbered parts. Nothing removed.
+        order = ["<div class='lbl'>Your money</div>", "<div class='lbl'>Practice</div>",
+                 "Could a practice kind come back?", "How it went lately", "<b>Latest results</b>",
+                 "<b>Still waiting · ", "<div class='lbl'>Kinds on Bet now</div>",
+                 "<div class='lbl'>Ideas being tested</div>", "<b>Experiments</b>",
+                 "<div class='lbl'>How the app checks itself</div>", "<b>Is the math honest?</b>"]
         idx = [r.index(x) for x in order]
         self.assertEqual(idx, sorted(idx))
-        behind = r[r.index("<b>Behind the scenes</b>"):]
-        for x in ("<b>Practice tests · ", "<b>Is the math honest?</b>", "<b>Experiments</b>"):
-            self.assertIn(x, behind)
+        self.assertNotIn("Behind the scenes", r)
 
     def test_record_holds_all_your_results(self):
         r = section(self.page, "record")
-        self.assertIn("came out ahead", r[:r.index("<b>What to trust</b>")])
+        self.assertIn("came out ahead", r[:r.index("<div class='lbl'>Practice</div>")])
         self.assertIn("<b>Every finished bet · ", r)
         self.assertIn("<summary>By type</summary>", r)
 
     def test_latest_results_show_five(self):
         r = section(self.page, "record")
-        a = r.index("<div class='lbl'>Latest results</div>")
+        a = r.index("<b>Latest results</b>")
         self.assertLessEqual(r[a:].split("</div><details", 1)[0].count("<div class='vrow'>"), 5)
+        self.assertIn("Practice, 1 share each. Not your money.", r[a:a + 300])
 
 
 if __name__ == "__main__":

@@ -35,9 +35,10 @@ class PicksFirst(unittest.TestCase):
         self.assertNotIn("Kalshi weather</b>", self.page)
 
     def test_yes_props_note_says_which_show_and_why(self):
-        # Dec 14: no share count here; points Yes gets 2, so "1-share bets" was wrong.
-        self.assertIn("NBA points Yes and NBA threes Yes at 75c and up show on Bet now anyway because their "
-                      "practice record is ahead", self.page)
+        # Dec 14: no share count here. Dec 15: threes Yes 75c+ moved to practice, on her yes.
+        self.assertIn("NBA points Yes shows on Bet now anyway because its practice record is ahead", self.page)
+        self.assertNotIn("threes Yes at 75", self.page)
+        self.assertIn("College basketball winners and NBA game winners picks are practice only", self.page)
         self.assertNotIn("hidden because they&#x27;re behind", self.page)
         self.assertNotIn("hidden because they're behind", self.page)
 
@@ -69,17 +70,21 @@ class RecordOrder(unittest.TestCase):
 
     def test_results_before_practice_tests(self):
         r = self.rec
-        tests = r.index("<b>Practice tests · ")
-        self.assertLess(r.index("You vs the app"), tests)
-        self.assertLess(r.index("Latest results"), tests)
-        self.assertLess(tests, r.index("Is the math honest?"))
+        # Dec 15, her plan v3: your money, then Practice: come back, lately, kinds, ideas, checks.
+        order = ["<div class='lbl'>Your money</div>", "You vs the app", "<div class='lbl'>Practice</div>",
+                 "Could a practice kind come back?", "How it went lately", "Latest results",
+                 "<div class='lbl'>Kinds on Bet now</div>", "<div class='lbl'>Ideas being tested</div>",
+                 "<div class='lbl'>How the app checks itself</div>", "Is the math honest?"]
+        idx = [r.index(x) for x in order]
+        self.assertEqual(idx, sorted(idx))
 
     def test_each_test_folds_to_one_line(self):
         r = self.rec
-        self.assertIn("<details class='fold2 ptest'><summary><b>Hourly weather</b><span>Nothing finished yet", r)
+        self.assertIn("<details class='fold2 ptest'><summary><b>Hourly weather <i class='vdue'>Verdict Dec 28</i>"
+                      "</b><span>Nothing finished yet", r)
         # The demo's one Pinnacle result depends on the day and hour the test runs (late at night
         # its made-up game hasn't finished yet), so only its shape is checked.
-        self.assertRegex(r, r"<summary><b>Pinnacle check</b><span>(1 finished · [+−]\$\d+\.\d\d total, "
+        self.assertRegex(r, r"<summary><b>Pinnacle check <i class='vdue'>Verdict Dec 21</i></b><span>(1 finished · [+−]\$\d+\.\d\d total, "
                             r"(ahead|behind) after fees|Nothing finished yet)")
         self.assertNotIn("<div class='lbl'>Cut picks, practice only</div>", r)
 
@@ -172,12 +177,11 @@ class VisualUX(unittest.TestCase):
 
     def test_record_opens_on_results(self):
         r = self.page[self.page.index("<section id='record'>"):]
-        self.assertIn("<b>What to trust</b>", r)
         self.assertIn("<b>Still waiting · ", r)
-        self.assertNotIn("<div class='lbl'>What to trust</div>", r)
-        # Dec 14 (on her yes): How you're doing, What to trust, Latest results, Still waiting.
-        self.assertLess(r.index("How you're doing"), r.index("<b>What to trust</b>"))
-        self.assertLess(r.index("<b>What to trust</b>"), r.index("Latest results"))
+        self.assertNotIn("What to trust", r)    # Dec 15: Kinds on Bet now, under Practice
+        # Dec 15 (her plan v3): your money first, then practice.
+        self.assertLess(r.index("<div class='lbl'>Your money</div>"), r.index("<div class='lbl'>Practice</div>"))
+        self.assertLess(r.index("<div class='lbl'>Practice</div>"), r.index("Latest results"))
         self.assertLess(r.index("Latest results"), r.index("<b>Still waiting · "))
 
 
