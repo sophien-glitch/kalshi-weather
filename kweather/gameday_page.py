@@ -90,7 +90,9 @@ def render_gameday(g):
     legend = "".join(f"<div><span class='gst {c}'>{E(n)}</span><span>{E(t)}</span></div>" for c, n, t in LEGEND)
     h = ["<section id='gameday'><h2>Game day</h2>"
          "<p class='gsub'>Only games you have money on. Every bet here is one you've placed on Kalshi, "
-         "not a pick.</p><p class='gstamp' id='gdstamp'></p>"
+         "not a pick. “Chance now” is a practice number (the pace so far for player bets, ESPN’s win "
+         "chance for team bets) that the app is still checking against Kalshi.</p>"
+         "<p class='gstamp' id='gdstamp'></p>"
          "<div id='gdroot'>"]
     if not data or not (data.get("bets") or data.get("combos") or data.get("weather")):
         # Dec 7 (UX): with nothing to show, the legend and the fine print were most of the screen.
@@ -110,8 +112,9 @@ def render_gameday(g):
              "when it has one, and the score and time left when it doesn't. These are guides, not promises.</p>"
              # Dec 14 (UX, on her yes): where the scores come from sits in the fold, not under it.
              "<p class='gplain'>Scores and stats come from ESPN, and weather from the National Weather Service, "
-             "about every 30 seconds while this page is open. A bet you place shows here after the next "
-             "update. Nothing here can place or change a bet.</p>"
+             "about every 30 seconds while this page is open. A bet you place shows here within about a "
+             "minute when its game is on today's list, and otherwise after the next update. Nothing here can "
+             "place or change a bet.</p>"
              "</details>")
     if data:
         blob = json.dumps(data, default=str).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
@@ -305,7 +308,7 @@ function spark(b){var pts=(D.prices||{})[b.tk];if(!pts||pts.length<2)return null
   var w=280,h=48,ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 '+w+' '+h);svg.setAttribute('class','gspark');
   var d=v.map(function(x,i){return (i?'L':'M')+(i*(w-8)/(v.length-1)+4).toFixed(1)+' '+(h-4-x*(h-8)).toFixed(1);}).join(' ');
   var pa=document.createElementNS(ns,'path');pa.setAttribute('d',d);svg.appendChild(pa);
-  var box=mk('div','gpr');box.appendChild(mk('span',null,'Kalshi price for your side today: '+v.map(function(x){return Math.round(x*100)+'¢';}).join(' → ')));
+  var box=mk('div','gpr');box.appendChild(mk('span',null,'Kalshi price for your side today: '+Math.round(v[0]*100)+'¢ first, '+Math.round(v[v.length-1]*100)+'¢ now'));
   box.insertBefore(svg,box.firstChild);return box;}
 // The player's full line from the live box score, for the open detail.
 var SHORT={points:'pts',rebounds:'reb',assists:'ast',threes:'threes',min:'min',pf:'fouls',passing_yards:'pass yds',rushing_yards:'rush yds',receiving_yards:'rec yds',receptions:'catches'};
@@ -328,7 +331,6 @@ function betRow(b,s){
   sm.appendChild(tiles(b,s));row.appendChild(sm);
   var sl=b.kind==='prop'?statLine(b):null;if(sl)bd.appendChild(mk('p','gplain',sl));
   var sp=spark(b);if(sp)bd.appendChild(sp);
-  bd.appendChild(mk('p','gplain','Chance now is a practice number: the pace so far for player bets, ESPN’s win chance for team bets. The app is checking it against Kalshi before it uses it for anything.'));
   row.appendChild(bd);
   return row;
 }
@@ -438,6 +440,27 @@ function load(){
     .catch(function(){failed++;draw();tick();})
     .then(function(){busy=false;});
 }
+/* Dec 15 (on her yes): a bet placed since the last update joins Game day as soon as My bets reads it
+   (about once a minute), when its game or player is on today's list from the update. Others still
+   show after the next update. list: [{tk, side, n, price, wait, title, bfee, pick}] summed per bet. */
+var GS={};((D.cat||{}).gs||[]).forEach(function(x){GS[x]=1;});
+window.kwGdAdd=function(list){var CAT=D.cat||{},changed=false;D.bets=D.bets||[];D.games=D.games||[];
+  list.forEach(function(f){var parts=String(f.tk||'').split('-');if(parts.length<3)return;
+    var b=null;D.bets.forEach(function(x){if(x.tk===f.tk&&x.side===f.side)b=x;});
+    if(b&&!b.fresh){if(b._n0==null){b._n0=b.n||0;b._p0=b.paid||0;b._f0=b.bfee||0;b._w0=b.wait||0;}
+      var n=b._n0+f.n;if(n>0){b.paid=(b._p0*b._n0+f.price*f.n)/n;b.bfee=(b._f0*b._n0+f.bfee*f.n)/n;}
+      if(b.n!==n||b.wait!==b._w0+f.wait){b.n=n;b.wait=b._w0+f.wait;changed=true;}return;}
+    var s=parts[0],row=null,key=null;
+    if(GS[s]){var e=(CAT.e||{})[s+'-'+parts[1]];if(!e)return;key=e.g;var mine=e.c[parts[2]]||null,G0=game(key)||(CAT.g||{})[key];
+      row={kind:'winner',team:mine&&G0?(G0[mine].name||G0[mine].abbr):(f.title||f.tk),mine:mine};}
+    else if((CAT.ps||{})[s]){var pe=(CAT.p||{})[parts[1]+'|'+parts[2]],ln=Number(parts[parts.length-1]);
+      if(!pe||!(ln>0))return;key=pe[0];row={kind:'prop',player:pe[1],stat:CAT.ps[s][0],stat_words:CAT.ps[s][1],line:ln,mine:pe[2]};}
+    if(!row)return;
+    if(!game(key)){var G=(CAT.g||{})[key];if(!G)return;D.games.push(G);}
+    row.tk=f.tk;row.side=f.side;row.label=f.title||f.tk;row.game=key;row.pick=f.pick?1:0;row.fresh=1;
+    if(b){if(b.n!==f.n||b.wait!==f.wait){b.n=f.n;b.paid=f.price;b.bfee=f.bfee;b.wait=f.wait;changed=true;}return;}
+    row.n=f.n;row.paid=f.n?f.price:null;row.bfee=f.bfee||0;row.wait=f.wait||0;D.bets.push(row);changed=true;});
+  if(changed){draw();load();}};
 draw();tick();load();
 setInterval(load,30000);setInterval(tick,15000);
 document.addEventListener('visibilitychange',function(){if(!document.hidden&&Date.now()-lastOk>30000)load();});

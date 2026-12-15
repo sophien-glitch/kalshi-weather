@@ -679,3 +679,6 @@ email:
   # The app password is read from the environment variable named here,
   # never stored in this file.
   password_env: KALSHI_WEATHER_EMAIL_PASSWORD
+
+game_day:
+  new_bets_live: true   # Dec 15: a bet placed between updates joins Game day within a minute when its game is on today's list (reads ESPN's scoreboard for today's games each update)

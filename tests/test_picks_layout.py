@@ -104,15 +104,9 @@ class WholeSiteUX(unittest.TestCase):
         self.assertIn("App picks you bet", self.page)
 
     def test_combos_intro_folds(self):
-        p = self.page
-        a = p.index("<section id='combos'")
-        combos = p[a:p.index("</section>", a)]
-        self.assertIn("Combos built from legs the app likes", combos)
-        fold = combos.index("How these work")
-        self.assertGreater(combos.index("rarely beat their price"), fold)
-
-    def test_empty_combos_say_when(self):
-        self.assertIn("Combos are built from the day's picks, so they come with them.", self.page)
+        # Dec 15: combos sit in Picks; with none built, the demo shows no Combos part at all.
+        self.assertNotIn("<section id='combos'", self.page)
+        self.assertNotIn("data-tab='combos'", self.page)
 
 
 class VisualUX(unittest.TestCase):

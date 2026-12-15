@@ -149,8 +149,8 @@ class PageOrder(unittest.TestCase):
                        check=True, capture_output=True)
         page = open(os.path.join(root, "output", "demo.html")).read()
         a, c = page.index("id='picks'"), page.index("id='record'")
-        self.assertLess(page.index("id='mine'"), page.index("id='combos'"))
-        self.assertLess(page.index("id='combos'"), c)
+        self.assertLess(page.index("id='mine'"), c)
+        self.assertNotIn("data-tab='combos'", page)   # Dec 15: combos are a part of Picks now
         self.assertIn("Did the likely ones win?", page)
         self.assertIn("Is the app working?", page)
         self.assertIn("Yes prop picks are practice only", page)   # Yes props stay hidden; weather shows again
