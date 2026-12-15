@@ -26,8 +26,7 @@ def _pnl(r):
 
 def run_study(db, cfg, out=print):
     out("##### STUDY Dec 14 practice-only kinds (branch only) #####")
-    for name, fn in (("weather", _weather), ("forecast", _forecast_miss), ("hourly", _hourly),
-                     ("props", _props), ("history", _history), ("series", _series)):
+    for name, fn in (("hourly2", _hourly2), ("history", _history), ("gdate", _gdate)):
         try:
             fn(db, cfg, out)
         except Exception as e:
@@ -257,8 +256,8 @@ def _history(db, cfg, out):
             continue
         key = (lg, norm_name(lab), r["created_at"][:10])
         if key not in cache:
-            c = db.q("""SELECT COUNT(*) n FROM player_games WHERE league=? AND norm=? AND game_date<? AND played=1""",
-                     (lg, key[1], key[2]))
+            c = db.q("""SELECT COUNT(*) n FROM player_games WHERE league=? AND norm=?
+                        AND replace(game_date,'-','')<? AND played=1""", (lg, key[1], key[2].replace('-', '')))
             cache[key] = c[0]["n"] if c else 0
         n = cache[key]
         k = f"{lg} {'0 games' if n == 0 else '1-9' if n < 10 else '10-19' if n < 20 else '20-39' if n < 40 else '40+'}"
@@ -279,3 +278,35 @@ def _series(db, cfg, out):
             res.append((sum(_pnl(r) for r in rs) / len(rs), k, rs))
     for _, (s, side), rs in sorted(res, key=lambda x: -x[0]):
         _line(out, f"{s} {side}", rs)
+
+
+def _gdate(db, cfg, out):
+    r = db.q("SELECT league, MIN(game_date) a, MAX(game_date) b, COUNT(*) n FROM player_games GROUP BY league")
+    for x in r:
+        out(f"  player_games {x['league']}: {x['a']} to {x['b']}, {x['n']} rows")
+
+
+def _hourly2(db, cfg, out):
+    out("== Hourly favorite at 85-95c and 65-85c, by week and by series ==")
+    rows = db.q("SELECT * FROM hourly_practice WHERE result IN ('yes','no') ORDER BY close_time")
+    for lo, hi in ((0.85, 0.95), (0.65, 0.85), (0.05, 0.15), (0.15, 0.35)):
+        by = defaultdict(lambda: [0, 0, 0.0])
+        for r in rows:
+            p = r["yes_price"]
+            if p is None:
+                continue
+            side = "yes" if p >= 0.5 else "no"
+            sp = p if side == "yes" else 1 - p
+            if not (lo <= sp < hi):
+                continue
+            cost = min(0.99, sp + 0.01)
+            won = r["result"] == side
+            pn = (1 - cost if won else -cost) - _fee(cost)
+            for k in (str(r["close_time"])[:10] <= "2026-12-10" and "Dec 7-10" or "Dec 11+",
+                      "hour ET " + str((int(str(r["close_time"])[11:13]) - 5) % 24).zfill(2)[:1] + "x"):
+                x = by[k]
+                x[0] += 1
+                x[1] += won
+                x[2] += pn
+        for k, x in sorted(by.items()):
+            out(f"  favorite {int(lo*100)}-{int(hi*100)}c {k:14} n {x[0]:4} won {x[1]:4} {x[2] / x[0] * 100:+.1f}c")
