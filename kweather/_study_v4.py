@@ -16,6 +16,7 @@ def run_study(db, cfg, out):
         ko = st.get("kept_off")
         out(f"  kind {st['name']:34} live={int(st['live'])} {_s(st)} label={st['label']}"
             + (f" | kept off {ko['n']} {ko['avg_cents']:+.1f}c" if ko and ko.get("n") else ""))
+    out(f"  live kinds total {sum(st['n'] for st in kh.values() if st['live'])}")
     out("  ahead (more than 1 share): " + ", ".join(sorted(st["name"] for st in kh.values()
                                                          if st["live"] and st["label"] == "Ahead")))
     ps = practice_summary(db, cfg)

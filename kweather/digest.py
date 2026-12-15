@@ -3522,7 +3522,7 @@ def _live_kinds(g, cfg):
             k = pick_group(p)
         except (KeyError, IndexError, TypeError):
             continue
-        if p["category"] not in ("props", "sports") or k in out or not kind_live(k, cfg):
+        if p["category"] not in ("props", "sports", "combo") or k in out or not kind_live(k, cfg):
             continue
         if closing.practice_only(p, cfg) or is_hidden(p, cfg):
             continue

@@ -17,8 +17,8 @@ def _key(c):
     """The Record row a card belongs under (learning.pick_group)."""
     if c.get("tier") in ("smaller", "eight"):
         return f"tier|{c['tier']}"
-    if c["category"] == "weather":
-        return "weather"
+    if c["category"] in ("weather", "combo"):
+        return c["category"]
     if c["category"] == "sports":
         return f"sports|{c['series']}"
     return f"props|{c['series']}|{c['side']}"
@@ -36,7 +36,7 @@ def check(g, db=None):
     problems = []
     seen = set()
     for c in cards:
-        if c["pane"] != "now" or c["category"] not in ("props", "sports", "weather"):
+        if c["pane"] != "now" or c["category"] not in ("props", "sports", "weather", "combo"):
             continue
         name = _name(c)
         if c.get("practice") and c["card"] in ("pick", "small", "likely"):

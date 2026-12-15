@@ -59,6 +59,8 @@ def health_kind(row):
     props, series for games (each game has a market for each team), one kind for all weather."""
     if row["category"] == "weather":
         return "weather"
+    if row["category"] == "combo":
+        return "combo"     # Kalshi combos the app found cheap (Dec 15: their own row on Record)
     if row["category"] == "sports":
         return f"sports|{str(row['ticker'] or '').split('-')[0]}"
     return kind_of(row)
@@ -68,6 +70,8 @@ def kind_name(kind):
     """'NBA points Yes' for 'props|KXNBAPTS|yes'."""
     if kind == "weather":
         return "Weather"
+    if kind == "combo":
+        return "Kalshi combos it found cheap"
     cat, series, side = (kind.split("|") + ["", "", ""])[:3]
     name = NAMES.get(series, series)
     if not side:
@@ -240,6 +244,8 @@ def kind_live(kind, cfg):
         return True
     if kind == "weather":
         return "weather" not in hidden
+    if kind == "combo":
+        return "combo" not in hidden
     cat, series, side = (kind.split("|") + ["", "", ""])[:3]
     if cat in hidden:
         return False
@@ -319,7 +325,7 @@ def kind_health(db, cfg, now=None):
     since = (now - timedelta(days=int(s["window_days"]))).isoformat(timespec="seconds")
     rows = db.q("""SELECT * FROM picks
                    WHERE result IN ('won','lost') AND created_at >= ? AND price IS NOT NULL
-                   AND category IN ('props','sports','weather')""", (since,))
+                   AND category IN ('props','sports','weather','combo')""", (since,))
     shown, off = defaultdict(list), defaultdict(list)
     for r in rows:
         k = pick_group(r)
