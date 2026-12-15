@@ -213,8 +213,6 @@ def run_review(db, cfg, out=print):
         out(f"  weather {r['city']:10} {r['w']}/{r['n']} won; app said {r['p']:.0%}, Kalshi {r['c']:.0%}; "
             f"{r['pnl']:+.2f}")
 
-    from ._study_v4 import run_study; run_study(db, cfg, out)
-
     # 4. Your real bets (left out of the public GitHub log; see privacy.py)
     from .privacy import hide_my_bets, HIDDEN_LINE
     if hide_my_bets():
