@@ -42,7 +42,7 @@ class PicksFirst(unittest.TestCase):
 class WhenPicksCome(unittest.TestCase):
     def test_names_the_odds_checks_and_game_day(self):
         msg = _when_picks_come(load_config(os.path.join(ROOT, "config.yaml")))
-        self.assertIn("noon, 4 PM and 6:30 PM", msg)
+        self.assertIn("noon, 4 PM, 6:30 PM and 9 PM", msg)
         self.assertIn("NFL picks on game day", msg)
 
     def test_no_leagues_still_reads(self):
@@ -135,8 +135,13 @@ class VisualUX(unittest.TestCase):
 
     def test_pick_rows_are_three_lines_without_expiry(self):
         p = self.page
-        a = p.index("<summary class='prs'><span class='prm'><span class='prt'>")
-        row = p[a:p.index("</summary>", a)]
+        # a Bet now card (the demo's first card can be one you already hold, depending on the time)
+        rows = []
+        i = p.find("<summary class='prs'><span class='prm'><span class='prt'>")
+        while i >= 0:
+            rows.append((i, p[i:p.index("</summary>", i)]))
+            i = p.find("<summary class='prs'><span class='prm'><span class='prt'>", i + 1)
+        a, row = next(r for r in rows if "class='buyb'" in r[1])
         self.assertLess(row.index("class='prt'"), row.index("class='prk'"))
         self.assertLess(row.index("class='prk'"), row.index("class='prl3'"))
         self.assertIn("pay up to", row)         # the right side says what to buy, in words
