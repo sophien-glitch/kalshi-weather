@@ -8,7 +8,7 @@ def run(db, cfg, out=print):
     from .closing import _eastern_date
     now = datetime.now(timezone.utc)
     today = _eastern_date(now.isoformat())
-    rid = db.q("SELECT id FROM runs WHERE finished_at IS NOT NULL ORDER BY id DESC LIMIT 1")[0]["id"]
+    rid = db.q("SELECT id FROM runs WHERE kind IN ('update','demo') ORDER BY id DESC LIMIT 1")[0]["id"]
     flagged = {(r["ticker"], r["side"]) for r in db.q("SELECT ticker, side FROM evaluations WHERE run_id=? AND flagged=1", (rid,))}
     rows = db.q("SELECT * FROM picks WHERE result IS NULL")
     out(f"STUDY now={now.isoformat(timespec='minutes')} today_et={today} run={rid} open_picks={len(rows)} flagged_now={len(flagged)}")
