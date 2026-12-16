@@ -46,7 +46,9 @@ class Page(unittest.TestCase):
         r = self.page[self.page.index("<section id='record'"):]
         if "class='card verdict'" in r:
             self.assertLess(r.index("Your real money since"), r.index("<table class='vtab'>"))
-        self.assertIn("<b class='prac'>", r)
+        # Dec 16 (her ask): practice gains and losses are green or red too, never gray.
+        self.assertNotIn("<b class='prac'>", r)
+        self.assertNotIn("are in gray", r)
 
 
 class AddMore(unittest.TestCase):

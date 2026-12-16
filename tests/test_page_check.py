@@ -17,13 +17,13 @@ from kweather.storage import DB
 NOW = datetime(2026, 12, 14, 21, tzinfo=timezone.utc)   # 4 PM ET: no NBA morning rule
 
 
-def add(db, series, side, price, won, n, cat="props", days_ago=3, start=0, tier="edge"):
+def add(db, series, side, price, won, n, cat="props", days_ago=3, start=0, tier="edge", md="2026-12-11"):
     for i in range(n):
         at = (NOW - timedelta(days=days_ago, minutes=i)).isoformat()
         db.x("""INSERT INTO picks (created_at, category, ticker, side, price, fee, ev_cents, tier, result,
                 pnl_dollars, market_date, reason) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
              (at, cat, f"{series}-26DEC{start + i}-P{i}-5", side, price, 0.01, 6.0, tier,
-              "won" if i < won else "lost", (1 - price) * 10 if i < won else -price * 10, "2026-12-11", ""))
+              "won" if i < won else "lost", (1 - price) * 10 if i < won else -price * 10, md, ""))
     db.commit()
 
 
@@ -34,6 +34,10 @@ def history(db):
     add(db, "KXNFLRSHYDS", "no", 0.70, won=30, n=40, start=400)  # ahead so far, too new to judge
     add(db, "KXNBAAST", "no", 0.70, won=20, n=40, start=500)     # practice only (no_series)
     add(db, "KXNFLPASSYDS", "no", 0.70, won=5, n=6, start=600)   # too new to judge
+    # Dec 16: her rule's other half, 3 weeks tracked. One old pick each (outside the 3-week count)
+    # shows points Yes and threes No have been tracked since Nov 20.
+    add(db, "KXNBAPTS", "yes", 0.80, won=1, n=1, days_ago=25, start=900, md="2026-11-20")
+    add(db, "KXNBA3PT", "no", 0.75, won=1, n=1, days_ago=25, start=950, md="2026-11-20")
 
 
 def g_for(db, cfg):
