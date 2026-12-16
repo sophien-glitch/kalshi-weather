@@ -109,6 +109,16 @@ class Matching(unittest.TestCase):
         cbb = [p for u, p in up.http.calls if "mens-college" in u]
         self.assertEqual(cbb[0]["groups"], "50")
 
+    def test_if_sold_counts_the_buy_fee_like_my_bets(self):
+        # Dec 15: Xavier, 1 share at 62c. Game day left out the 2c buy fee that My bets counts.
+        self.bet("x", "KXNCAAMBGAME-26NOV28MASSAMER-AMER", "yes", "American", 0.62, 1)
+        self.db.x("UPDATE bet_results SET fees=0.02 WHERE key='x'")
+        gameday.refresh(Up(self.db))
+        b = gameday.load(self.db)["bets"][0]
+        self.assertAlmostEqual(b["bfee"], 0.02)
+        sell_fee = 0.02   # Kalshi's fee on 1 share at 45c, rounded up to the cent
+        self.assertAlmostEqual(round((0.45 - sell_fee - b["paid"] - b["bfee"]) * b["n"], 2), -0.21)
+
     def test_player_bet_knows_its_team(self):
         from kweather.sources.sgo import norm_name
         self.db.x("""INSERT INTO player_games (league, game_id, game_date, player_id, player, norm, team, team_name)
