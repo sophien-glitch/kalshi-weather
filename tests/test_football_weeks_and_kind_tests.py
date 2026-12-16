@@ -82,6 +82,15 @@ class Wording(unittest.TestCase):
         self.assertEqual(L.TIER_NAMES["tier|eight"], "Thin-day picks, app expects 8¢+")
 
 
+    def test_kind_line_never_says_zero_cents(self):
+        from kweather.digest import kind_record_words
+        st = {"name": "NFL rushing Yes", "n": 40, "won": 30, "avg_cents": -0.03, "label": "Too new to judge",
+              "weekly": True}
+        w = kind_record_words(st)
+        self.assertIn("(NFL rushing Yes, last 6 game weeks): won 30 of 40, even so far.", w)
+        self.assertFalse(text_problems(f"<p>{w}</p>"))
+
+
 class KindTests(unittest.TestCase):
     def test_weather_verdict(self):
         g = {"indoor": 0}
