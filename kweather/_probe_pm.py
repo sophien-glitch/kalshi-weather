@@ -5,7 +5,7 @@ from datetime import datetime, timezone, timedelta
 
 def run_probe(db, cfg, out):
     from .http import Http
-    h = Http()
+    h = Http("kweather-study")
     now = datetime.now(timezone.utc)
     params = {"series_id": "10345", "closed": "false", "limit": 5,
               "end_date_min": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
