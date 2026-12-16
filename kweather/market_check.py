@@ -36,7 +36,7 @@ def scorecard(db):
     """{category: {...}} over settled practice picks, plus open picks' price moves."""
     out = defaultdict(lambda: {"n": 0, "won": 0, "paid": 0.0, "app": 0.0, "pnl": 0.0, "fees": 0.0,
                                "moves": [], "open_moves": [], "brier_app": 0.0, "brier_mkt": 0.0})
-    rows = db.q("""SELECT category, ticker, side, prob, price, fee, result, pnl_dollars, created_at
+    rows = db.q("""SELECT category, ticker, side, prob, price, fee, result, pnl_dollars, stake, created_at
                    FROM picks WHERE price IS NOT NULL""")
     for p in rows:
         c = out[p["category"] or "other"]
@@ -48,7 +48,7 @@ def scorecard(db):
             c["won"] += w
             c["paid"] += p["price"]
             c["app"] += p["prob"] or 0
-            c["pnl"] += p["pnl_dollars"] or 0
+            c["pnl"] += (p["pnl_dollars"] or 0) / (p["stake"] or 1)  # Dec 16: 1 share, like the rest of Record
             c["fees"] += p["fee"] or 0
             c["brier_app"] += ((p["prob"] or 0) - w) ** 2
             c["brier_mkt"] += (p["price"] - w) ** 2

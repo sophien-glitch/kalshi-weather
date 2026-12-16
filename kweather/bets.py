@@ -662,7 +662,7 @@ def _grade_one(row, res, cities, today, rate):
         b["problem"] = f"{where}: side should be yes or no (got '{row.get('side')}')"
         return b
     if price is None:
-        b["problem"] = f"{where}: price should be what you paid per contract, like 31 for 31¢ (got '{row.get('price')}')"
+        b["problem"] = f"{where}: price should be what you paid per share, like 31 for 31¢ (got '{row.get('price')}')"
         return b
     if not contracts:
         b["problem"] = f"{where}: contracts should be a whole number (got '{row.get('contracts')}')"
@@ -671,7 +671,7 @@ def _grade_one(row, res, cities, today, rate):
     if (row.get("sold_price") or "").strip():
         sold = parse_price(row.get("sold_price"))
         if sold is None:
-            b["problem"] = f"{where}: sold_price should be cents per contract, like 45 (got '{row.get('sold_price')}')"
+            b["problem"] = f"{where}: sold_price should be cents per share, like 45 (got '{row.get('sold_price')}')"
             return b
     b["sold_price"] = sold
 

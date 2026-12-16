@@ -1,6 +1,6 @@
 """Smaller bets: on a thin day, the best 2 or 3 bets that are still ahead after the fee.
 
-A normal pick needs a cushion (5c or more expected per contract). Some days nothing
+A normal pick needs a cushion (5c or more expected a share). Some days nothing
 clears it, and the page shows nothing at all. These fill the day up to a few bets
 from what the app already checked this run: still ahead of Kalshi's price after the
 fee, but by less. They're marked "Smaller bet" on the page and tracked on their own
@@ -32,13 +32,13 @@ def _who(row):
 
 def reason_eight(prob, price, fee, ev_c, bar):
     return (f"The app gives this {pct(prob)} to win; Kalshi sells it at {price * 100:.0f}¢. After the "
-            f"{fee * 100:.1f}¢ fee that's about {ev_c:.1f}¢ expected per contract, which clears the "
+            f"{fee * 100:.1f}¢ fee that's about {ev_c:.1f}¢ expected a share, which clears the "
             f"{bar:g}¢ bar for a regular pick.")
 
 
 def reason(prob, price, fee, ev_c):
     return (f"Smaller bet. The app gives this {pct(prob)} to win; Kalshi sells it at {price * 100:.0f}¢. "
-            f"After the {fee * 100:.1f}¢ fee that's about {ev_c:.1f}¢ expected per contract. That's less "
+            f"After the {fee * 100:.1f}¢ fee that's about {ev_c:.1f}¢ expected a share. That's less "
             "than a full pick needs, so it's only here because the day is thin. Keep it small.")
 
 

@@ -225,7 +225,7 @@ def stats(db, cfg, late=False):
     col = "c.late_verdict" if late else "c.verdict"
     since = str(settings(cfg).get("since") or "2026-12-11")
     out = {k: {"n": 0, "won": 0, "pnl": 0.0, "open": 0} for k in ("higher", "lower", "thin", "none")}
-    for r in db.q(f"""SELECT p.ticker, p.result, p.pnl_dollars, {col} AS verdict FROM picks p
+    for r in db.q(f"""SELECT p.ticker, p.result, p.pnl_dollars, p.stake, {col} AS verdict FROM picks p
                      LEFT JOIN poly_check c ON c.ticker=p.ticker AND c.side=p.side
                      WHERE p.category='props' AND p.created_at >= ?""", (since,)):
         if not NBA_SERIES.get(same_market(r["ticker"]).split("-")[0]):
@@ -234,7 +234,7 @@ def stats(db, cfg, late=False):
         if r["result"] in ("won", "lost"):
             d["n"] += 1
             d["won"] += r["result"] == "won"
-            d["pnl"] += r["pnl_dollars"] or 0
+            d["pnl"] += (r["pnl_dollars"] or 0) / (r["stake"] or 1)  # Dec 16: 1 share, like the rest of Record
         elif not r["result"]:
             d["open"] += 1
     for d in out.values():

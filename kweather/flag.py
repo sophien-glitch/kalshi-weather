@@ -122,7 +122,7 @@ def evaluate(market, p_yes, ctx, picks_cfg, describe_fn=None, min_ev_cents=None,
                 ev["skip_reason"] = f"expected gain {ev_c:.1f}¢ is under {bar}¢"
             elif size is None or size < picks_cfg.get("min_contracts_available", 20):
                 have = "unknown" if size is None else f"{size:.0f}"
-                ev["skip_reason"] = f"only {have} contracts available at that price"
+                ev["skip_reason"] = f"only {have} shares available at that price"
             else:
                 ev["flagged"] = 2 if is_likely else 1
                 if is_likely:

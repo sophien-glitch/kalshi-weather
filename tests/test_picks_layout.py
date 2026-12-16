@@ -36,9 +36,11 @@ class PicksFirst(unittest.TestCase):
 
     def test_yes_props_note_says_which_show_and_why(self):
         # Dec 14: no share count here. Dec 15: threes Yes 75c+ moved to practice, on her yes.
-        self.assertIn("NBA points Yes shows on Bet now anyway because its practice record is ahead", self.page)
+        # Dec 16: one Practice only list names threes Yes and the game winners.
+        self.assertIn("Yes player props other than NBA points Yes (NBA threes Yes among them)", self.page)
         self.assertNotIn("threes Yes at 75", self.page)
-        self.assertIn("College basketball winners and NBA game winners picks are practice only", self.page)
+        self.assertIn("men&#x27;s college basketball and NBA game winners (your Dec 15 yes)", self.page)
+        self.assertNotIn("lost money so far", self.page)
         self.assertNotIn("hidden because they&#x27;re behind", self.page)
         self.assertNotIn("hidden because they're behind", self.page)
 
@@ -51,7 +53,7 @@ class WhenPicksCome(unittest.TestCase):
 
     def test_no_leagues_still_reads(self):
         self.assertEqual(_when_picks_come({}),
-                         "NBA picks usually show in the afternoon. New picks come with each hourly update.")
+                         "NBA picks usually show in the afternoon. New picks can come with any update.")
 
 
 if __name__ == "__main__":
@@ -100,7 +102,7 @@ class WholeSiteUX(unittest.TestCase):
         cls.page = open(os.path.join(ROOT, "output", "demo.html")).read()
 
     def test_my_bets_intro_is_one_line(self):
-        self.assertIn("Prices refresh every minute; new bets show at the next update.", self.page)
+        self.assertIn("Prices refresh every minute; a new bet shows within about a minute.", self.page)
         self.assertNotIn("Every bet in your Kalshi account that isn't over yet", self.page)
 
     def test_same_names_on_my_bets_and_record(self):

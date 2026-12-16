@@ -40,7 +40,7 @@ class ThinMarket(unittest.TestCase):
         self.assertIn("nobody is buying NO", w)
 
     def test_low_volume(self):
-        self.assertIn("only 40 contracts", thin_market(pick(vol=40), CFG))
+        self.assertIn("only 40 shares", thin_market(pick(vol=40), CFG))
 
     def test_no_data(self):
         self.assertEqual(thin_market({"side": "yes", "price": 0.5}, CFG), "")

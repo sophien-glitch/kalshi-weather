@@ -71,7 +71,7 @@ def kind_name(kind):
     if kind == "weather":
         return "Weather"
     if kind == "combo":
-        return "Kalshi combos it found cheap"
+        return "Kalshi combos"
     cat, series, side = (kind.split("|") + ["", "", ""])[:3]
     name = NAMES.get(series, series)
     if not side:
@@ -448,8 +448,12 @@ def practice_summary(db, cfg, now=None):
         lately[key]["week"].append(r)
         if md == last:
             lately[key]["last"].append(r)
-    first = min((str(r["created_at"])[:10] for r in recent if r["created_at"]), default=None)
-    return {"window": int(s["window_days"]), "from": first, "to": now.date().isoformat(),
+    # Dec 16 (text audit #20): both ends in Eastern time, so the span doesn't jump a day after 7 PM.
+    from .closing import _eastern_date
+    first = min(((_eastern_date(str(r["created_at"])) or str(r["created_at"])[:10]) for r in recent
+                 if r["created_at"]), default=None)
+    return {"window": int(s["window_days"]), "from": first,
+            "to": _eastern_date(now.isoformat()) or now.date().isoformat(),
             "live": _pick_stats(live), "practice": _pick_stats(prac), "all": _pick_stats(recent),
             "ever": _pick_stats(rows), "ever_from": days[0] if days else None,
             "groups": {k: dict(_pick_stats(v), name=k, label=rule_label(_pick_stats(v), False))
