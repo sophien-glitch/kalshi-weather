@@ -16,13 +16,13 @@ from kweather.gameday_page import GD_JS
 HARNESS = r"""
 const fs=require('fs');
 function el(tag){const e={tag,children:[],classList:{add(){}},dataset:{},open:false,
-  appendChild(c){this.children.push(c);return c},addEventListener(){}};
+  appendChild(c){this.children.push(c);return c},addEventListener(){},setAttribute(){},removeAttribute(){},style:{},insertBefore(c){this.children.unshift(c);return c},firstChild:null,querySelector(){return null},querySelectorAll(){return []}};
   Object.defineProperty(e,'textContent',{get(){return (e._t||'')+e.children.map(c=>c.textContent||'').join('')},
     set(v){e._t=v;if(v==='')e.children=[];}});return e;}
 const inp=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
 const root=el('div'),stamp=el('p');
 global.document={getElementById(id){return id==='gdroot'?root:id==='gddata'?{textContent:JSON.stringify(inp.data)}:id==='gdstamp'?stamp:null},
-  createElement:el,createTextNode:t=>({textContent:t}),hidden:false,addEventListener(){},querySelector(){return null}};
+  createElement:el,createElementNS:(ns,tag)=>el(tag),createTextNode:t=>({textContent:t}),hidden:false,addEventListener(){},querySelector(){return null}};
 global.window=global;
 Date.now=()=>Date.parse(inp.now);
 const ticks=[];global.setInterval=(f,ms)=>{if(ms===30000)ticks.push(f);return 0};
@@ -174,6 +174,20 @@ class LiveCounts(unittest.TestCase):
         self.assertTrue(any("about 5 min left" in c for c in good), good)
         self.assertTrue(any("about 32 min left" in c for c in good), good)
         self.assertTrue(any("overtime" in c for _, c in order), order)
+
+    def test_time_left_reads_the_clock_text(self):
+        """ESPN's game summary has no clock in seconds, only text (Dec 16 live check: every game read
+        as half a period left)."""
+        data, live, add = self.night()
+        for k in live:
+            live[k]["secs"] = None
+        live[f"{W}|11"].update(period=4, clock="0:09")
+        live[f"{M}|12"].update(period=2, clock="1:14")
+        live[f"{W}|21"].update(period=3, clock="45.2")
+        live[f"{M}|22"].update(period=1, clock="0:00", detail="Halftime")
+        out = self.run_page(data, live, add)
+        clocks = {r["clock"].split(" · ")[1] for r in rows(section(out, "Live now"))}
+        self.assertEqual(clocks, {"under a minute left", "about 1 min left", "about 11 min left", "about 20 min left"})
 
     def test_row_and_card_show_the_same_if_sold(self):
         out = self.run_page(*self.night())

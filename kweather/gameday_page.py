@@ -163,9 +163,14 @@ function paceChance(stat,x,L,more){if(x>=L)return 1;if(more<=0)return 0;var need
   var p=Math.exp(-more),cdf=0;for(var k=0;k<need;k++){cdf+=p;p*=more/(k+1);}return Math.max(0,Math.min(1,1-cdf));}
 function game(key){for(var i=0;i<D.games.length;i++)if(D.games[i].key===key)return D.games[i];return null;}
 function state(G,L){if(L&&L.state)return L.state;if(!G)return 'pre';return Date.parse(G.start)>Date.now()?'pre':'unknown';}
+function clockMins(t){t=String(t||'').trim();if(!t)return null;var m=t.match(/^(\d+):(\d+(?:\.\d+)?)$/);
+  if(m)return Number(m[1])+Number(m[2])/60;m=t.match(/^\d+(?:\.\d+)?$/);return m?Number(t)/60:null;}
 function frac(G,L){
   if(!L||L.state==='pre')return 0;if(L.state==='post')return 1;
-  var len=LEN[G.sport]||[4,12],per=L.period||1,left=L.secs!=null?L.secs/60:len[1]/2;
+  /* Dec 16: ESPN's game summary gives the clock only as text ("6:50", or "45.2" under a minute), so
+     read that; with no clock at all, guess the middle of the period. */
+  var len=LEN[G.sport]||[4,12],per=L.period||1,left=L.secs!=null?L.secs/60:clockMins(L.clock);
+  if(left==null||isNaN(left))left=len[1]/2;
   if(per>len[0])return 0.99;
   return Math.max(0,Math.min(0.99,((per-1)*len[1]+(len[1]-left))/(len[0]*len[1])));
 }
