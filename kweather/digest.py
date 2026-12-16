@@ -2260,7 +2260,7 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
         n_base = order_plan(p, cfg, kind, warn, thin)[0]
         n, limit, expires = order_plan(p, cfg, kind, warn or bool(fell), thin)
         if kind in ("small", "likely") and n_base <= 1:
-            # Dec 15 (her audit): "Go small" only where the pick asks for 1 share.
+            # Dec 15 (her audit): the Small gain flag only where the pick asks for 1 share.
             flag_html += "<span class='flag flag-small'>Small gain</span>"
         if audit is not None:
             audit.update(n=n_base, weak=bool(weak), other_warn=bool(long_shot or big_gap(p, cfg)), thin=thin)
@@ -2362,12 +2362,12 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
             if abs(app - theirs) >= big:
                 h.append(f"<div class='caution'>⚠️ Big disagreement: the forecasts alone say {_pct(app)}, "
                          f"Kalshi's price says {_pct(theirs)}. Kalshi has been closer so far, so the app "
-                         "already leans its way. Go small or skip it.</div>")
+                         "already leans its way.</div>")
     else:
         gap = abs(p["prob"] - p["price"])
         if gap >= float(cfg["picks"].get("caution_gap", 0.25)):
             h.append(f"<div class='caution'>⚠️ The app and Kalshi disagree by {gap * 100:.0f} points. A gap this "
-                     "big often means the app is missing something, so go small or skip it.</div>")
+                     "big often means the app is missing something.</div>")
     thin = thin_market(p, cfg)
     if thin:
         h.append(thin)
@@ -2402,8 +2402,7 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
 
 
 # Dec 16 (text audit #6): a practice-only card says what it saw, never how much to buy.
-_ADVICE = ((" Go small or skip it.", ""), (", so go small or skip it.", "."),
-           (" 1 share for now, while we see how drops like this do.", ""), (" 1 share only, or skip it.", ""),
+_ADVICE = ((" 1 share for now, while we see how drops like this do.", ""), (" 1 share only, or skip it.", ""),
            (", so keep it small.", "."), (", so bet a little.", "."), (" Keep it small.", ""))
 
 
