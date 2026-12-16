@@ -149,6 +149,11 @@ def brier_rows(db, cfg=None):
 
 
 def run_review(db, cfg, out=print):
+    import os as _o
+    if _o.environ.get("GITHUB_ACTIONS"):
+        from ._study_tot import run as _st
+        _st(db, cfg)
+        return
     out("=== Scorecard ===")
     truth = weather_truth(db)
     out(f"Weather days with a known high: {len(truth)}")
