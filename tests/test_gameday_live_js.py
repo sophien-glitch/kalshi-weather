@@ -17,7 +17,7 @@ HARNESS = r"""
 const fs=require('fs');
 function el(tag){const e={tag,children:[],classList:{add(){}},dataset:{},open:false,
   appendChild(c){this.children.push(c);return c},addEventListener(){}};
-  Object.defineProperty(e,'textContent',{get(){return e._t!=null&&e._t!==''?e._t:e.children.map(c=>c.textContent||'').join('')},
+  Object.defineProperty(e,'textContent',{get(){return (e._t||'')+e.children.map(c=>c.textContent||'').join('')},
     set(v){e._t=v;if(v==='')e.children=[];}});return e;}
 const inp=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
 const root=el('div'),stamp=el('p');
@@ -34,8 +34,9 @@ global.fetch=(url)=>{const q=decodeURIComponent(url.split('g=')[1].split('&')[0]
 eval(fs.readFileSync(process.argv[3],'utf8'));
 setTimeout(()=>{window.kwGdAdd(inp.add);
   setTimeout(()=>{
-    const kids=root.children.map(c=>({tag:c.tag,text:c.textContent,n:c.children.filter(x=>x.tag==='div').length}));
-    process.stdout.write(JSON.stringify({summary:root.children[0].textContent,asked,kids}));},200);},10);
+    const tree=e=>({tag:e.tag,cls:e.className||'',data:Object.assign({},e.dataset||{}),text:e.textContent,
+      kids:(e.children||[]).map(tree)});
+    process.stdout.write(JSON.stringify({summary:root.children[0].textContent,asked,tree:tree(root)}));},200);},10);
 """
 
 
@@ -51,6 +52,44 @@ def game(sport, gid, start):
 def score(state, home, away, period=2):
     return {"state": state, "done": state == "post", "period": period, "clock": "5:00", "secs": 300,
             "home": {"id": "1", "score": home}, "away": {"id": "2", "score": away}, "players": []}
+
+
+def walk(e):
+    yield e
+    for k in e["kids"]:
+        yield from walk(k)
+
+
+def section(out, title):
+    """The heading and what follows it up to the next heading."""
+    kids = out["tree"]["kids"]
+    for i, k in enumerate(kids):
+        if k["tag"] == "h3" and k["text"].startswith(title):
+            body = []
+            for j in kids[i + 1:]:
+                if j["tag"] == "h3":
+                    break
+                body.append(j)
+            return {"title": k["text"], "body": body}
+    raise AssertionError(f"no {title} section")
+
+
+def rows(sec):
+    out, group = [], None
+    for k in sec["body"]:
+        if k["cls"] == "grh":
+            group = k["text"].split(" · ")[0]
+        if k["cls"] == "grbox":
+            for r in k["kids"]:
+                clock = [e["text"] for e in walk(r) if e["cls"] == "grclock"][0]
+                out.append({"group": group, "clock": clock, "el": r})
+    return out
+
+
+def mins(clock):
+    if "overtime" in clock or "under a minute" in clock:
+        return 0
+    return int(clock.split("about ")[1].split(" min")[0])
 
 
 W = "basketball/womens-college-basketball"
@@ -103,11 +142,55 @@ class LiveCounts(unittest.TestCase):
 
     def test_in_play_counts_only_live_games_and_matches_the_cards(self):
         out = self.run_page(*self.night())
-        self.assertTrue(out["summary"].startswith("4 bets in play"), out["summary"])
+        self.assertTrue(out["summary"].startswith("4 bets in 4 live games"), out["summary"])
         self.assertIn("1 finished", out["summary"])
-        live_cards = sum(k["n"] for k in out["kids"] if k["tag"] in ("details",)) + sum(
-            k["n"] for k in out["kids"] if k["tag"] == "div" and "LIVE" in k["text"])
-        self.assertEqual(live_cards, 4, "every live game with a bet has a card")
+        live = section(out, "Live now")
+        self.assertEqual(live["title"], "Live now4", "the header counts every live game")
+        self.assertEqual(len(rows(live)), 4, "every live game with a bet has a row")
+
+    def test_live_rows_go_worst_first_then_least_time_left(self):
+        data, live, add = self.night()
+        # Men's college: 2 halves of 20. Women's: 4 quarters of 10. NBA: 4 of 12.
+        more = [(M, "31", score("in", 50, 30, period=2), "home"),            # 2nd half 5:00 -> 5 min, looking good
+                (W, "32", dict(score("in", 40, 30, period=1), secs=120, clock="2:00"), "home"),  # Q1 2:00 -> 32 min, looking good
+                (M, "33", dict(score("in", 60, 60, period=3), secs=60, clock="1:00", detail="OT 1:00"), "home"),   # overtime -> nearly done, close
+                (M, "34", dict(score("in", 30, 30, period=1), secs=0, clock="0:00", detail="Halftime"), "home")]  # 20 min, too early/close
+        for sp, gid, sc, mine in more:
+            g = game(sp, gid, "2026-12-16T00:00Z")
+            data["games"].append(g)
+            data["bets"].append({"tk": f"KXNCAAGAME-26DEC15X{gid}-H", "side": "yes", "n": 1, "paid": 0.5,
+                                 "kind": "winner", "game": g["key"], "mine": mine, "team": "H", "label": "H"})
+            live[g["key"]] = sc
+        out = self.run_page(data, live, add)
+        sec = section(out, "Live now")
+        order = [(r["group"], r["clock"]) for r in rows(sec)]
+        groups = [g for g, _ in order]
+        want = ["Looking bad", "Close call", "Too early to tell", "Looking good"]
+        self.assertEqual(groups, sorted(groups, key=want.index), order)
+        for gname in set(groups):
+            left = [mins(c) for g, c in order if g == gname]
+            self.assertEqual(left, sorted(left), (gname, order))
+        good = [c for g, c in order if g == "Looking good"]
+        self.assertTrue(any("about 5 min left" in c for c in good), good)
+        self.assertTrue(any("about 32 min left" in c for c in good), good)
+        self.assertTrue(any("overtime" in c for _, c in order), order)
+
+    def test_row_and_card_show_the_same_if_sold(self):
+        out = self.run_page(*self.night())
+        seen = {}
+        for e in walk(out["tree"]):
+            if e["data"].get("live") == "bet":
+                k = e["data"]["tk"] + "|" + e["data"]["side"]
+                v = (e["data"]["n"], e["data"]["paid"], e["data"]["bfee"])
+                seen.setdefault(k, set()).add(v)
+        self.assertTrue(seen)
+        for k, vs in seen.items():
+            self.assertEqual(len(vs), 1, f"row and card disagree for {k}: {vs}")
+        # each live bet shows on its row and in the card behind it
+        sec = section(out, "Live now")
+        for r in rows(sec):
+            n = sum(1 for e in walk(r["el"]) if e["data"].get("live") == "bet")
+            self.assertGreaterEqual(n, 2, r["clock"])
 
     def test_busy_night_asks_for_every_live_game(self):
         data, live, add = self.night()
@@ -119,7 +202,7 @@ class LiveCounts(unittest.TestCase):
             live[g["key"]] = score("in", 10, 5)
         out = self.run_page(data, live, add)
         self.assertNotIn("not started", out["summary"], out["summary"])
-        self.assertTrue(out["summary"].startswith("34 bets in play"), out["summary"])
+        self.assertTrue(out["summary"].startswith("34 bets in 34 live games"), out["summary"])
 
 
 if __name__ == "__main__":
