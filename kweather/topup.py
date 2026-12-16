@@ -7,7 +7,7 @@ fee, but by less. They're marked "Smaller bet" on the page and tracked on their 
 in "Is the app working?", so their record shows whether they're worth it.
 
 Bets expected to make 8c or more (regular_from_cents) show as regular picks on any
-day, however many there are, and are tracked on their own line, "Picks from 8¢".
+day, however many there are, and are tracked on their own line, "Full picks (8¢+ expected gain)".
 
 Only kinds that are on show count (No player props and single games; Yes props,
 weather and combos stay out). One per player per game, one per game for games.

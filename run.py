@@ -53,6 +53,12 @@ def cmd_update(cfg, open_page):
             print(line)
     except Exception as e:
         print(f"  note: page check failed: {e}")
+    try:  # Dec 16: the words check (old wording, Record pointers, counts that must agree).
+        from kweather.page_check import text_lines
+        for line in text_lines(open(path).read(), g, cfg):
+            print(line)
+    except Exception as e:
+        print(f"  note: words check failed: {e}")
     summarize(up, g)
     print(send_email(cfg, g, open(path).read(), os.path.join(ROOT, "data", "email_sent.txt")))
     print(f"Page: {path}")
@@ -179,6 +185,9 @@ def cmd_demo(cfg, open_page):
     db.x("UPDATE runs SET kind='demo' WHERE id=(SELECT MAX(id) FROM runs)")
     db.commit()
     path, g = write_digest(db, cfg, os.path.join(ROOT, "output", "demo.html"), demo=True)
+    from kweather.page_check import text_lines
+    for line in text_lines(open(path).read(), g, cfg):
+        print(line)
     summarize(up, g)
     print(f"Sample page: {path}")
     if open_page:

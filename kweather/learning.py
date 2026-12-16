@@ -344,7 +344,7 @@ def kind_health(db, cfg, now=None):
     return out
 
 
-TIER_NAMES = {"tier|smaller": "Smaller bets on thin days", "tier|eight": "Picks from 8¢"}
+TIER_NAMES = {"tier|smaller": "Smaller bets on thin days", "tier|eight": "Full picks (8¢+ expected gain)"}
 
 
 def is_behind(st, cfg):

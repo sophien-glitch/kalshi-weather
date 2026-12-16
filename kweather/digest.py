@@ -35,13 +35,13 @@ from .bets import summary as bets_summary
 from .builds import build_combos, build_safer, likely_winners, max_price as _max_price, sure_things
 from . import closing
 from .market_check import scorecard as market_scorecard
-from .kinds import KIND_NAMES, series_of
+from .kinds import series_of
 from .look import LEAGUE_ICONS, LEAGUE_SHORT, day_word, describe, game_codes, league_chip, nice_day
 from .gameday import game_key, game_names, load as gameday_load
 from .gameday_page import GD_CSS, GD_JS, render_gameday
 
 CATEGORY_NAMES = {"weather": "Weather", "sports": "Sports", "props": "Player props", "combo": "Combos",
-                  "likely": "Likely, small gain", "smaller": "Smaller bets", "eight": "Picks from 8¢"}
+                  "likely": "Likely, small gain", "smaller": "Smaller bets", "eight": "Full picks (8¢+ expected gain)"}
 
 
 def gather_tests(db):
@@ -1425,6 +1425,7 @@ for(k in keys){var bs=bk[k];
 var since=new Date(st.start).toLocaleDateString('en-US',{month:'short',day:'numeric'});
 var tot=B.pnl+S.pnl,n=B.n+S.n,tb=card.querySelector('.seentot'),sub=card.querySelector('.seensub');
 if(!n){if(st.start.slice(0,10)!==new Date().toISOString().slice(0,10))tb.textContent='Nothing finished yet';sub.textContent='Counting since '+since+'. '+(wait?wait+' still waiting to finish. ':'')+'Bet now picks that stay on your screen for 2 seconds count here once their games finish, along with any app pick you bet.';return;}
+card.hidden=false;/* Dec 16: shown only once a pick has finished */
 tb.textContent=money(tot);tb.className='seentot '+(tot>=0?'won':'lost');
 sub.textContent=n+' finished since '+since+' · $'+(B.paid+S.paid).toFixed(2)+' paid · after fees'+(wait?' · '+wait+' waiting':'');
 var sp=card.querySelector('.seensplit');sp.hidden=false;
@@ -1838,7 +1839,7 @@ def _is_new(p):
 
 KIND_NAMES = {"props-no": "Player props, betting No", "props-yes": "Player props, betting Yes",
               "sports": "Games", "weather": "Weather", "combo": "Kalshi combos",
-              "smaller": "Smaller bets (thin days)", "eight": "Picks from 8¢ (new bar)"}
+              "smaller": "Smaller bets (thin days)", "eight": "Full picks (8¢+ expected gain)"}
 
 
 def pick_kind(p):
@@ -2039,7 +2040,7 @@ def is_hidden(p, cfg):
 
 
 def weak_kinds(g):
-    """Kinds of pick that are Behind lately (learning.kind_health): series and side, last 3 weeks.
+    """Kinds of pick that are Behind (learning.kind_health): series and side, last 3 weeks.
     Dec 14: this used to be whole categories ("all player props"), so NBA points Yes, which is
     ahead, carried the props' loss, showed "Not beating Kalshi" beside its edge and fell to 1 share."""
     return {k for k, st in (g.get("kind_health") or {}).items() if st.get("behind")}
@@ -2699,15 +2700,17 @@ def render_vs_kalshi(g):
     vm = g.get("vs_market") or {}
     if not vm:
         return ""
-    h = ["<h3 id='vs-kalshi'>Is it beating Kalshi?</h3><div class='split'>"]
-    order = ["props", "sports", "weather", "combo"]
+    h = ["<h3 id='vs-kalshi'>Is it beating Kalshi? All-time, app picks</h3><div class='split'>"]
+    order = ["props", "points_yes", "sports", "weather", "combo"]
     for cat in sorted(vm, key=lambda c: order.index(c) if c in order else 9):
         d = vm[cat]
         bits = []
         if d.get("n"):
             bits.append(f"won {d['win_rate']:.0%} of {d['n']} when Kalshi's price said {d['kalshi_said']:.0%}")
         if d.get("moves_n"):
-            bits.append(f"price moved {d['move_cents']:+.1f}¢ after picks")
+            mv = d["move_cents"]
+            bits.append("price hasn't moved after picks so far" if round(mv or 0, 1) == 0
+                        else f"price moved {_sc(mv)} after picks")
         bad = d["verdict"].startswith("Not beating")
         good = d["verdict"].startswith("Beating")
         cls = "lost" if bad else "won" if good else "muted"
@@ -2715,9 +2718,9 @@ def render_vs_kalshi(g):
                  f"<b class='{cls}'>{E(d['verdict'])}</b></div>")
     h.append("</div><p class='muted'>Beating Kalshi means winning more often than Kalshi's price said, "
              "or Kalshi's price moving toward the pick after it was made. Under about 100 finished "
-             "picks, luck can swamp either way. These lump every kind of player prop (and every game) "
-             "together; the tag on each pick goes by its own kind over the last 3 weeks, shown under "
-             "Record, Practice, Kinds on Bet now.</p>")
+             "picks, luck can swamp either way. Player props and Games lump every kind together, and NBA "
+             "points Yes also has its own row. The tag on each pick goes by its own kind over the last 3 "
+             "weeks, shown under Record › Practice › Kinds on Bet now.</p>")
     return "".join(h)
 
 
@@ -2746,8 +2749,8 @@ def render_closing(g):
         d = cg[k]
         verdict, cls = closing_verdict(d)
         h.append(f"<div><span><b>{E(d['name'])}</b><br><span class='muted'>beat the close {d['beat']} of "
-                 f"{d['n']}, {d['cents']:+.1f}¢ on average</span></span><b class='{cls}'>{E(verdict)}</b></div>")
-    h.append("</div><p class='muted'>The app checks once an hour, so its last look can be up to an hour "
+                 f"{d['n']}, {_move_words(d['cents'])}</span></span><b class='{cls}'>{E(verdict)}</b></div>")
+    h.append("</div><p class='muted'>The app checks at each update (hourly, every half hour 7 to 11 PM ET), so its last look can be up to an hour "
              "before the start. About 25 picks of a kind before this means much.</p>")
     return "".join(h)
 
@@ -2832,7 +2835,7 @@ RECORD_MIN_ROW = 15   # a market with fewer finished picks folds into "Other No 
 def _split_rows(g, cfg, k):
     """Dec 14 (her question: why one row for all No props?): Record rows for No player props
     and games, one per market (NBA threes No, NFL rushing yards No...), with the same status the
-    pick cards use: Practice only, Behind lately or On Bet now with its shares. Markets with
+    pick cards use: Practice only, Behind or On Bet now with its shares. Markets with
     under RECORD_MIN_ROW finished picks fold into one Other row.
     Returns [(name, won, n, pnl, verdict, pill class, last-3-weeks record, kind key)]."""
     from .learning import kind_name
@@ -2865,7 +2868,7 @@ def _split_rows(g, cfg, k):
         elif cat == "props" and series in (po.get("no_series") or ()):
             verdict, cls = "Practice only", "muted"
         elif weak:
-            verdict, cls = f"Behind lately, {shares_words(*kind_shares(cfg, cat, series, side or 'yes', True))}", "lost"
+            verdict, cls = f"Behind, {shares_words(*kind_shares(cfg, cat, series, side or 'yes', True))}", "lost"
         else:
             sw = shares_words(*kind_shares(cfg, cat, series, side or "yes"))
             cap = (po.get("no_series_from_cents") or {}).get(series) if cat == "props" else None
@@ -2899,7 +2902,7 @@ def render_report_card(g, cfg):
                 rec = (g.get("kind_health") or {}).get(f"props|{series}|yes") if series else None
                 if live:
                     weak = bool(rec and rec.get("behind"))
-                    verdict, cls = (f"{'Behind lately' if weak else 'On Bet now'}, "
+                    verdict, cls = (f"{'Behind' if weak else 'On Bet now'}, "
                                     f"{shares_words(*kind_shares(cfg, 'props', series, 'yes', weak))}",
                                     "lost" if weak else "won")
                 else:
@@ -2979,7 +2982,7 @@ def render_cut_practice(g, cfg):
            "the No picks it used to make by stretching their main line. Those aren't on Bet now. The app "
            "still logs each one at the price you'd have paid, 1 share, and grades it after Kalshi's fee. "
            f"Your rule: a kind could come back once it has {need}+ finished picks over {days} days, wins more "
-           "often than it needs to break even, and is ahead after fees. I ask you before it goes back.</p>"]
+           "often than it needs to break even, and is ahead after fees. It goes back only when you say so.</p>"]
     rows = sorted(cut.items(), key=lambda kv: (-kv[1]["n"], kv[1]["name"]))
     if not any(d["n"] for _, d in rows):
         waiting = sum(d["open"] for _, d in rows)
@@ -2991,13 +2994,7 @@ def render_cut_practice(g, cfg):
         if not d["n"]:
             continue
         span = _day_span(d)
-        ahead = (d["pnl"] or 0) > 0   # Dec 7: the label goes by money after fees, not win rate
-        if k in back:
-            tag = _label_pill("Your call")
-        elif d["n"] < need or ahead:
-            tag = _label_pill("Too new to judge")   # ahead but not yet 3 weeks of picks
-        else:
-            tag = _label_pill("Behind")
+        tag = _label_pill(_test_label(d["n"], span, d["pnl"], back=k in back))
         out.append(f"<div class='vrow'><span class='prm'><span class='prt'>{E(d['name'])} {E(k[1].title())}</span>"
                    f"<span class='prsub'>Won {d['won']} of {d['n']} ({d['win_rate'] * 100:.0f}%) · needs "
                    f"{d['break_even'] * 100:.0f}% to break even · {span} day{'s' if span != 1 else ''}"
@@ -3030,7 +3027,7 @@ def render_waiting_practice(g, cfg):
            "filled. Nobody can see where an order sits in line, so there are two counts: <b>Any trade</b> "
            "counts it filled if anything traded at its price, and <b>Traded through</b> only if a trade went "
            "1¢ past it, which would have reached it for sure. Each is compared with buying those same picks "
-           "at the price, 1 share each after the fee. Give it about 100 finished picks.</p>"]
+           "at the price, 1 share each after the fee. " + _verdict_words("waiting") + "</p>"]
     n = d.get("n") or 0
     if not n:
         waiting = d.get("open") or 0
@@ -3073,7 +3070,7 @@ def render_hourly_practice(g, cfg):
            f"the favorite {mins} minutes before the hour, {over}¢ over the last price, what would it have made? "
            "1 share each after the fee. Nothing is ever bet; this only shows whether hourly bets would be "
            "worth placing yourself. A Dec 7 check of 5 days: about +3 to 4¢ a share when Yes was 5 to 35¢, "
-           "about −13¢ when Yes was 65 to 85¢. Give it about a week.</p>"]
+           "about −13¢ when Yes was 65 to 85¢. " + _verdict_words("hourly") + "</p>"]
     n = d.get("n") or 0
     if not n:
         out.append("<p class='plain'>Nothing finished yet. The first hours show up after the next update.</p></div>")
@@ -3083,7 +3080,7 @@ def render_hourly_practice(g, cfg):
         name = f"Yes {round(lo * 100)} to {round(min(hi, 1) * 100)}¢"
         fav = "buy Yes" if lo >= 0.5 else ("buy No" if hi <= 0.5 else "buy the side over 50¢")
         out.append(f"<div class='vrow'><span class='prm'><span class='prt'>{E(name)}, {E(fav)}</span>"
-                   f"<span class='prsub'>Won {b['won']} of {b['n']} · {b['pnl'] / b['n'] * 100:+.1f}¢ a share</span></span>"
+                   f"<span class='prsub'>Won {b['won']} of {b['n']} · {_sc_even(b['pnl'] / b['n'] * 100, 'a share')}</span></span>"
                    f"<span class='prr'><b class='{'won' if b['pnl'] >= 0 else 'lost'}'>{_money(b['pnl'])}</b>"
                    "<span class='prsub'>total</span></span></div>")
     span = _day_span(d)
@@ -3109,7 +3106,7 @@ def render_wx_practice(g, cfg):
            f"A practice pick is wherever a source beats Kalshi's price by {edge}¢ or more after the fee, "
            "1 share, the better side. \"Kalshi favorite\" rows show what buying the most likely bracket at "
            "that hour made, so you can see whether 8 AM or noon is the better time. Nothing is ever bet. "
-           "Give it about 3 weeks.</p>"]
+           + _verdict_words("wx") + "</p>"]
     groups = d.get("groups") or {}
     if not groups:
         saved = d.get("saved") or 0
@@ -3120,7 +3117,7 @@ def render_wx_practice(g, cfg):
     for (label, hour), b in sorted(groups.items(), key=lambda kv: (kv[0][0].startswith("Kalshi"), kv[0])):
         when = "8 AM" if hour == 8 else ("noon" if hour == 12 else f"{hour}:00")
         out.append(f"<div class='vrow'><span class='prm'><span class='prt'>{E(label)} · {when}</span>"
-                   f"<span class='prsub'>Won {b['won']} of {b['n']} · {b['pnl'] / b['n'] * 100:+.1f}¢ a share</span></span>"
+                   f"<span class='prsub'>Won {b['won']} of {b['n']} · {_sc_even(b['pnl'] / b['n'] * 100, 'a share')}</span></span>"
                    f"<span class='prr'><b class='{'won' if b['pnl'] >= 0 else 'lost'}'>{_money(b['pnl'])}</b>"
                    "<span class='prsub'>total</span></span></div>")
     out.append(f"</div><p class='muted'>Over {d.get('days') or 0} day{'s' if d.get('days') != 1 else ''}"
@@ -3139,7 +3136,7 @@ def render_safer_practice(g, cfg):
            "<p class='plain'>Since Dec 2, each No player prop pick is also logged at the next safer line on "
            "the same player and stat (No on 5+ threes next to a No on 3+), at the price you'd have paid, "
            "1 share each, graded after Kalshi's fee. The safer line wins more often but pays less, so the "
-           "money line is what tells you which is better. Give it about 100 finished pairs.</p>"]
+           "money line is what tells you which is better. " + _verdict_words("safer") + "</p>"]
     n = d.get("n") or 0
     if not n:
         waiting = d.get("open") or 0
@@ -3179,7 +3176,7 @@ def render_sure5_practice(g, cfg):
            "bets it rates at least 90% likely (Kalshi 85 to 97¢), each from a different game. All five have "
            "to win. Its price is the legs' prices multiplied together, which is the best case, since a real "
            "Kalshi combo usually costs more. The same five legs are also graded as five single bets. "
-           "1 share, after Kalshi's fee. Not on Bet now. Give it about 2 weeks.</p>"]
+           "1 share, after Kalshi's fee. Not on Bet now. " + _verdict_words("sure5") + "</p>"]
     t = d.get("today")
     if t and t.get("legs"):
         price = t.get("price") or 0
@@ -3235,7 +3232,7 @@ def render_pinnacle_practice(g, cfg):
            "<p class='plain'>Since Nov 30 the app also reads Pinnacle's game odds, the sportsbook bettors "
            f"treat as the sharpest. When Pinnacle's chance beats Kalshi's price by {bar:g}¢ or more after "
            "the fee, the app logs that game once at the price you'd have paid, 1 share, and grades it. "
-           "These aren't on Bet now. Give it about 100 finished games before reading much into it.</p>"]
+           "These aren't on Bet now. " + _verdict_words("pinnacle") + "</p>"]
     rows = sorted(pin.items(), key=lambda kv: (-kv[1]["n"], kv[0]))
     if not any(d["n"] for _, d in rows):
         waiting = sum(d["open"] for _, d in rows)
@@ -3247,8 +3244,7 @@ def render_pinnacle_practice(g, cfg):
         if not d["n"]:
             continue
         span = days_tracked(d)
-        ahead = (d["pnl"] or 0) > 0   # Dec 7: the label goes by money after fees, not win rate
-        tag = f"<span class='{'won' if ahead else 'lost'}'>{'Ahead' if ahead else 'Behind'} after fees</span>"
+        tag = _label_pill(_test_label(d["n"], span, d["pnl"]))
         out.append(f"<div class='vrow'><span class='prm'><span class='prt'>{E(lg)}</span>"
                    f"<span class='prsub'>Won {d['won']} of {d['n']} ({d['win_rate'] * 100:.0f}%) · needs "
                    f"{d['break_even'] * 100:.0f}% to break even · {span} day{'s' if span != 1 else ''}"
@@ -3415,7 +3411,25 @@ def render_new_sources_practice(g, cfg):
 
 
 def _money_word(pnl):
-    return f"{_money(pnl)} total, {'ahead' if (pnl or 0) > 0 else 'behind'} after fees"
+    return f"{_money(pnl)} total after fees"
+
+
+def _test_label(n, days, pnl, back=False):
+    """Dec 16: one meaning for every label, the same as the key. Your call when it meets its rule;
+    Too new to judge under 100 finished picks or under 3 weeks; then Ahead or Behind after fees."""
+    if back:
+        return "Your call"
+    if (n or 0) < 100 or (days or 0) < 21:
+        return "Too new to judge"
+    return "Ahead" if (pnl or 0) > 0 else "Behind"
+
+
+def _verdict_words(name):
+    """Dec 16: each test says the day of its verdict in place of "Give it about ...". """
+    due = VERDICT_DAYS.get(name)
+    if not due:
+        return ""
+    return f"Verdict due {due}. Under 100 finished picks by then, it stays Too new to judge."
 
 
 def _practice_headline(name, g):
@@ -3438,8 +3452,8 @@ def _practice_headline(name, g):
         n = d.get("n") or 0
         if n:
             x = d.get("through") or {}
-            return (f"{n} finished · waiting order {_money(x.get('pnl'))}, buying at the price "
-                    f"{_money(d.get('now_pnl'))} total")
+            return (f"{n} finished · waiting order (traded-through count) {_money(x.get('pnl'))}, "
+                    f"buying at the price {_money(d.get('now_pnl'))} total")
         pnl = 0
     elif name == "hourly":
         d = g.get("hourlyp") or {}
@@ -3510,7 +3524,7 @@ def _seen_card(g):
                      "done": 1 if done else 0, "pnl": r["pnl"] if done else None,
                      "paid": round((r["price"] or 0) * (r["contracts"] or 0), 2)})
     data = json.dumps({"res": res, "bets": bets}, separators=(",", ":")).replace("</", "<\\/")
-    return ("<div class='card bigtot seencard' id='seencard'><span class='mini'>Picks you saw, at your share size</span>"
+    return ("<div class='card bigtot seencard' id='seencard' hidden><span class='mini'>Picks you saw, at your share size</span>"
             "<b class='seentot'>Starts today</b>"
             "<span class='seensub'>Bet now picks that stay on your screen for 2 seconds count here once their "
             "games finish, along with any app pick you bet.</span>"
@@ -3546,7 +3560,7 @@ def render_learning(g):
         rows.append(f"<div class='vrow'><span class='prm'><span class='prt'>{E(b['name'])}: wants "
                     f"{b['bar_cents']:.0f}¢ more edge</span><span class='prsub'>Its picks said "
                     f"{_cents_word(b['ev_cents'])} a share, made {_cents_word(b['avg_cents'])} "
-                    f"({b['n']} picks)</span></span><span class='prr'><span class='muted'>Bar raised</span></span></div>")
+                    f"({b['n']} picks)</span></span><span class='prr'><span class='muted'>Would raise bar · watching</span></span></div>")
     hide = would_hide(v, g.get("picks"))
     if hide:
         rows.append(f"<p class='plain'>Right now the higher bar would hide {hide} of the picks on Bet now. "
@@ -3591,7 +3605,7 @@ def _stat_words(st):
     """'won 231 of 260 · +6.6¢ a share' at 1 share after the fee."""
     if not st or not st.get("n"):
         return "no finished picks"
-    return f"won {st['won']:,} of {st['n']:,} · {_sc(st['avg_cents'])} a share"
+    return f"won {st['won']:,} of {st['n']:,} · {_sc_even(st['avg_cents'], 'a share')}"
 
 
 def _label_pill(lab):
@@ -3766,6 +3780,19 @@ def _sc(c):
     return f"{'+' if c >= 0 else '−'}{abs(c):.1f}¢"
 
 
+def _move_words(c):
+    """A price move in cents: '+1.2¢ on average', or 'no move on average so far' when it rounds to zero."""
+    return "no move on average so far" if round(float(c or 0), 1) == 0 else f"{_sc(float(c))} on average"
+
+
+def _sc_even(c, after=""):
+    """Dec 16: '+6.6¢ a share' or, when it rounds to zero, 'even so far' (never '+0.0¢')."""
+    c = float(c or 0)
+    if round(c, 1) == 0:
+        return "even so far"
+    return _sc(c) + (f" {after}" if after else "")
+
+
 def _pl(n, one, many=None):
     """'1 check' / '2 checks': a count with its word, singular or plural."""
     return f"{n:,} {one if n == 1 else (many or one + 's')}"
@@ -3938,8 +3965,8 @@ def render_closing_games(g):
     else:
         verdict = "No clear edge"
     return (f"<h3>Game picks: closing price check</h3><p class='plain'>Kalshi's price moved toward the "
-            f"app's game picks before the start in <b>{d['beat']} of {d['n']}</b>, {d['cents']:+.1f}¢ on "
-            f"average: <b>{E(verdict)}</b>.</p><p class='muted'>About 25 game picks before this means much. "
+            f"app's game picks before the start in <b>{d['beat']} of {d['n']}</b>, "
+            f"{_move_words(d['cents'])}: <b>{E(verdict)}</b>.</p><p class='muted'>About 25 game picks before this means much. "
             "It shows up long before wins and losses settle down.</p>")
 
 
@@ -4026,7 +4053,7 @@ def render_tennis(g):
     rows = g.get("tennis") or []
     out = ["<h3>Tennis comeback test</h3><p class='muted'>Practice only, never a pick. When a player "
            "who was 60% or more before the match loses the first set, the app logs a pretend bet on "
-           "them at that moment. It checks about once an hour, so it only catches some of these.</p>"]
+           "them at that moment. It checks at each update, so it only catches some of these.</p>"]
     done = [r for r in rows if r["result"]]
     if not rows:
         out.append("<p class='plain'>None caught yet. Most of the tennis tour is off until late December.</p>")
@@ -4474,18 +4501,18 @@ def render_picks(g, cfg, today):
     if g.get("paused"):
         ps = sorted(g["paused"].values(), key=lambda d: d["name"])
         names = " and ".join(f"{d['name']} No" for d in ps)
-        stats = "; ".join(f"{d['name']}: {d['n']} bets, price moved {d['cents']:+.1f}¢ on average, "
-                          f"${d['pnl']:+.2f}" for d in ps)
+        stats = "; ".join(f"{d['name']}: {d['n']} bets, {'no price move on average so far' if round(d['cents'] or 0, 1) == 0 else 'price moved ' + _move_words(d['cents'])}, "
+                          f"{_money(d['pnl'])} at 1 share" for d in ps)
         # Dec 8: this used to be a big warning above the picks, but it needs nothing from her.
         rules.append(f"<p class='muted'><b>Paused for now</b>: smaller bets on {E(names)} are practice only. "
                      "Before games start, Kalshi's price "
-                     f"hasn't moved toward the app on these, and they've lost money ({E(stats)}). The app keeps "
+                     f"hasn't moved toward the app on these, and they're down after fees ({E(stats)}). The app keeps "
                      "tracking them as practice and brings them back once that changes.</p>")
     if g.get("proven"):
         ps = sorted(g["proven"].values(), key=lambda d: d["name"])
         names = " and ".join(f"{d['name']} No" for d in ps)
-        stats = "; ".join(f"{d['name']}: {d['n']} bets, price moved {d['cents']:+.1f}¢ on average, "
-                          f"${d['pnl']:+.2f}" for d in ps)
+        stats = "; ".join(f"{d['name']}: {d['n']} bets, {'no price move on average so far' if round(d['cents'] or 0, 1) == 0 else 'price moved ' + _move_words(d['cents'])}, "
+                          f"{_money(d['pnl'])} at 1 share" for d in ps)
         n_up = int(((cfg.get("picks") or {}).get("step_up") or {}).get("shares", 2))
         rules.append(f"<p class='muted'><b>Stepped up to {n_up} shares</b>: smaller bets on "
                  f"{E(names)}. Before games start, Kalshi's price has tended to move toward the app on these, "
@@ -5125,7 +5152,7 @@ def _write_digest(db, cfg, out_path, demo, tick):
             print(f"  note: learning step skipped: {e}")
             g["learning"] = None
         tick("learning step")
-        try:  # Dec 14: Behind lately tag and Record rows, per kind (series + side), last 3 weeks.
+        try:  # Dec 14: Behind tag and Record rows, per kind (series + side), last 3 weeks.
             from .learning import kind_health
             g["kind_health"] = kind_health(db, cfg)
         except Exception as e:
