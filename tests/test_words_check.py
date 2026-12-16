@@ -47,7 +47,7 @@ class DemoPage(unittest.TestCase):
         w = self.words
         self.assertIn("New picks can come with any update.", w)
         self.assertIn("You haven't bet any of today's picks yet.", w)
-        self.assertIn("Too new to judge: under 100 finished picks, or tracked under 3 weeks.", w)
+        self.assertIn("Too new to judge: under 100 finished picks, or tracked under 3 weeks (3 game weeks for football).", w)
         self.assertIn("It goes back only when you say so.", w)
         self.assertIn("Verdict due Dec", w)
         self.assertIn("Is it beating Kalshi? All-time, app picks", w)

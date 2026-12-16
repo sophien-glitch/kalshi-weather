@@ -2103,8 +2103,10 @@ def kind_record_words(st):
         tail = "Ahead after 100+ picks, so your rule says it could come back. Your call."
     else:
         tail = RULE_WORDS.get(lab, "")
-    return (f"Its kind so far ({st['name']}, last 3 weeks): won {st['won']} of {st['n']}, "
-            f"{_sc(st['avg_cents'])} a share. {tail}").strip()
+    # Dec 16: football kinds count their last 6 game weeks; a share that rounds to zero reads "even so far".
+    span = "last 6 game weeks" if st.get("weekly") else "last 3 weeks"
+    return (f"Its kind so far ({st['name']}, {span}): won {st['won']} of {st['n']}, "
+            f"{_sc_even(st['avg_cents'], 'a share')}. {tail}").strip()
 
 
 KIND_TAG = {"Ahead": "ahead", "Behind": "behind", "Your call": "call", "Too new to judge": "new"}
@@ -2348,7 +2350,7 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
                  if ev >= 1 else f"<p class='prkr'>This pick: the app expects about {ev:.1f}¢ a share after the fee.</p>")
     if kind_record_words(kind_rec) and not dropped:
         h.append(f"<p class='prkr{' behind' if weak else ''}'>{E(kind_record_words(kind_rec))}</p>")
-    more = [f"<div class='stats two'><div class='gain'><b class='lg {'won' if evc >= 0 else 'lost'}'>{evc:+.1f}¢</b>"
+    more = [f"<div class='stats two'><div class='gain'><b class='lg {'won' if evc >= 0 else 'lost'}'>{_sc(evc) if round(evc, 1) else '0¢'}</b>"
             "<span>Expected gain a share, after the fee</span></div></div>",
             f"<div class='vs'><span class='app' style='width:{p['prob'] * 100:.0f}%'></span>"
             f"<span class='k' style='left:{min(p['price'], 0.99) * 100:.0f}%'></span></div>"
@@ -3558,9 +3560,9 @@ def _cents_word(c):
     return f"+{c:g}¢" if c > 0 else (f"−{abs(c):g}¢" if c < 0 else "0¢")
 
 
-LABEL_KEY = [("Ahead", "ahead", "100+ finished picks in 3 weeks and up after fees"),
-             ("Behind", "behind", "100+ finished picks in 3 weeks and down after fees"),
-             ("Too new to judge", "new", "under 100 finished picks, or tracked under 3 weeks"),
+LABEL_KEY = [("Ahead", "ahead", "100+ finished picks in 3 weeks (6 game weeks for football) and up after fees"),
+             ("Behind", "behind", "100+ finished picks in 3 weeks (6 game weeks for football) and down after fees"),
+             ("Too new to judge", "new", "under 100 finished picks, or tracked under 3 weeks (3 game weeks for football)"),
              ("Your call", "call", "meets your rule to move on or off Bet now; waits for you")]
 
 # Dec 15 (her plan v3): each idea being tested ends on a date with a verdict.
@@ -3747,13 +3749,13 @@ def _krow2(st, grp, live, today, sw="", extra=""):
 # Dec 16 (her ask: why are some folded?): every kind shows, under a heading that says why it's there.
 _GROUP_HEADS = {
     "call": ("Waiting for your call", "Meets all three parts of your rule."),
-    "call_live": ("Waiting for your call", "Has 100+ picks and 3 weeks but isn't ahead after fees."),
-    "ahead": ("Judged: ahead, stays on Bet now", "Has 100+ picks and 3 weeks and is ahead after fees."),
+    "call_live": ("Waiting for your call", "Has 100+ picks and 3 weeks of tracking but isn't ahead after fees."),
+    "ahead": ("Judged: ahead, stays on Bet now", "Has 100+ picks and 3 weeks of tracking and is ahead after fees."),
     "close": ("Close to a verdict", "At last week's pace, enough picks come in to reach 100. Nearest first."),
     "short": ("Not enough coming in to reach 100", "At last week's pace these level off under 100 picks in 3 "
               "weeks (6 game weeks for football), so they stay Too new to judge unless more come in. Most picks "
               "first."),
-    "behind": ("Judged: behind, stays practice", "Has 100+ picks and 3 weeks but isn't ahead after fees. "
+    "behind": ("Judged: behind, stays practice", "Has 100+ picks and 3 weeks of tracking but isn't ahead after fees. "
                "Closest to even first."),
 }
 
@@ -4670,7 +4672,7 @@ def render_picks(g, cfg, today):
     rules = []
     rules.append("<p class='muted'>Each pick shows what to enter on Kalshi. "
              "<b>Shares</b>: 1 on every kind of pick until it's Ahead: 100+ finished picks on Bet now in the last "
-             f"3 weeks, up after fees. {_ahead_shares_words(g, cfg)} "
+             f"3 weeks (6 game weeks for football), up after fees. {_ahead_shares_words(g, cfg)} "
              + f"Any pick with a warning gets {int(oc.get('shares', 1))}, including a price that "
              f"fell {int(oc.get('price_drop_cents', 3))}¢ or more since the app first showed it. "
              + _coin_flip_note(cfg)
@@ -5114,6 +5116,11 @@ def _practice_list(cfg):
     return out[0].upper() + out[1:]
 
 
+def _span_words(st):
+    """Dec 16: 'last 6 game weeks' for a football kind, else 'last 3 weeks'."""
+    return "last 6 game weeks" if (st or {}).get("weekly") else "last 3 weeks"
+
+
 def _your_call_lines(g, cfg):
     """One line per kind labeled Your call on Record (Dec 16, text audit #8): a practice kind ahead
     after fees with 100+ picks waits for her to move it back; a Bet now kind behind waits for her
@@ -5122,11 +5129,11 @@ def _your_call_lines(g, cfg):
     ps = (g.get("practice_sum") or {}).get("groups") or {}
     for st in sorted(ps.values(), key=lambda st: -st["n"]):
         if st.get("label") == "Your call":
-            out.append(f"{st['name']} is ahead after fees over the last 3 weeks ({_stat_words(st)}). "
+            out.append(f"{st['name']} is ahead after fees over the {_span_words(st)} ({_stat_words(st)}). "
                        "It stays practice only until you say.")
     for k, st in sorted(_live_kinds(g, cfg).items(), key=lambda kv: -kv[1]["n"]):
         if st.get("label") == "Your call":
-            out.append(f"{st['name']} is behind after fees over the last 3 weeks ({_stat_words(st)}). "
+            out.append(f"{st['name']} is behind after fees over the {_span_words(st)} ({_stat_words(st)}). "
                        "Your rule says practice; it stays on Bet now at 1 share until you decide.")
     return out
 
@@ -5161,8 +5168,8 @@ def _picks_explainer(g, cfg, cut, weak, hide_weak, rules=()):
     bar = ". ".join(f"<span class='kbkey' style='background:{colors[lab]}'></span>{lab}: {why}"
                     for lab, _, why in LABEL_KEY)
     bits.append("<dl class='gloss'>" + "".join(f"<dt>{E(t)}</dt><dd>{E(d)}</dd>" for t, d in terms)
-                + f"<dt>Left bar and tag</dt><dd>how this kind of pick has done on Bet now over the last 3 weeks, "
-                f"1 share each, after the fee. {bar}. Only Ahead kinds get more than 1 share.</dd>"
+                + f"<dt>Left bar and tag</dt><dd>how this kind of pick has done on Bet now over the last 3 weeks "
+                f"(6 game weeks for football), 1 share each, after the fee. {bar}. Only Ahead kinds get more than 1 share.</dd>"
                 "</dl><p class='muted'>A pick never just disappears: it stays for its day and counts in the "
                 "record at the price it was first shown. Kalshi's prices refresh every minute while the page "
                 f"is open.{E(_bets_asof(g.get('bets')))}</p>")
