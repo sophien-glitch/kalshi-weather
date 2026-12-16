@@ -91,7 +91,7 @@ class Catalog(unittest.TestCase):
                  (t, "KXNBAGAME", lab))
         up = Up(db)
         m = {"ticker": "KXNBAPTS-26NOV28BOSNYK-BOSJBROWN7-25", "event_ticker": "KXNBAPTS-26NOV28BOSNYK",
-             "label": "Jaylen Brown: 25+"}
+             "label": "Jaylen Brown (Boston) 25+ points, Boston at New York, Sat 7:00 PM ET"}
         ev = {"side": "yes", "prob": 0.5, "price": 0.5, "fee": 0.02, "ev_cents": -2.0, "contracts_available": 10,
               "flagged": 0, "skip_reason": "no edge", "reason": ""}
         Updater.record(up, 7, "props", "NBA", m, "2026-11-28", ev, "test")
