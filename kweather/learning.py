@@ -254,6 +254,24 @@ def bar_fill(n, days):
     return max(0.0, min(1.0, (n or 0) / RULE_PICKS, (days or 0) / RULE_DAYS))
 
 
+def pace(rows, now, window_days=RULE_DAYS):
+    """Dec 16 (her ask: how many drop off tomorrow, the pace they're added): for a kind's
+    finished picks in the rolling window, how many came in over the last 7 days ("add7"), how
+    many leave the window by this time tomorrow ("drop1") and over the next 7 days ("drop7"),
+    about how many it will have in a week if the next 7 days bring as many as the last 7
+    ("next"), and where the count levels off at that pace ("level"). Counts only, no money."""
+    since = now - timedelta(days=int(window_days))
+    a7 = (now - timedelta(days=7)).isoformat(timespec="seconds")
+    d1 = (since + timedelta(days=1)).isoformat(timespec="seconds")
+    d7 = (since + timedelta(days=7)).isoformat(timespec="seconds")
+    made = [str(r["created_at"] or "") for r in rows]
+    add7 = sum(1 for c in made if c >= a7)
+    drop1 = sum(1 for c in made if c < d1)
+    drop7 = sum(1 for c in made if c < d7)
+    return {"add7": add7, "drop1": drop1, "drop7": drop7, "next": max(0, len(made) - drop7 + add7),
+            "level": round(add7 * int(window_days) / 7)}
+
+
 def kind_live(kind, cfg):
     """True when picks of this kind (a health_kind key) can show on Bet now at all under today's
     settings; False for a kind kept wholly to practice (weather, Yes props not listed under
@@ -367,6 +385,7 @@ def kind_health(db, cfg, now=None):
         st["name"] = TIER_NAMES.get(kind) or kind_name(kind)
         st["live"] = live
         st["days"] = days_tracked(first.get(kind), now)
+        st.update(pace(judged, now, s["window_days"]))
         st["label"] = rule_label(st, live, st["days"])
         st["behind"] = st["n"] >= RULE_PICKS and st["days"] >= RULE_DAYS and st["pnl"] <= 0
         st["kept_off"] = stats(off[kind]) if live and off[kind] else None
@@ -496,7 +515,8 @@ def practice_summary(db, cfg, now=None):
             "live": _pick_stats(live), "practice": _pick_stats(prac), "all": _pick_stats(recent),
             "ever": _pick_stats(rows), "ever_from": days[0] if days else None,
             "groups": {k: dict(_pick_stats(v), name=k, days=days_tracked(first_by.get(k), now),
-                               label=rule_label(_pick_stats(v), False, days_tracked(first_by.get(k), now)))
+                               label=rule_label(_pick_stats(v), False, days_tracked(first_by.get(k), now)),
+                               **pace(v, now, s["window_days"]))
                        for k, v in groups.items()},
             "last_day": last, "week_from": week0,
             "lately": {k: {"last": _pick_stats(v["last"]), "week": _pick_stats(v["week"])} for k, v in lately.items()}}

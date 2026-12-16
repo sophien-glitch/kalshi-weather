@@ -144,7 +144,7 @@ class WholePage(unittest.TestCase):
     def test_practice_numbers_say_their_span(self):
         r = self.rec
         self.assertIn("Pretend bets on every pick, 1 share each, after Kalshi's fee. No real money.", r)
-        self.assertIn("Your rule: 100+ finished picks in 3 weeks, ahead after fees.", r)
+        self.assertIn("Your rule has three parts: 100 or more finished picks in the last 3 weeks", r)
         for m in re.finditer(r"<div class='lbl2'>([^<]+)</div>", r):
             if "Last" in m.group(1):
                 self.assertRegex(m.group(1), r"Last 3 weeks · picks made")

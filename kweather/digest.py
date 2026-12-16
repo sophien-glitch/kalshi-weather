@@ -754,7 +754,7 @@ small{font-size:12px}
 .vrow>.prm{display:flex;flex-direction:column;flex:1;min-width:0}.vrow>.prm>.prt{overflow-wrap:normal;word-break:normal}
 .vrow>.ktag,.vrow>.vp,.vrow>.prr{flex:none}.prsub.callw{color:var(--warn)}
 .vrow.kbar{align-items:flex-start}.pbar{display:block;height:8px;border-radius:4px;background:var(--line);margin:8px 0 3px;overflow:hidden}
-.pbar i{display:block;height:100%;border-radius:4px;background:var(--accent)}.prsub.pbw.full{color:var(--accent);font-weight:600}
+.pbar i{display:block;height:100%;border-radius:4px;background:var(--accent)}.brow{display:grid;grid-template-columns:5.8em 1fr auto 1.1em;align-items:center;gap:8px;font-size:12px;margin-top:4px}.brow .pbar{margin:0}.brow .bl{color:var(--mute)}.brow .bv{font-variant-numeric:tabular-nums;white-space:nowrap}.brow .bf{grid-column:2/4;font-weight:600}.ck{text-align:center;font-weight:700}.ckm{color:var(--ink)}.prsub.pace{color:var(--mute);margin-top:6px}.klegend{font-size:12px;color:var(--mute);margin:2px 0 8px}.klegend .ck{margin-left:6px}.brow .ck,.brow .bf{font-size:12px}.khead{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}.khead>.ktag{flex:none}.ghead{font-size:15px;font-weight:650;margin:18px 0 2px}.ghead+.sub{margin-top:0}
 .prsub.won{color:var(--good);font-weight:600}.prsub.lost{color:var(--bad);font-weight:600}
 .kkeys{display:flex;flex-direction:column;gap:6px;margin:4px 0 14px}.kkey{display:flex;gap:10px;align-items:baseline;font-size:12px;color:var(--mute)}
 .kkey .ktag{flex:none;min-width:112px}
@@ -3630,39 +3630,59 @@ def _krow(name, sub, lab, extra="", bar=""):
             f"<span class='prsub'>{E(sub)}</span>{bar}{extra}</span>{_label_pill(lab)}</div>")
 
 
-def _bar_html(n, days):
-    """Dec 16 (her ask): a bar that fills when a kind has enough to judge under her rule, on
-    whichever part is further behind, 100 finished picks or 21 days. A full bar means enough to
-    judge, not good: the verdict is in words under it."""
-    from .learning import RULE_DAYS, RULE_PICKS, bar_fill
-    n, days = int(n or 0), int(days or 0)
-    fr = bar_fill(n, days)
-    full = fr >= 1
-    pct = round(fr * 100)
-    txt = (f"Enough to judge · {n:,} picks · {days} of {RULE_DAYS} days" if full
-           else f"{min(n, RULE_PICKS)} of {RULE_PICKS} picks · {days} of {RULE_DAYS} days")
-    return (f"<span class='pbar' role='progressbar' aria-label='Toward enough to judge' aria-valuemin='0' "
-            f"aria-valuemax='100' aria-valuenow='{pct}'><i style='width:{pct}%'></i></span>"
-            f"<span class='prsub pbw{' full' if full else ''}'>{E(txt)}</span>")
+def _check(state):
+    """One mark beside a part of her rule: met (✓), ahead (green ✓), not ahead (red ✗), not yet (○)."""
+    mark, cls, word = {"met": ("✓", "ckm", "met"), "ahead": ("✓", "won", "ahead after fees"),
+                       "behind": ("✗", "lost", "not ahead after fees"),
+                       "no": ("○", "muted", "not yet")}[state]
+    return f"<span class='ck {cls}' aria-label='{word}'>{mark}</span>"
 
 
-def _need_words(n, days):
-    """What a kind still needs before her rule can judge it: '5 more finished picks, then it's
-    judged.' / 'Needs 69 more picks and 11 more days.' / '3 more days, then it's judged.'"""
+def _two_bars(st):
+    """Dec 16 (her ask): two bars for the two counted parts of her rule, finished picks in the last
+    3 weeks (of 100) and days tracked (of 21), each with a check, then the third part, after fees,
+    as a line with its own mark. A full bar means that part is met, not that the kind is good."""
     from .learning import RULE_DAYS, RULE_PICKS
-    p, d = max(0, RULE_PICKS - int(n or 0)), max(0, RULE_DAYS - int(days or 0))
-    if p and d:
-        return f"Needs {_pl(p, 'more pick')} and {_pl(d, 'more day')}."
-    if p:
-        return f"{_pl(p, 'more finished pick')}, then it's judged."
-    if d:
-        return f"{_pl(d, 'more day')}, then it's judged."
-    return ""
+    n, days = int(st.get("n") or 0), int(st.get("days") or 0)
+
+    def bar(label, have, need, txt):
+        pct = round(min(1.0, have / need) * 100)
+        return (f"<span class='brow'><span class='bl'>{label}</span><span class='pbar' role='progressbar' "
+                f"aria-label='{label}' aria-valuemin='0' aria-valuemax='100' aria-valuenow='{pct}'>"
+                f"<i style='width:{pct}%'></i></span><span class='bv'>{E(txt)}</span>"
+                f"{_check('met' if have >= need else 'no')}</span>")
+    h = bar("Picks", n, RULE_PICKS, f"{n:,} of {RULE_PICKS}" if n < RULE_PICKS else f"{n:,}, needs {RULE_PICKS}")
+    h += bar("Days", days, RULE_DAYS, f"{min(days, RULE_DAYS)} of {RULE_DAYS}")
+    judged = n >= RULE_PICKS and days >= RULE_DAYS
+    if not n:
+        fee, mark, cls = "no finished picks yet", "no", "muted"
+    else:
+        c = float(st.get("avg_cents") or 0)
+        fee = _sc_even(c, "a share")
+        if not judged and round(c, 1) != 0:
+            fee += " so far"
+        up = float(st.get("pnl") or 0) > 0
+        mark, cls = ("ahead", "won") if up else ("behind", "lost" if round(c, 1) < 0 else "muted")
+    h += (f"<span class='brow'><span class='bl'>After fees</span><span class='bf {cls}'>{E(fee)}</span>"
+          f"{_check(mark)}</span>")
+    return h
 
 
-def _so_far(c):
-    c = round(float(c or 0), 1)
-    return "Ahead so far." if c > 0 else ("Behind so far." if c < 0 else "Even so far.")
+def _few(n):
+    return "none" if not n else f"{n:,}"
+
+
+def _pace_line(st, level=False):
+    """'Last 7 days: 51 came in. Leaving: 1 by tomorrow, 25 in the next 7 days. In a week: about 125.'
+    Counts of finished picks; "In a week" assumes the next 7 days bring as many as the last 7."""
+    a7, d1, d7, nx = (int(st.get(k) or 0) for k in ("add7", "drop1", "drop7", "next"))
+    if not int(st.get("n") or 0) and not a7:
+        return ""
+    txt = (f"Last 7 days: {_few(a7)} came in. Leaving: {_few(d1)} by tomorrow, {_few(d7)} in the next 7 "
+           f"days. In a week: about {nx:,}.")
+    if level:
+        txt += f" Levels off near {int(st.get('level') or 0):,}."
+    return f"<span class='prsub pace'>{E(txt)}</span>"
 
 
 def _by_words(c):
@@ -3673,25 +3693,126 @@ def _by_words(c):
     return f"{c:.1f}¢ a share" + (", close to even" if c < 1 else "")
 
 
-def _verdict_line(st, live, sw=""):
-    """The words under a kind's bar: what her rule says now. Colored by where it stands."""
+def _kind_group(st):
+    """Which heading a kind sits under in Record › Practice (Dec 16, her ask: say why it's there):
+    call, ahead, behind (judged under her rule), close (enough picks coming in to reach 100 at
+    last week's pace, or already there and waiting on days) or short (not enough coming in)."""
+    from .learning import RULE_PICKS
     lab = st.get("label") or "Too new to judge"
+    if lab == "Your call":
+        return "call"
+    if lab == "Ahead":
+        return "ahead"
+    if lab == "Behind":
+        return "behind"
+    n = int(st.get("n") or 0)
+    if n >= RULE_PICKS or max(int(st.get("next") or 0), int(st.get("level") or 0)) >= RULE_PICKS:
+        return "close"
+    return "short"
+
+
+def _verdict2(st, grp, live, today, sw=""):
+    """The line under a kind's bars: what her rule says now, in the words of its group."""
+    from .learning import RULE_DAYS, RULE_PICKS
     by = _by_words(st.get("avg_cents"))
-    if lab == "Too new to judge":
-        lead = f"Stays at {sw}." if (live and sw) else _so_far(st.get("avg_cents"))
-        txt, cls = f"{lead} {_need_words(st.get('n'), st.get('days'))}".strip(), "prsub"
-    elif lab == "Ahead":
-        txt, cls = f"Ahead by {by or 'a little'}, so it stays on Bet now.", "prsub won"
-    elif lab == "Your call" and not live:
-        txt, cls = (f"Ahead by {by or 'a little'}. That meets your rule, so it waits for you and stays "
-                    "practice until you say."), "prsub won"
-    elif lab == "Your call":
-        txt, cls = (f"Behind by {by}. " if by else "Even after fees. ") + \
-            "Your rule says practice; it stays on Bet now until you decide.", "prsub callw"
-    else:
+    n, days = int(st.get("n") or 0), int(st.get("days") or 0)
+    lead = f"Stays at {sw}. " if (live and sw and grp in ("close", "short")) else ""
+    if grp == "call" and not live:
+        txt, cls = f"Ahead by {by or 'a little'}. It stays practice until you say.", "prsub callw"
+    elif grp == "call":
+        txt, cls = ((f"Behind by {by}. " if by else "Even after fees. ")
+                    + "Your rule says practice; it stays on Bet now until you decide."), "prsub callw"
+    elif grp == "ahead":
+        txt = f"Ahead by {by or 'a little'}, so it stays on Bet now."
+        if int(st.get("next") or 0) < RULE_PICKS:
+            txt += " If next week is like last week, it drops under 100 and reads Too new to judge again."
+        txt, cls = txt, "prsub won"
+    elif grp == "behind":
         txt, cls = (f"Behind by {by}, so it stays practice." if by
                     else "Even after fees, not ahead, so it stays practice."), "prsub lost"
-    return f"<span class='{cls}'>{E(txt)}</span>"
+    elif grp == "close":
+        p, d = max(0, RULE_PICKS - n), max(0, RULE_DAYS - days)
+        bits = []
+        if p:
+            d1 = int(st.get("drop1") or 0)
+            bits.append(f"Needs {_pl(p, 'more finished pick')}"
+                        + (f", and {d1:,} {'leaves' if d1 == 1 else 'leave'} by tomorrow" if d1 else "") + ".")
+        if d:
+            try:
+                t = date.fromisoformat(str(today)[:10]) + timedelta(days=d)
+                bits.append(f"3 weeks of tracking on {t.strftime('%b')} {t.day}.")
+            except ValueError:
+                bits.append(f"{_pl(d, 'more day')} of tracking.")
+        txt, cls = lead + " ".join(bits), "prsub"
+    else:
+        nx = int(st.get("next") or 0)
+        trend = "Waiting for its first finished pick." if not n else (
+            "Shrinking: more leave than come in." if nx < n else
+            "Growing, but too slowly to reach 100 in 3 weeks." if nx > n else "Holding steady, under 100.")
+        txt, cls = lead + trend, "prsub"
+    return f"<span class='{cls}'>{E(txt.strip())}</span>"
+
+
+def _krow2(st, grp, live, today, sw="", extra=""):
+    name = st["name"] + (f" · {sw}" if sw else "")
+    sub = (f"Last 3 weeks: won {int(st.get('won') or 0):,} of {int(st.get('n') or 0):,}" if st.get("n")
+           else "Last 3 weeks: no finished picks yet")
+    body = _two_bars(st) + _pace_line(st, level=(grp == "short")) + _verdict2(st, grp, live, today, sw) + extra
+    # The label sits on the name line so the bars get the row's whole width on a phone.
+    return (f"<div class='vrow kbar'><span class='prm'><span class='khead'><span class='prt'>{E(name)}</span>"
+            f"{_label_pill(st.get('label') or 'Too new to judge')}</span>"
+            f"<span class='prsub'>{E(sub)}</span>{body}</span></div>")
+
+
+# Dec 16 (her ask: why are some folded?): every kind shows, under a heading that says why it's there.
+_GROUP_HEADS = {
+    "call": ("Waiting for your call", "Meets all three parts of your rule."),
+    "call_live": ("Waiting for your call", "Has 100+ picks and 3 weeks but isn't ahead after fees."),
+    "ahead": ("Judged: ahead, stays on Bet now", "Has 100+ picks and 3 weeks and is ahead after fees."),
+    "close": ("Close to a verdict", "At last week's pace, enough picks come in to reach 100. Nearest first."),
+    "short": ("Not enough coming in to reach 100", "At last week's pace these level off under 100 picks in 3 "
+              "weeks, so they stay Too new to judge unless more come in. Most picks first."),
+    "behind": ("Judged: behind, stays practice", "Has 100+ picks and 3 weeks but isn't ahead after fees. "
+               "Closest to even first."),
+}
+
+
+def _group_sort(grp):
+    from .learning import bar_fill
+    if grp in ("call", "behind"):
+        return lambda st: -float(st.get("avg_cents") or 0)
+    if grp == "close":
+        return lambda st: (-bar_fill(st.get("n"), st.get("days")), -int(st.get("n") or 0))
+    return lambda st: -int(st.get("n") or 0)
+
+
+def _grouped(kinds, order, live, today, sw_of=None, extra_of=None):
+    """kinds: [(key, stats)]. Returns the groups' HTML in order, one card per group, every row
+    the same width, nothing folded."""
+    by = defaultdict(list)
+    for k, st in kinds:
+        by[_kind_group(st)].append((k, st))
+    h = []
+    for grp in order:
+        rows = by.get(grp)
+        if not rows:
+            continue
+        key = _group_sort(grp)
+        rows.sort(key=lambda kv: key(kv[1]))
+        title, sub = _GROUP_HEADS["call_live" if (grp == "call" and live) else grp]
+        cards = "".join(_krow2(st, grp, live, today, sw_of(k, st) if sw_of else "",
+                               extra_of(k, st) if extra_of else "") for k, st in rows)
+        h.append(f"<div class='kgroup' data-n='{len(rows)}'><div class='ghead'>{E(title)} · {len(rows)}</div>"
+                 f"<p class='sub'>{E(sub)}</p><div class='card list'>{cards}</div></div>")
+    return "".join(h)
+
+
+_RULE_SUB = ("Your rule has three parts: 100 or more finished picks in the last 3 weeks, 3 weeks of tracking, "
+             "and ahead after fees. Picks count only the last 3 weeks, so every day old picks leave as new ones "
+             "come in. “In a week” assumes the next 7 days bring as many picks as the last 7, so it's rough: "
+             "busy and quiet game nights swing it.")
+_LEGEND = ("<p class='klegend'>" + _check("met") + " met " + _check("no") + " not yet " + _check("behind")
+           + " not ahead after fees</p>")
 
 
 def _live_kinds(g, cfg):
@@ -3722,70 +3843,50 @@ def _kind_share_words(k, st, cfg):
     return shares_words(*kind_shares(cfg, cat, series, side or "yes", bool(st.get("behind"))))
 
 
-def render_kinds_on_bet_now(g, cfg):
-    """Practice section 3 (Dec 15): every kind that shows on Bet now, its own row, one label from
-    her rule, its shares and its 3-week record on the picks that would have shown there. Fills
-    the page check's Record verdicts (_audit["record"])."""
+def render_kinds_on_bet_now(g, cfg, today=None):
+    """Practice section 3 (Dec 15): every kind that shows on Bet now, one label from her rule, its
+    shares and its 3-week record on the picks that would have shown there. Dec 16: two bars, a
+    pace line and the same headings as the practice kinds. Fills the page check's Record
+    verdicts (_audit["record"])."""
     kinds = _live_kinds(g, cfg)
     audit = g.setdefault("_audit", {}).setdefault("record", {})
     if not kinds:
         return ""
-    order = {"Your call": 0, "Ahead": 1, "Behind": 2, "Too new to judge": 3}
-    rows = sorted(kinds.items(), key=lambda kv: (order.get(kv[1].get("label"), 4), -kv[1]["n"]))
-    count = defaultdict(int)
-    h = []
-    for k, st in rows:
+    if today is None:
+        try:
+            today = _today(g)
+        except (KeyError, TypeError, ValueError):
+            today = datetime.now(EASTERN).date()
+    sws = {}
+    for k, st in kinds.items():
         lab = st.get("label") or "Too new to judge"
-        count[lab] += 1
-        sw = _kind_share_words(k, st, cfg)
-        audit[k] = f"{lab}, {sw}" if sw else lab
-        sub = f"3 weeks: {_stat_words(st)}"
-        extra = _verdict_line(st, True, sw)
+        sws[k] = _kind_share_words(k, st, cfg)
+        audit[k] = f"{lab}, {sws[k]}" if sws[k] else lab
+
+    def extra(k, st):
         ko = st.get("kept_off")
         if ko and ko.get("n"):
-            extra += (f"<span class='prsub'>Not counted here: {ko['n']} of its picks kept off Bet now by a "
-                      f"practice rule ({_stat_words(ko)}).</span>")
-        h.append(_krow(st["name"] + (f" · {sw}" if sw else ""), sub, lab, extra,
-                       _bar_html(st["n"], st.get("days"))))
-    head = [f"{len(rows)} on Bet now"] + [f"{count[x]} {x.lower()}" for x in ("Ahead", "Your call", "Behind",
-                                                                             "Too new to judge") if count[x]]
+            return (f"<span class='prsub'>Not counted here: {ko['n']} of its picks kept off Bet now by a "
+                    f"practice rule ({_stat_words(ko)}).</span>")
+        return ""
+    body = _grouped(list(kinds.items()), ("call", "ahead", "close", "short"), True, today,
+                    lambda k, st: sws[k], extra)
     return ("<div class='lbl'>Kinds on Bet now</div>"
-            f"<p class='sub'>{E(' · '.join(head))}. How the picks you see are doing, pretend 1 share each, "
-            "after the fee.</p><div class='card list'>" + "".join(h) + "</div>")
+            f"<p class='sub'>{len(kinds)} kinds show on Bet now. How the picks you see are doing, pretend 1 share "
+            "each, after the fee, grouped the same way.</p>" + body)
 
 
 def render_come_back(g, cfg, today):
-    """Practice section 1 (Dec 15): every group of picks kept off Bet now, nearest to her rule
-    first (100+ picks in 3 weeks, ahead after fees), with today's practice-only picks."""
+    """Practice section 1 (Dec 15): every group of picks kept off Bet now, with today's
+    practice-only picks. Dec 16 (her ask): every kind shows, under a heading that says why it's
+    there, each with two bars (picks, days), a mark for after fees, and its pace."""
     ps = g.get("practice_sum") or {}
     groups = list((ps.get("groups") or {}).values())
     h = ["<div class='lbl'>Could a practice kind come back?</div>"
-         "<p class='sub'>Your rule: 100+ finished picks in 3 weeks, ahead after fees. The bar fills when there's "
-         "enough to judge; it follows whichever is further behind, the picks or the days. Picks count the last "
-         "3 weeks, so a bar can slip back as old picks drop off. Nothing goes back to Bet now until you say "
-         "so.</p>"]
+         f"<p class='sub'>{E(_RULE_SUB)} Nothing goes back to Bet now until you say so.</p>"]
     if groups:
-        from .learning import bar_fill
-
-        def order(st):
-            # Dec 16: Your call first (it meets her rule), then the ones ahead so far nearest a full
-            # bar, then the rest nearest a full bar, then Behind kinds nearest to even.
-            lab, fr = st["label"], bar_fill(st["n"], st.get("days"))
-            if lab == "Your call":
-                return (0, 0, -st["avg_cents"])
-            if lab == "Too new to judge":
-                return (1 if st["pnl"] > 0 else 2, -fr, -st["avg_cents"])
-            return (3, 0, -st["avg_cents"])
-        groups.sort(key=order)
-        top, rest = groups[:5], groups[5:]
-
-        def row(st):
-            return _krow(st["name"], f"3 weeks: {_stat_words(st)}", st["label"], _verdict_line(st, False),
-                         _bar_html(st["n"], st.get("days")))
-        h.append("<div class='card list'>" + "".join(row(st) for st in top) + "</div>")
-        if rest:
-            h.append(f"<details class='more'><summary>{len(rest)} more kinds</summary><div class='card list'>"
-                     + "".join(row(st) for st in rest) + "</div></details>")
+        h.append(_LEGEND)
+        h.append(_grouped([(st["name"], st) for st in groups], ("call", "close", "short", "behind"), False, today))
     h.append(render_open_practice(g, cfg, today))
     return "".join(h)
 
@@ -3975,7 +4076,7 @@ def render_practice(g, cfg):
     except Exception as e:
         print(f"  note: come-back list skipped: {e}")
     out.append(render_lately(g, cfg, today))
-    out.append(render_kinds_on_bet_now(g, cfg))
+    out.append(render_kinds_on_bet_now(g, cfg, today))
     # 4. Ideas being tested, soonest verdict first; the experiments fold keeps its cards.
     tests = []
     for name, fn in (("cut", render_cut_practice), ("safer", render_safer_practice),

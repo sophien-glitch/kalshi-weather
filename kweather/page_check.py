@@ -117,7 +117,8 @@ RETIRED = ("contract", "Last game day", "picks to go", "are in gray", "Picks fro
            "Yes prop picks are practice only", "hidden: practice only", "each hourly update",
            "new bets show at the next update", "Give it about", "checks once an hour", "about once an hour",
            "Today's practice-only picks", "+0.0¢", "−0.0¢", "-0.0¢", "Sports (single)",
-           "I ask you before it goes back", "Go small or skip it", "behind after fees with 36")
+           "I ask you before it goes back", "Go small or skip it", "behind after fees with 36",
+           "Enough to judge", "The bar fills")
 _MONTHS = {m: i for i, m in enumerate(("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct",
                                        "Nov", "Dec"), 1)}
 
@@ -160,6 +161,13 @@ def text_problems(html, today=None, practice_open=None, waiting=None):
         problems.append("a card says 'Add 0 more'")
     if re.search(r"\bfell 0¢", words):
         problems.append("a card says 'fell 0¢'")
+    # Dec 16 (her ask): each Record › Practice group heading counts the kinds under it, and none is folded.
+    for chunk in (html or "").split("<div class='kgroup' data-n='")[1:]:
+        want = int(chunk.split("'", 1)[0])
+        shown = re.search(r"· (\d+)</div>", chunk)
+        rows = chunk.split("<div class='kgroup'", 1)[0].count("<div class='vrow kbar'>")
+        if rows != want or not shown or int(shown.group(1)) != want:
+            problems.append(f"a Practice group says {shown.group(1) if shown else '?'} kinds but shows {rows}")
     heads = _record_heads(html)
     for m in re.finditer(r"Record › ([^.›]+?)(?: › ([^.›]+?))?(?:\.|$)", words):
         for part in (m.group(1), m.group(2)):
