@@ -40,6 +40,7 @@ def run_probe(db, cfg, out):
             res["gd_combos"] = [{"tk": c["tk"], "legs": [(l.get("tk"), l.get("game")) for l in c.get("legs", [])]} for c in d.get("combos", [])]
             res["gd_weather"] = [w.get("tk") for w in d.get("weather", [])]
             cat = d.get("cat") or {}
+            res["cat_e"] = cat.get("e"); res["cat_g"] = {k: {kk: v.get(kk) for kk in ("sport","id","date","start")} for k, v in (cat.get("g") or {}).items()}
             res["gd_cat_n"] = len(cat) if hasattr(cat, "__len__") else str(type(cat))
             res["gd_cat_sample"] = list(cat)[:5] if isinstance(cat, dict) else (cat[:3] if isinstance(cat, list) else None)
     except Exception as e:
