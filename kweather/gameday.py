@@ -365,7 +365,10 @@ def refresh(up):
 
     def bet_row(b, info, key, side):
         r = {"tk": b["tk"], "side": b["side"], "n": b.get("n", 0), "paid": b.get("paid"), "wait": b.get("wait", 0),
-             "pick": b.get("pick", 0), "label": b.get("label") or "", "kind": info["kind"] if info else "other",
+             # Dec 15: the buy fee too, so Game day's "if sold" matches My bets (it showed -$0.19 for
+             # Xavier where My bets' math, with the 2c buy fee, gives -$0.21 at the same 45c price).
+             "bfee": b.get("bfee", 0), "pick": b.get("pick", 0), "label": b.get("label") or "",
+             "kind": info["kind"] if info else "other",
              "game": key}
         if info and info["kind"] == "winner":
             r.update(team=info["team"], mine=side)
