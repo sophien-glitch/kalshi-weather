@@ -109,7 +109,7 @@ class Picks(unittest.TestCase):
     def test_skips_thin_markets(self):
         yes, _ = evaluate(dict(self.mkt, yes_ask_size=5), 0.40, self.ctx, self.cfg)
         self.assertEqual(yes["flagged"], 0)
-        self.assertIn("contracts", yes["skip_reason"])
+        self.assertIn("shares available", yes["skip_reason"])
 
     def test_pnl(self):
         self.assertEqual(pick_pnl("yes", 0.30, 10, "yes")[1], 10 * 0.70 - 0.15)

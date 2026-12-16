@@ -550,14 +550,14 @@ def stats(db, cfg):
     the forecaster-note split. Referee crews are grouped by crew chief."""
     setup(db)
     out = {s: {} for s in SOURCES}
-    for r in db.q("""SELECT c.source, c.verdict, p.result, p.pnl_dollars FROM src_check c
+    for r in db.q("""SELECT c.source, c.verdict, p.result, p.pnl_dollars, p.stake FROM src_check c
                      JOIN picks p ON p.ticker=c.ticker AND p.side=c.side"""):
         d = out.setdefault(r["source"], {}).setdefault(r["verdict"] or "none",
                                                       {"n": 0, "won": 0, "pnl": 0.0, "open": 0})
         if r["result"] in ("won", "lost"):
             d["n"] += 1
             d["won"] += r["result"] == "won"
-            d["pnl"] += r["pnl_dollars"] or 0
+            d["pnl"] += (r["pnl_dollars"] or 0) / (r["stake"] or 1)  # Dec 16: 1 share, like the rest of Record
         elif not r["result"]:
             d["open"] += 1
     for groups in out.values():

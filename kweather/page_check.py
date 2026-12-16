@@ -109,3 +109,109 @@ def lines(g, db=None):
     if not p:
         return ["Page check: card tags, shares, Record rows and combos agree"]
     return ["Page check found problems:"] + [f"  {x}" for x in p]
+
+
+# Dec 16 (text audit, her yes): the words on the page, checked at every update. Old wording from
+# earlier designs kept coming back; this fails the check when any of it shows again.
+RETIRED = ("contract", "Picks from 8¢", "Bar raised", "lost money so far", "Behind lately",
+           "Yes prop picks are practice only", "hidden: practice only", "each hourly update",
+           "new bets show at the next update", "Give it about", "checks once an hour", "about once an hour",
+           "Today's practice-only picks", "+0.0¢", "−0.0¢", "-0.0¢", "Sports (single)",
+           "I ask you before it goes back", "Go small or skip it", "behind after fees with 36")
+_MONTHS = {m: i for i, m in enumerate(("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct",
+                                       "Nov", "Dec"), 1)}
+
+
+def page_text(html):
+    """The words a reader sees: no scripts, styles or tags; entities turned back into characters.
+    Hidden parts stay in, so a sentence the page shows only sometimes is checked too."""
+    import html as _h
+    t = re.sub(r"<(script|style)\b.*?</\1>", " ", html or "", flags=re.S | re.I)
+    t = re.sub(r"<[^>]+>", " ", t)
+    return re.sub(r"\s+", " ", _h.unescape(t))
+
+
+def _record_heads(html):
+    """Section names a "Record › ..." pointer may name: Record's headings, folds and labels."""
+    import html as _h
+    i = html.find("id='record'")
+    rec = html[i:] if i >= 0 else html
+    heads = re.findall(r"<div class='lbl2?'>(.*?)</div>|<h3[^>]*>(.*?)</h3>|<summary[^>]*>(.*?)</summary>", rec, re.S)
+    out = set()
+    for parts in heads:
+        for x in parts:
+            if x:
+                out.add(re.sub(r"\s+", " ", _h.unescape(re.sub(r"<[^>]+>", " ", x))).strip())
+    return out
+
+
+def text_problems(html, today=None, practice_open=None, waiting=None):
+    """Plain problems with the page's words; empty when they read right.
+    practice_open: the open practice-only picks the Picks line counts. waiting: (total, [parts])."""
+    from datetime import date
+    today = today or date.today()
+    words = page_text(html)
+    low = words.lower()
+    problems = []
+    for bad in RETIRED:
+        if bad.lower() in low:
+            problems.append(f"old wording on the page: '{bad}'")
+    if re.search(r"\b[Aa]dd 0 more\b", words):
+        problems.append("a card says 'Add 0 more'")
+    if re.search(r"\bfell 0¢", words):
+        problems.append("a card says 'fell 0¢'")
+    heads = _record_heads(html)
+    for m in re.finditer(r"Record › ([^.›]+?)(?: › ([^.›]+?))?(?:\.|$)", words):
+        for part in (m.group(1), m.group(2)):
+            if part and not any(h == part.strip() or h.startswith(part.strip() + " ") for h in heads):
+                problems.append(f"'Record › ...' names a section that isn't there: '{part.strip()}'")
+    for m in re.finditer(r"\b(?:[Ss]ince|[Ss]tarted|[Cc]ounting since) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) "
+                         r"(\d{1,2})\b", words):
+        mo, d = _MONTHS[m.group(1)], int(m.group(2))
+        yr = today.year - (1 if mo > today.month + 1 else 0)
+        try:
+            when = date(yr, mo, d)
+        except ValueError:
+            continue
+        if when > today:
+            problems.append(f"a date in the future: '{m.group(0)}'")
+    for m in re.finditer(r"pretend[^.]{0,40}?\b([2-9]|\d{2,}) shares", words):
+        problems.append(f"a practice line isn't at 1 share: '{m.group(0)}'")
+    if practice_open is not None:
+        m = re.search(r"(\d+) practice-only picks? still to play", words)
+        r = re.search(r"Open practice picks · (\d+)", words)
+        got = {int(x.group(1)) for x in (m, r) if x}
+        if practice_open and got != {practice_open}:
+            problems.append(f"open practice picks disagree: Picks/Record say {sorted(got)}, the app has {practice_open}")
+    if waiting is not None:
+        total, parts = waiting
+        if total != sum(parts):
+            problems.append(f"Still waiting says {total} but its parts add to {sum(parts)}")
+        m = re.search(r"Still waiting · (\d+)", words)
+        if m and int(m.group(1)) != total:
+            problems.append(f"Still waiting shows {m.group(1)} but the app has {total}")
+    return problems
+
+
+def text_lines(html, g=None, cfg=None, today=None):
+    """For the run log: counts and phrases only, never her bets."""
+    po = wt = None
+    if today is None:   # the page's own day: the update's start, Eastern
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        try:
+            today = datetime.fromisoformat(g["run"]["started_at"]).astimezone(ZoneInfo("America/New_York")).date()
+        except Exception:
+            today = datetime.now(ZoneInfo("America/New_York")).date()
+    if g is not None and cfg is not None:
+        try:
+            from .digest import waiting_split
+            ws = waiting_split(g, cfg, today)
+            po = len(ws["practice"])
+            wt = (len(g.get("waiting") or []), [len(ws["practice"]), len(ws["live"]), len(ws["over"])])
+        except Exception:
+            pass
+    p = text_problems(html, today, po, wt)
+    if not p:
+        return ["Words check: no old wording, pointers and counts agree"]
+    return ["Words check found problems:"] + [f"  {x}" for x in p]

@@ -75,6 +75,7 @@ def summary(db):
     done = [r for r in rows if r["result"]]
     return {"logged": len(rows), "done": len(done),
             "won": sum(1 for r in done if r["result"] == "won"),
-            "pnl": sum(r["pnl_dollars"] or 0 for r in done),
-            "worst": min((r["pnl_dollars"] or 0 for r in done), default=0.0),
+            # Dec 16 (text audit #21): money at 1 share, like the rest of Record.
+            "pnl": sum((r["pnl_dollars"] or 0) / (r["stake"] or 1) for r in done),
+            "worst": min(((r["pnl_dollars"] or 0) / (r["stake"] or 1) for r in done), default=0.0),
             "recent": rows[:5]}

@@ -115,7 +115,7 @@ def _smaller_type_stats(db):
     """Settled smaller-bet player props by (series, side): bets with a closing price, the
     average move of Kalshi's price toward the pick (in dollars, summed), money and wins."""
     acc = defaultdict(lambda: {"n": 0, "moves": 0.0, "pnl": 0.0, "won": 0})
-    for p in db.q("""SELECT ticker, side, price, result, pnl_dollars FROM picks
+    for p in db.q("""SELECT ticker, side, price, result, pnl_dollars, stake FROM picks
                      WHERE category='props' AND tier IN ('smaller','paused') AND price IS NOT NULL
                      AND result IN ('won','lost')"""):
         c = closing_price(db, p["ticker"], p["side"])
@@ -124,7 +124,7 @@ def _smaller_type_stats(db):
         d = acc[(p["ticker"].split("-")[0], p["side"])]
         d["n"] += 1
         d["moves"] += c - p["price"]
-        d["pnl"] += p["pnl_dollars"] or 0
+        d["pnl"] += (p["pnl_dollars"] or 0) / (p["stake"] or 1)  # Dec 16: 1 share (sign unchanged)
         d["won"] += p["result"] == "won"
     return acc
 

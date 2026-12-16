@@ -346,7 +346,7 @@ def run_sports(up, run_id, environ=None):
                     head = (f"Sportsbooks ({n} books, odds read {when} ET, their cut removed) give "
                             f"{who} {about(prob)} to win. Kalshi sells {side.title()} on {team} at "
                             f"{price * 100:.0f}¢. After the {fee * 100:.1f}¢ fee, that's about {ev_c:.1f}¢ "
-                            "expected gain per contract. " + (second + " " if second else ""))
+                            "expected gain a share. " + (second + " " if second else ""))
                     if gn is None:
                         return head + ("Check for late news (injuries, lineups) before trusting it: "
                                        "the books may have moved since.")

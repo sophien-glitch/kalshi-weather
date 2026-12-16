@@ -13,7 +13,8 @@ from collections import defaultdict
 
 from . import closing
 
-NAMES = {"weather": "Weather", "sports": "Games", "props": "Player props", "combo": "Combos"}
+NAMES = {"weather": "Weather", "sports": "Games", "props": "Player props", "combo": "Combos",
+         "points_yes": "NBA points Yes (part of Player props)"}
 
 
 def _close_price(db, ticker, side, created_at):
@@ -32,30 +33,39 @@ def _close_price(db, ticker, side, created_at):
     return None if not r else 1 - r[0]["price"]
 
 
+def _add(c, p, move):
+    if p["result"] in ("won", "lost"):
+        w = 1 if p["result"] == "won" else 0
+        c["n"] += 1
+        c["won"] += w
+        c["paid"] += p["price"]
+        c["app"] += p["prob"] or 0
+        c["pnl"] += (p["pnl_dollars"] or 0) / (p["stake"] or 1)  # Dec 16: 1 share, like the rest of Record
+        c["fees"] += p["fee"] or 0
+        c["brier_app"] += ((p["prob"] or 0) - w) ** 2
+        c["brier_mkt"] += (p["price"] - w) ** 2
+        if move is not None:
+            c["moves"].append(move)
+    elif move is not None:
+        c["open_moves"].append(move)
+
+
 def scorecard(db):
     """{category: {...}} over settled practice picks, plus open picks' price moves."""
     out = defaultdict(lambda: {"n": 0, "won": 0, "paid": 0.0, "app": 0.0, "pnl": 0.0, "fees": 0.0,
                                "moves": [], "open_moves": [], "brier_app": 0.0, "brier_mkt": 0.0})
-    rows = db.q("""SELECT category, ticker, side, prob, price, fee, result, pnl_dollars, created_at
+    rows = db.q("""SELECT category, ticker, side, prob, price, fee, result, pnl_dollars, stake, created_at
                    FROM picks WHERE price IS NOT NULL""")
+    from .kinds import same_market, series_of
     for p in rows:
-        c = out[p["category"] or "other"]
         close = _close_price(db, p["ticker"], p["side"], p["created_at"])
         move = None if close is None else close - p["price"]
-        if p["result"] in ("won", "lost"):
-            w = 1 if p["result"] == "won" else 0
-            c["n"] += 1
-            c["won"] += w
-            c["paid"] += p["price"]
-            c["app"] += p["prob"] or 0
-            c["pnl"] += p["pnl_dollars"] or 0
-            c["fees"] += p["fee"] or 0
-            c["brier_app"] += ((p["prob"] or 0) - w) ** 2
-            c["brier_mkt"] += (p["price"] - w) ** 2
-            if move is not None:
-                c["moves"].append(move)
-        elif move is not None:
-            c["open_moves"].append(move)
+        keys = [p["category"] or "other"]
+        # Dec 16: the one Ahead kind gets its own row too (it stays inside Player props).
+        if series_of(same_market(p["ticker"])) == "KXNBAPTS" and (p["side"] or "").lower() == "yes":
+            keys.append("points_yes")
+        for key in keys:
+            _add(out[key], p, move)
     res = {}
     for cat, c in out.items():
         n = c["n"]

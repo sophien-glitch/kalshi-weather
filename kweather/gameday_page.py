@@ -102,9 +102,11 @@ def render_gameday(g):
     data = g.get("gameday")
     legend = "".join(f"<div><span class='gst {c}'>{E(n)}</span><span>{E(t)}</span></div>" for c, n, t in LEGEND)
     h = ["<section id='gameday'><h2>Game day</h2>"
-         "<p class='gsub'>Only games you have money on. Every bet here is one you've placed on Kalshi, "
-         "not a pick. “Chance now” is a practice number (the pace so far for player bets, ESPN’s win "
-         "chance for team bets) that the app is still checking against Kalshi.</p>"
+         # Dec 16 (text audit #16, her yes): says what's here and where the rest is.
+         "<p class='gsub'>Your sports and weather bets on today's games. Bets that started as an app pick "
+         "say From app pick. Other bets (politics, awards, crypto) are on My bets. “Chance now” is a practice "
+         "number (the pace so far for player bets, ESPN’s win chance for team bets) that the app is still "
+         "checking against Kalshi.</p>"
          "<p class='gstamp' id='gdstamp'></p>"
          "<div id='gdroot'>"]
     if not data or not (data.get("bets") or data.get("combos") or data.get("weather")):

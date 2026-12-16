@@ -153,7 +153,7 @@ class PageOrder(unittest.TestCase):
         self.assertNotIn("data-tab='combos'", page)   # Dec 15: combos are a part of Picks now
         self.assertIn("Did the likely ones win?", page)
         self.assertIn("Your real money first", page)
-        self.assertIn("Yes prop picks are practice only", page)   # Yes props stay hidden; weather shows again
+        self.assertIn("Yes player props other than NBA points Yes", page)   # Dec 16: one Practice only list
         self.assertIn("class='tabs'", page)
         self.assertIn("/api/prices", page)
         days = page[a:page.index("id='mine'")].split("<div class='day")[1:]
@@ -295,7 +295,7 @@ class MyBets(unittest.TestCase):
             # The one you have says so plainly; the dropped one you never bet is folded under Skip these.
             self.assertIn("Don&#x27;t buy more", page)
             self.assertIn("You have this. It dropped off the list", page)
-            self.assertIn("only 17 contracts are for sale", page)
+            self.assertIn("only 17 shares for sale at this price; the app wants 20", page)
             self.assertIn("flag-stop'>Skip<", page)
             self.assertIn("no longer beats the price", page)
             self.assertNotIn("Hold, don", page)
