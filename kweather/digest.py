@@ -753,11 +753,17 @@ details.prow.was .prl3 .edge{color:var(--mute);font-weight:500}
 small{font-size:12px}
 .vrow>.prm{display:flex;flex-direction:column;flex:1;min-width:0}.vrow>.prm>.prt{overflow-wrap:normal;word-break:normal}
 .vrow>.ktag,.vrow>.vp,.vrow>.prr{flex:none}.prsub.callw{color:var(--warn)}
+.vrow.kbar{align-items:flex-start}.pbar{display:block;height:8px;border-radius:4px;background:var(--line);margin:8px 0 3px;overflow:hidden}
+.pbar i{display:block;height:100%;border-radius:4px;background:var(--accent)}.prsub.pbw.full{color:var(--accent);font-weight:600}
+.prsub.won{color:var(--good);font-weight:600}.prsub.lost{color:var(--bad);font-weight:600}
 .kkeys{display:flex;flex-direction:column;gap:6px;margin:4px 0 14px}.kkey{display:flex;gap:10px;align-items:baseline;font-size:12px;color:var(--mute)}
 .kkey .ktag{flex:none;min-width:112px}
 .lbl2{font-size:12px;font-weight:600;color:var(--mute);margin:12px 0 4px;text-transform:uppercase;letter-spacing:.04em}
-.vtab.lately{width:100%;border-collapse:collapse;font-size:12px}.vtab.lately th,.vtab.lately td{font-size:12px;width:auto}
-.vtab.lately tbody th{font-weight:600;padding-right:8px}.vtab.lately thead th{text-align:right}
+.vtab.lately{width:100%;border-collapse:collapse;font-size:12px;table-layout:fixed}.vtab.lately th,.vtab.lately td{font-size:12px}
+.vtab.lately tbody th{font-weight:600;padding-right:8px;width:40%}.vtab.lately thead th{text-align:right;line-height:1.35;vertical-align:bottom}
+.vtab.lately thead th:first-child{text-align:left;width:40%}.vtab.lately td{width:30%}
+.vtab.lately td small{white-space:nowrap}.vtab.lately tr.lmore td{text-align:left;width:auto}
+.vtab.lately tr.lmore details table{margin:0}
 .vdue{font-style:normal;font-size:12px;font-weight:600;color:var(--accent);margin-left:6px;white-space:nowrap}
 .prl3 .flags,.prl3 .fdrop{display:inline-flex;margin:0}
 .prs .flag{background:none!important;padding:0;border-radius:0;font-size:12px;font-weight:650}
@@ -1369,7 +1375,7 @@ def render_by_kind(kinds):
         name = E(BET_TYPE_NAMES.get(k["kind"], k["kind"]))
         if k["kind"] == "combo" and k.get("avg_legs"):
             name += f"<br><span class='muted'>{k['avg_legs']:.1f} legs on average</span>"
-        cls = "won" if k["pnl"] >= 0 else "lost"
+        cls = _gl(k["pnl"])
         won = "–" if k["win_rate"] is None else f"{k['win_rate']:.0%}"
         paid = "–" if k["avg_price"] is None else _c(k["avg_price"])
         h.append(f"<tr><td>{name}</td><td class='r'>{k['n']}</td>"
@@ -2534,7 +2540,7 @@ def _verdict_card(b):
         h.append(f"<tr><th>{name}</th>{cell(wk(rs))}{cell(rs)}</tr>")
     h.append(f"<tr class='vsum'><th>All your bets</th>{cell(wk(fin))}{cell(fin)}</tr></tbody></table>"
              "<p class='muted'>Real money from your Kalshi account, after Kalshi's fees. Practice numbers "
-             "further down are in gray.</p></div>")
+             "further down are pretend, 1 share each, and say so.</p></div>")
     return "".join(h)
 
 
@@ -2678,7 +2684,7 @@ def render_waiting(g, cfg, today):
         out.append(f"<p class='plain'>Of the {still} still to play, right now <b>{ahead}</b> look ahead and "
                    f"<b>{behind}</b> look behind"
                    + (f" ({unpriced} have no price yet)" if unpriced else "")
-                   + f": since the app logged them, Kalshi's prices have moved <b class='prac'>"
+                   + f": since the app logged them, Kalshi's prices have moved <b class='{_gl(total)}'>"
                    f"{'up' if total >= 0 else 'down'} {_money(total)[1:]}</b> in total at 1 share each. That's only "
                    "a sign; each pick still pays all or nothing at the end.</p>")
     if over or soon:
@@ -2999,7 +3005,7 @@ def render_cut_practice(g, cfg):
                    f"<span class='prsub'>Won {d['won']} of {d['n']} ({d['win_rate'] * 100:.0f}%) · needs "
                    f"{d['break_even'] * 100:.0f}% to break even · {span} day{'s' if span != 1 else ''}"
                    + (f" · {d['open']} waiting" if d["open"] else "") + "</span></span>"
-                   f"<span class='prr'>{tag}<span class='prsub'>{_money(d['pnl'])} total</span></span></div>")
+                   f"<span class='prr'>{tag}<span class='prsub'><b class='{_gl(d['pnl'])}'>{_money(d['pnl'])}</b> total</span></span></div>")
     out.append("</div></div>")
     return "".join(out)
 
@@ -3085,7 +3091,7 @@ def render_hourly_practice(g, cfg):
                    "<span class='prsub'>total</span></span></div>")
     span = _day_span(d)
     out.append(f"</div><p class='muted'>{n} finished market{'s' if n != 1 else ''} over {span} "
-               f"day{'s' if span != 1 else ''}, all bands together {_money(d['pnl'])} total"
+               f"day{'s' if span != 1 else ''}, all bands together <b class='{_gl(d['pnl'])}'>{_money(d['pnl'])}</b> total"
                + (f" · {d['untraded']} had no trade before the cutoff" if d.get("untraded") else "")
                + ".</p></div>")
     return "".join(out)
@@ -3249,7 +3255,7 @@ def render_pinnacle_practice(g, cfg):
                    f"<span class='prsub'>Won {d['won']} of {d['n']} ({d['win_rate'] * 100:.0f}%) · needs "
                    f"{d['break_even'] * 100:.0f}% to break even · {span} day{'s' if span != 1 else ''}"
                    + (f" · {d['open']} waiting" if d["open"] else "") + "</span></span>"
-                   f"<span class='prr'>{tag}<span class='prsub'>{_money(d['pnl'])} total</span></span></div>")
+                   f"<span class='prr'>{tag}<span class='prsub'><b class='{_gl(d['pnl'])}'>{_money(d['pnl'])}</b> total</span></span></div>")
     out.append("</div></div>")
     return "".join(out)
 
@@ -3597,8 +3603,15 @@ VERDICT_DAYS = {"cut": "Dec 21", "safer": "Dec 23", "waiting": "Dec 28", "hourly
                 "newsrc": "Jan 5"}
 
 
+def _gl(v):
+    """Dec 16 (her ask): one color rule for every gain or loss, real or practice: green up, red
+    down, gray when it rounds to $0.00."""
+    v = round(float(v or 0), 2)
+    return "won" if v > 0 else ("lost" if v < 0 else "muted")
+
+
 def _prac_money(v):
-    return f"<b class='prac'>{_money(v or 0)}</b>"
+    return f"<b class='{_gl(v)}'>{_money(v or 0)}</b>"
 
 
 def _stat_words(st):
@@ -3612,9 +3625,73 @@ def _label_pill(lab):
     return f"<span class='ktag kt-{KIND_TAG.get(lab, 'new')}'>{E(lab)}</span>"
 
 
-def _krow(name, sub, lab, extra=""):
-    return (f"<div class='vrow'><span class='prm'><span class='prt'>{E(name)}</span>"
-            f"<span class='prsub'>{E(sub)}</span>{extra}</span>{_label_pill(lab)}</div>")
+def _krow(name, sub, lab, extra="", bar=""):
+    return (f"<div class='vrow{' kbar' if bar else ''}'><span class='prm'><span class='prt'>{E(name)}</span>"
+            f"<span class='prsub'>{E(sub)}</span>{bar}{extra}</span>{_label_pill(lab)}</div>")
+
+
+def _bar_html(n, days):
+    """Dec 16 (her ask): a bar that fills when a kind has enough to judge under her rule, on
+    whichever part is further behind, 100 finished picks or 21 days. A full bar means enough to
+    judge, not good: the verdict is in words under it."""
+    from .learning import RULE_DAYS, RULE_PICKS, bar_fill
+    n, days = int(n or 0), int(days or 0)
+    fr = bar_fill(n, days)
+    full = fr >= 1
+    pct = round(fr * 100)
+    txt = (f"Enough to judge · {n:,} picks · {days} of {RULE_DAYS} days" if full
+           else f"{min(n, RULE_PICKS)} of {RULE_PICKS} picks · {days} of {RULE_DAYS} days")
+    return (f"<span class='pbar' role='progressbar' aria-label='Toward enough to judge' aria-valuemin='0' "
+            f"aria-valuemax='100' aria-valuenow='{pct}'><i style='width:{pct}%'></i></span>"
+            f"<span class='prsub pbw{' full' if full else ''}'>{E(txt)}</span>")
+
+
+def _need_words(n, days):
+    """What a kind still needs before her rule can judge it: '5 more finished picks, then it's
+    judged.' / 'Needs 69 more picks and 11 more days.' / '3 more days, then it's judged.'"""
+    from .learning import RULE_DAYS, RULE_PICKS
+    p, d = max(0, RULE_PICKS - int(n or 0)), max(0, RULE_DAYS - int(days or 0))
+    if p and d:
+        return f"Needs {_pl(p, 'more pick')} and {_pl(d, 'more day')}."
+    if p:
+        return f"{_pl(p, 'more finished pick')}, then it's judged."
+    if d:
+        return f"{_pl(d, 'more day')}, then it's judged."
+    return ""
+
+
+def _so_far(c):
+    c = round(float(c or 0), 1)
+    return "Ahead so far." if c > 0 else ("Behind so far." if c < 0 else "Even so far.")
+
+
+def _by_words(c):
+    """'0.4¢ a share, close to even' / '6.6¢ a share'; None when it rounds to zero."""
+    c = abs(round(float(c or 0), 1))
+    if c == 0:
+        return None
+    return f"{c:.1f}¢ a share" + (", close to even" if c < 1 else "")
+
+
+def _verdict_line(st, live, sw=""):
+    """The words under a kind's bar: what her rule says now. Colored by where it stands."""
+    lab = st.get("label") or "Too new to judge"
+    by = _by_words(st.get("avg_cents"))
+    if lab == "Too new to judge":
+        lead = f"Stays at {sw}." if (live and sw) else _so_far(st.get("avg_cents"))
+        txt, cls = f"{lead} {_need_words(st.get('n'), st.get('days'))}".strip(), "prsub"
+    elif lab == "Ahead":
+        txt, cls = f"Ahead by {by or 'a little'}, so it stays on Bet now.", "prsub won"
+    elif lab == "Your call" and not live:
+        txt, cls = (f"Ahead by {by or 'a little'}. That meets your rule, so it waits for you and stays "
+                    "practice until you say."), "prsub won"
+    elif lab == "Your call":
+        txt, cls = (f"Behind by {by}. " if by else "Even after fees. ") + \
+            "Your rule says practice; it stays on Bet now until you decide.", "prsub callw"
+    else:
+        txt, cls = (f"Behind by {by}, so it stays practice." if by
+                    else "Even after fees, not ahead, so it stays practice."), "prsub lost"
+    return f"<span class='{cls}'>{E(txt)}</span>"
 
 
 def _live_kinds(g, cfg):
@@ -3663,17 +3740,13 @@ def render_kinds_on_bet_now(g, cfg):
         sw = _kind_share_words(k, st, cfg)
         audit[k] = f"{lab}, {sw}" if sw else lab
         sub = f"3 weeks: {_stat_words(st)}"
-        extra = ""
-        if lab == "Your call":
-            extra = ("<span class='prsub callw'>Behind with 100+ picks. Your rule says practice; it stays on "
-                     "Bet now until you decide.</span>")
-        elif lab == "Too new to judge" and st["n"]:
-            extra = f"<span class='prsub'>{100 - st['n']} picks to go before it can be judged.</span>"
+        extra = _verdict_line(st, True, sw)
         ko = st.get("kept_off")
         if ko and ko.get("n"):
             extra += (f"<span class='prsub'>Not counted here: {ko['n']} of its picks kept off Bet now by a "
                       f"practice rule ({_stat_words(ko)}).</span>")
-        h.append(_krow(st["name"] + (f" · {sw}" if sw else ""), sub, lab, extra))
+        h.append(_krow(st["name"] + (f" · {sw}" if sw else ""), sub, lab, extra,
+                       _bar_html(st["n"], st.get("days"))))
     head = [f"{len(rows)} on Bet now"] + [f"{count[x]} {x.lower()}" for x in ("Ahead", "Your call", "Behind",
                                                                              "Too new to judge") if count[x]]
     return ("<div class='lbl'>Kinds on Bet now</div>"
@@ -3687,19 +3760,28 @@ def render_come_back(g, cfg, today):
     ps = g.get("practice_sum") or {}
     groups = list((ps.get("groups") or {}).values())
     h = ["<div class='lbl'>Could a practice kind come back?</div>"
-         "<p class='sub'>Your rule: 100+ finished picks in 3 weeks, ahead after fees. Ahead ones first, then the "
-         "nearest to even. Nothing goes back to Bet now until you say so.</p>"]
+         "<p class='sub'>Your rule: 100+ finished picks in 3 weeks, ahead after fees. The bar fills when there's "
+         "enough to judge; it follows whichever is further behind, the picks or the days. Picks count the last "
+         "3 weeks, so a bar can slip back as old picks drop off. Nothing goes back to Bet now until you say "
+         "so.</p>"]
     if groups:
-        groups.sort(key=lambda st: (0 if st["pnl"] > 0 else 1, -st["avg_cents"] if st["pnl"] > 0 else -st["avg_cents"]))
+        from .learning import bar_fill
+
+        def order(st):
+            # Dec 16: Your call first (it meets her rule), then the ones ahead so far nearest a full
+            # bar, then the rest nearest a full bar, then Behind kinds nearest to even.
+            lab, fr = st["label"], bar_fill(st["n"], st.get("days"))
+            if lab == "Your call":
+                return (0, 0, -st["avg_cents"])
+            if lab == "Too new to judge":
+                return (1 if st["pnl"] > 0 else 2, -fr, -st["avg_cents"])
+            return (3, 0, -st["avg_cents"])
+        groups.sort(key=order)
         top, rest = groups[:5], groups[5:]
 
         def row(st):
-            if st["n"] >= 100:
-                need = ("ahead after fees" if st["pnl"] > 0 else f"{abs(st['avg_cents']):.1f}¢ a share from even")
-            else:
-                need = f"{100 - st['n']} picks to go" + (", ahead so far" if st["pnl"] > 0 else "")
-            return _krow(st["name"], f"3 weeks: {_stat_words(st)}", st["label"],
-                         f"<span class='prsub'>{E(need)}</span>")
+            return _krow(st["name"], f"3 weeks: {_stat_words(st)}", st["label"], _verdict_line(st, False),
+                         _bar_html(st["n"], st.get("days")))
         h.append("<div class='card list'>" + "".join(row(st) for st in top) + "</div>")
         if rest:
             h.append(f"<details class='more'><summary>{len(rest)} more kinds</summary><div class='card list'>"
@@ -3716,13 +3798,17 @@ def render_lately(g, cfg, today):
     stake = int(cfg["picks"]["paper_stake"])
     h = ["<div class='lbl'>How it went lately</div>"]
     if lat and ps.get("last_day"):
-        last, wk = nice_day(ps["last_day"]), nice_day(ps["week_from"])
+        last = nice_day(ps["last_day"])
+        d0, d1 = date.fromisoformat(ps["week_from"]), date.fromisoformat(ps["last_day"])
+        wk = (f"{d0.strftime('%b')} {d0.day} to {d1.day}" if d0.month == d1.month
+              else f"{d0.strftime('%b')} {d0.day} to {d1.strftime('%b')} {d1.day}")
         names = sorted((k for k in lat if k != "__live__"), key=lambda k: -lat[k]["week"]["n"])
 
         def cell(st):
+            # Dec 16 (her screenshot): "won 4 of 5", and the amount in green or red like the rest of Record.
             if not st or not st.get("n"):
                 return "<td class='muted'>–</td>"
-            return f"<td>{st['won']} of {st['n']}<br>{_prac_money(st['pnl'])}</td>"
+            return f"<td><small>won {st['won']} of {st['n']}</small>{_prac_money(st['pnl'])}</td>"
 
         def tr(name, d, cls=""):
             return f"<tr{cls}><th>{E(name)}</th>{cell(d['last'])}{cell(d['week'])}</tr>"
@@ -3738,13 +3824,31 @@ def render_lately(g, cfg, today):
         foot = tr("All practice-only picks", total(names), " class='vsum'")
         if "__live__" in lat:
             foot += tr("Picks that showed on Bet now", lat["__live__"], " class='vsum'")
+        # Dec 16: the kind that won most often yet lost money in the 7 days, explained in plain words.
+        why = ""
+        losers = [k for k in names if lat[k]["week"]["n"] >= 20 and lat[k]["week"]["pnl"] < 0
+                  and lat[k]["week"]["won"] >= 0.6 * lat[k]["week"]["n"] and lat[k]["week"].get("price_cents")]
+        if losers:
+            k = max(losers, key=lambda k: lat[k]["week"]["won"] / lat[k]["week"]["n"])
+            w = lat[k]["week"]
+            pc = round(w["price_cents"])
+            lost = w["n"] - w["won"]
+            why = (f"<p class='plain'><b>Why winning most can still lose</b><br><span class='muted'>{E(k)} won "
+                   f"{w['won']} of {w['n']} in the last 7 days but lost {E(_money(w['pnl'])[1:])}. Those picks cost "
+                   f"about {pc}¢ a share, so each win made about {100 - pc}¢ and each loss cost about {pc}¢, "
+                   f"before the fee. The {_pl(lost, 'loss', 'losses')} outweighed the {_pl(w['won'], 'win')}."
+                   "</span></p>")
         h.append("<div class='card'><p class='muted'>Practice, 1 share each, after the fee. Not your money.</p>"
-                 f"<table class='vtab lately'><thead><tr><th>Kind</th><th>Last game day · {E(last)}</th>"
-                 f"<th>Last 7 days · {E(wk)} to {E(last)}</th></tr></thead><tbody>{body}</tbody>"
-                 f"<tbody>{foot}</tbody></table>"
-                 + (f"<details class='more'><summary>{len(names) - 8} more kinds</summary><table class='vtab lately'>"
-                    f"<tbody>{more}</tbody></table></details>" if more else "")
-                 + "</div>")
+                 "<table class='vtab lately'><thead><tr><th>Kind</th>"
+                 f"<th>Last full day<br>{E(last)}</th><th>Last 7 days<br>{E(wk)}</th></tr></thead>"
+                 f"<tbody>{body}</tbody>"
+                 + (f"<tbody><tr class='lmore'><td colspan='3'><details class='more'><summary>{len(names) - 8} more "
+                    f"kinds</summary><table class='vtab lately'><tbody>{more}</tbody></table></details></td></tr>"
+                    "</tbody>" if more else "")
+                 + f"<tbody>{foot}</tbody></table>"
+                 "<p class='muted'>Won means picks that won, out of picks that finished. Last full day is the latest "
+                 "day with finished picks; today's picks show here tomorrow, once they've finished.</p>"
+                 + why + "</div>")
     t = g["totals"]
     if t["n"]:
         def res_row(r):
@@ -3755,7 +3859,7 @@ def render_lately(g, cfg, today):
             one = (r["pnl_dollars"] or 0) / stake if stake else 0
             return (f"<div class='vrow'><span class='prm'><span class='prt'>{E(d['title'])} · "
                     f"{r['side'].upper()}</span><span class='prsub'>{E(nice_day(r['market_date']))}{val}</span></span>"
-                    f"<span class='prr'><span class='prac'>{E(res.capitalize())} {_money(one)}</span></span></div>")
+                    f"<span class='prr'><span class='{_gl(one)}'>{E(res.capitalize())} {_money(one)}</span></span></div>")
         res = g["results"]
         h.append("<details class='fold2'><summary><b>Latest results</b><span>Practice, 1 share each. Not your "
                  "money.</span></summary><div class='card list'>" + "".join(res_row(r) for r in res[:5]) + "</div>"
@@ -3909,7 +4013,7 @@ def render_practice(g, cfg):
     if t["n"]:
         pnl = (t["pnl"] or 0) / stake if stake else 0
         math.append(f"<p class='plain'>Of <b>{t['n']}</b> finished picks, <b>{t['w']}</b> won. At 1 share "
-                    f"each, the app would be <b class='prac'>{'up' if pnl >= 0 else 'down'} ${abs(pnl):.2f}</b> "
+                    f"each, the app would be <b class='{_gl(pnl)}'>{'up' if pnl >= 0 else 'down'} ${abs(pnl):.2f}</b> "
                     "after fees, all-time.</p>")
         if len(g["by_cat"]) > 1:
             math.append("<h3>By type, all-time, 1 share</h3><div class='split'>")
@@ -4068,7 +4172,7 @@ def render_tennis(g):
     out.append("<table>")
     for r in rows[:6]:
         res = r["result"] or "waiting"
-        money = f"<br><span class='muted'>{_money(r['pnl_dollars'])}</span>" if r["result"] else ""
+        money = f"<br><span class='{_gl(r['pnl_dollars'])}'>{_money(r['pnl_dollars'])}</span>" if r["result"] else ""
         out.append(f"<tr><td>{E(r['player'])} vs {E(r['opponent'] or '')}<br><span class='muted'>"
                    f"Was {_c(r['pre_price'])} before, lost set 1 {E(r['first_set'] or '')}, "
                    f"logged at {_c(r['price'])}</span></td>"
@@ -4097,7 +4201,7 @@ def render_tennis_gaps(g):
     out.append("<table>")
     for r in rows[:6]:
         res = r["result"] or "waiting"
-        money = f"<br><span class='muted'>{_money(r['pnl_dollars'])}</span>" if r["result"] else ""
+        money = f"<br><span class='{_gl(r['pnl_dollars'])}'>{_money(r['pnl_dollars'])}</span>" if r["result"] else ""
         out.append(f"<tr><td>{E(r['player'])} vs {E(r['opponent'] or '')}<br><span class='muted'>"
                    f"Ratings {_pct(r['elo_prob'])} on {E(r['surface'] or 'hard')}, Kalshi {_c(r['price'])}"
                    f"</span></td><td class='r'><span class='{res}'>{res}</span>{money}</td></tr>")
@@ -5043,7 +5147,7 @@ def render_ranges(g, cfg, today):
         h.append(f"<details><summary>🌡️ {E(city)} · {E(big if big in ('Today', 'Tomorrow') else nice_day(md))}{badge}"
                  f"<div class='mini'>Most likely {E(top['label'])} ({_pct(top['prob'])})</div></summary>"
                  + (f"<p class='muted'>Official reading at {E(st)}.</p>" if st else "") + "<table>")
-        h.append("<tr><th>High</th><th></th><th class='r'>App</th><th class='r'>Kalshi</th></tr>")
+        h.append("<tr><th>High</th><th>Chance</th><th class='r'>App</th><th class='r'>Kalshi</th></tr>")
         for r in rows:
             mk = r["yes_ask"] if r["yes_ask"] is not None else r["yes_bid"]
             line = f"<span class='mkt' style='left:{mk * 100:.0f}%'></span>" if mk is not None else ""

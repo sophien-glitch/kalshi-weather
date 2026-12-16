@@ -97,8 +97,9 @@ def stats(rows):
     z = (won - exp) / math.sqrt(var) if var > 0 else 0.0
     pnl = sum(_pnl(r) for r in rows)
     ev = sum(float(r["ev_cents"] or 0) / 100 for r in rows)
+    price = sum(float(r["price"] or 0) for r in rows)
     return {"n": n, "won": won, "pnl": pnl, "z": z, "avg_cents": pnl / n * 100 if n else 0.0,
-            "ev_cents": ev / n * 100 if n else 0.0}
+            "ev_cents": ev / n * 100 if n else 0.0, "price_cents": price / n * 100 if n else 0.0}
 
 
 def _in_practice(rows, cfg):
@@ -230,6 +231,27 @@ def graded(db, cfg, now=None):
 
 
 RULE_PICKS = 100   # her rule (Dec 15): a kind is judged once it has 100 finished picks in 3 weeks
+RULE_DAYS = 21     # ...and has been tracked for 3 weeks (Dec 16: the label checks both)
+
+
+def days_tracked(first, now=None):
+    """Whole days since a kind's first finished pick (its market day), capped at RULE_DAYS."""
+    if not first:
+        return 0
+    from .closing import _eastern_date
+    now = now or datetime.now(timezone.utc)
+    today = date.fromisoformat(_eastern_date(now.isoformat()) or now.date().isoformat())
+    try:
+        d = (today - date.fromisoformat(str(first)[:10])).days
+    except ValueError:
+        return 0
+    return max(0, min(RULE_DAYS, d))
+
+
+def bar_fill(n, days):
+    """Dec 16 (her progress bar): how far a kind is toward being judged under her rule, 0 to 1,
+    on whichever part is further behind, 100 finished picks or 21 days tracked."""
+    return max(0.0, min(1.0, (n or 0) / RULE_PICKS, (days or 0) / RULE_DAYS))
 
 
 def kind_live(kind, cfg):
@@ -298,12 +320,12 @@ def pick_group(row):
     return health_kind(row)
 
 
-def rule_label(st, live):
+def rule_label(st, live, days=None):
     """Her rule (Dec 15) as one label: under 100 finished picks in 3 weeks is Too new to judge;
     with 100+, a kind on Bet now is Ahead (up after fees) or Your call (down: her rule says
     practice, and she decides); a practice kind is Your call when it's up (it meets her rule to
     come back) or Behind."""
-    if not st or st["n"] < RULE_PICKS:
+    if not st or st["n"] < RULE_PICKS or (days is not None and days < RULE_DAYS):
         return "Too new to judge"
     up = st["pnl"] > 0
     if live:
@@ -319,17 +341,24 @@ def kind_health(db, cfg, now=None):
     "kept_off". A practice-only kind is judged on all its picks. Smaller bets and picks from 8c
     are their own groups ("tier|smaller", "tier|eight"). Each stats dict has "name", "live",
     "label" (rule_label), "behind" (100+ picks and down after fees) and "kept_off".
+    Dec 16: also "days", whole days since the kind's first finished pick (capped at 21), so
+    the label waits for both parts of her rule and the Record bar can show them.
     Practice picks only."""
     s = settings(cfg)
     now = now or datetime.now(timezone.utc)
     since = (now - timedelta(days=int(s["window_days"]))).isoformat(timespec="seconds")
-    rows = db.q("""SELECT * FROM picks
-                   WHERE result IN ('won','lost') AND created_at >= ? AND price IS NOT NULL
-                   AND category IN ('props','sports','weather','combo')""", (since,))
+    every = db.q("""SELECT * FROM picks
+                    WHERE result IN ('won','lost') AND price IS NOT NULL
+                    AND category IN ('props','sports','weather','combo')""")
     shown, off = defaultdict(list), defaultdict(list)
-    for r in rows:
+    first = {}
+    for r in every:
         k = pick_group(r)
-        (shown if on_bet_now(r, cfg) else off)[k].append(r)
+        md = str(r["market_date"] or "")[:10]
+        if md and (k not in first or md < first[k]):
+            first[k] = md
+        if (r["created_at"] or "") >= since:
+            (shown if on_bet_now(r, cfg) else off)[k].append(r)
     out = {}
     for kind in set(shown) | set(off):
         live = kind_live(kind, cfg)
@@ -337,8 +366,9 @@ def kind_health(db, cfg, now=None):
         st = stats(judged)
         st["name"] = TIER_NAMES.get(kind) or kind_name(kind)
         st["live"] = live
-        st["label"] = rule_label(st, live)
-        st["behind"] = st["n"] >= RULE_PICKS and st["pnl"] <= 0
+        st["days"] = days_tracked(first.get(kind), now)
+        st["label"] = rule_label(st, live, st["days"])
+        st["behind"] = st["n"] >= RULE_PICKS and st["days"] >= RULE_DAYS and st["pnl"] <= 0
         st["kept_off"] = stats(off[kind]) if live and off[kind] else None
         out[kind] = st
     return out
@@ -433,6 +463,15 @@ def practice_summary(db, cfg, now=None):
             prac.append(r)
             groups[why].append(r)
     days = sorted({str(r["market_date"])[:10] for r in rows if r["market_date"]})
+    # Dec 16: each practice group's first finished pick (all-time), for the 21-day half of her rule.
+    first_by = {}
+    for r in rows:
+        md = str(r["market_date"] or "")[:10]
+        if not md:
+            continue
+        why = practice_reason(r, cfg)
+        if why and (why not in first_by or md < first_by[why]):
+            first_by[why] = md
     from .closing import _eastern_date
     today = _eastern_date(now.isoformat()) or now.date().isoformat()
     past = [d for d in days if d < today]
@@ -456,7 +495,8 @@ def practice_summary(db, cfg, now=None):
             "to": _eastern_date(now.isoformat()) or now.date().isoformat(),
             "live": _pick_stats(live), "practice": _pick_stats(prac), "all": _pick_stats(recent),
             "ever": _pick_stats(rows), "ever_from": days[0] if days else None,
-            "groups": {k: dict(_pick_stats(v), name=k, label=rule_label(_pick_stats(v), False))
+            "groups": {k: dict(_pick_stats(v), name=k, days=days_tracked(first_by.get(k), now),
+                               label=rule_label(_pick_stats(v), False, days_tracked(first_by.get(k), now)))
                        for k, v in groups.items()},
             "last_day": last, "week_from": week0,
             "lately": {k: {"last": _pick_stats(v["last"]), "week": _pick_stats(v["week"])} for k, v in lately.items()}}

@@ -28,7 +28,7 @@ class Labels(unittest.TestCase):
                                      "cut_back": set()}, CFG)
         self.assertIn(">Too new to judge<", short)
         self.assertNotIn("Beating its price", html)
-        self.assertIn("−$0.35 total", html)
+        self.assertIn("<b class='lost'>−$0.35</b> total", html)   # Dec 16: red like the rest of Record
         self.assertNotIn("a share in all", html)
 
     def test_yes_props_row_split_into_live_and_hidden(self):
