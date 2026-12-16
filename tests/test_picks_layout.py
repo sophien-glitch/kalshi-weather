@@ -202,8 +202,8 @@ class LongTermBets(unittest.TestCase):
         dates = {"KXNBAGAME-26DEC08BOSNYK-BOS": "2026-12-08", "KXNFLGAME-26DEC28NYGPHI-PHI": "2026-12-28"}
         h = render_open_bets(b, dates, date(2026, 12, 7))
         self.assertIn("Tonight and this week <span>1</span>", h)
-        self.assertIn("Long-term bets · 2</summary>", h)
-        fold = h[h.index("Long-term bets"):]
+        self.assertIn("Settles after next week · 2</summary>", h)
+        fold = h[h.index("Settles after next week"):]
         self.assertIn("KXNBAMVP-27-SGA", fold)
         self.assertIn("KXNFLGAME-26DEC28NYGPHI-PHI", fold)
         self.assertNotIn("KXNBAGAME-26DEC08BOSNYK-BOS", fold)

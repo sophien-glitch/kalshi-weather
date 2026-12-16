@@ -706,3 +706,11 @@ new_sources:
     enabled: true
     offices: {New York: OKX, Chicago: LOT, Miami: MFL, Austin: EWX, Denver: BOU, Phoenix: PSR, Dallas: FWD}
   nflverse: {enabled: true}        # NFL snap and target share, last 3 games vs season
+kind_tests:                        # Dec 16, on her yes: one test for each of four practice kinds (practice only)
+  enabled: true
+  since: "2026-12-17"
+  until: "2027-01-07"
+  nflwx: {enabled: true}           # NFL passing, receiving yards, catches: kickoff wind, rain or snow (outdoors)
+  nflfav: {enabled: true}          # NFL rushing yards Yes: the player's team's point spread
+  otherside: {enabled: true, max_checks: 60}   # props whose last games point the other way: the other side's price
+  poly93: {enabled: true}          # NBA props and winners at 93c+ with the fee: Polymarket's chance
