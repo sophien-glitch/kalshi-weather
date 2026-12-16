@@ -127,7 +127,7 @@ GD_JS = r"""<script>(function(){
 var root=document.getElementById('gdroot'),dj=document.getElementById('gddata'),stamp=document.getElementById('gdstamp');
 if(!root||!dj)return;
 var D;try{D=JSON.parse(dj.textContent);}catch(e){return;}
-var LIVE={},HIGHS={},lastOk=0,busy=false,failed=0;
+var LIVE={},HIGHS={},lastOk=0,busy=false,again=false,failed=0;
 var LEN={'basketball/nba':[4,12],'basketball/mens-college-basketball':[2,20],'basketball/womens-college-basketball':[4,10],
   'football/nfl':[4,15],'football/college-football':[4,15],'hockey/nhl':[3,20]};
 var SPREAD={basketball:12,football:13.5,hockey:1.5};
@@ -368,10 +368,11 @@ function draw(){
   var groups={},order=[];
   (D.bets||[]).forEach(function(b){var s=betStatus(b);
     if(!groups[b.game]){groups[b.game]=[];order.push(b.game);}groups[b.game].push({b:b,s:s});});
-  var live=[],up=[],done=[],count={g:0,w:0,r:0,later:0},watch=[];
-  function tally(cls){if(cls==='ok'||cls==='won')count.g++;else if(cls==='close')count.w++;else if(cls==='bad'||cls==='lost')count.r++;else count.later++;}
+  var live=[],up=[],done=[],count={g:0,w:0,r:0,later:0,f:0},watch=[];
+  /* Dec 15: a bet on a finished game counts as finished, not in play (Siena, won 78-77, read as in play). */
+  function tally(cls,st){if(st==='post')count.f++;else if(cls==='ok'||cls==='won')count.g++;else if(cls==='close')count.w++;else if(cls==='bad'||cls==='lost')count.r++;else count.later++;}
   order.forEach(function(k){var G=game(k);if(!G)return;var L=LIVE[k],st=state(G,L),f=frac(G,L);
-    groups[k].forEach(function(x){tally(x.s.cls);
+    groups[k].forEach(function(x){tally(x.s.cls,st);
       if(st==='in'&&x.s.cls==='close'&&f>=0.5)watch.push({t:betName(x.b)+' '+x.b.side.toUpperCase(),w:clockText(G,L,st)});});
     (st==='in'?live:st==='post'?done:up).push({G:G,bets:groups[k],st:st,close:groups[k].some(function(x){return x.s.cls==='close';})});});
   var combos=(D.combos||[]).map(function(cb){var s=comboStatus(cb);tally(s.cls);return {cb:cb,s:s};});
@@ -388,6 +389,7 @@ function draw(){
   if(count.w)bits.push(count.w+(count.w===1?' close call':' close calls'));
   if(count.r)bits.push(count.r+' looking bad or lost');
   if(count.later)bits.push(count.later+' not started');
+  if(count.f)bits.push(count.f+' finished');
   bits.forEach(function(t,i){var sp=mk('span',i===1&&count.w?'w':i>0&&/bad/.test(t)?'r':null,t);if(i)sum.appendChild(document.createTextNode(' · '));sum.appendChild(sp);});
   root.appendChild(sum);
   var calm=live.filter(function(x){return x.bets.every(function(y){return y.s.cls==='ok'||y.s.cls==='won';});}),
@@ -422,15 +424,19 @@ function tick(){
   var s=Math.round((Date.now()-lastOk)/1000);
   stamp.textContent='Live scores · '+(s<45?'just now':Math.round(s/60)+' min ago');stamp.className='gstamp on'+(s>180?' old':'');
 }
+/* Dec 15: started games ask first and the cap is 36, so a busy night (she had 17 games) never drops a live one. */
 function wanted(){
   var g=[],now=Date.now();
-  (D.games||[]).forEach(function(G){var L=LIVE[G.key];if(L&&L.state==='post'&&L._final)return;
+  (D.games||[]).slice().sort(function(a,b){return Date.parse(a.start)-Date.parse(b.start);}).forEach(function(G){var L=LIVE[G.key];if(L&&L.state==='post'&&L._final)return;
     var t=Date.parse(G.start);if(t-now<3*3600000)g.push(G.sport+'|'+G.id+'|'+G.date);});
   var w=(D.weather||[]).map(function(x){return x.station+'|'+x.since;});
-  return {g:g.slice(0,20),w:w.filter(function(v,i,a){return a.indexOf(v)===i;}).slice(0,8)};
+  return {g:g.slice(0,36),w:w.filter(function(v,i,a){return a.indexOf(v)===i;}).slice(0,8)};
 }
+/* Dec 15: a bet added while scores were loading used to wait for the next 30-second round, showing
+   "Not started" on a live game (8 of her 14 live games at 7:32 PM). Now it asks again right away. */
 function load(){
-  if(busy||document.hidden||!window.fetch)return;
+  if(busy){again=true;return;}
+  if(document.hidden||!window.fetch)return;
   var q=wanted();if(!q.g.length&&!q.w.length){draw();return;}
   busy=true;
   fetch('/api/gameday?g='+encodeURIComponent(q.g.join(','))+'&w='+encodeURIComponent(q.w.join(',')),{credentials:'same-origin',cache:'no-store'})
@@ -438,7 +444,7 @@ function load(){
     .then(function(d){for(var k in d.games||{}){var old=LIVE[k];LIVE[k]=d.games[k];if(old&&old.state==='post'&&d.games[k].state==='post')LIVE[k]._final=1;}
       for(var s in d.highs||{})HIGHS[s]=d.highs[s];lastOk=Date.now();failed=0;draw();tick();})
     .catch(function(){failed++;draw();tick();})
-    .then(function(){busy=false;});
+    .then(function(){busy=false;if(again){again=false;load();}});
 }
 /* Dec 15 (on her yes): a bet placed since the last update joins Game day as soon as My bets reads it
    (about once a minute), when its game or player is on today's list from the update. Others still

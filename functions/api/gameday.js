@@ -21,7 +21,8 @@ const EVENT = /^\d{1,12}$/;
 const DAY = /^\d{8}$/;
 const STATION = /^[A-Z0-9]{3,5}$/;
 const SINCE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
-const MAX_GAMES = 20;
+// 36 games + 2 football scoreboards + 8 weather stations stays under Cloudflare's 50 fetches a request.
+const MAX_GAMES = 36;
 const MAX_STATIONS = 8;
 const UA = { accept: "application/json", "user-agent": "kalshi-weather-page (read-only)" };
 
