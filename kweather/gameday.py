@@ -419,8 +419,10 @@ def _catalog_markets(db, today):
     except Exception:
         return []
     try:
-        rows = list(rows) + list(db.q("""SELECT DISTINCT ticker, label FROM evaluations
-                                          WHERE run_id=? AND category='props'""", (rid,)))
+        # The props step's labels read like "Nikola Jokić (Denver) 15+ points, Denver at Portland,
+        # Tue 11:00 PM ET"; the player is the part before the team in brackets.
+        rows = list(rows) + [{"ticker": r["ticker"], "label": _eval_player(r["label"])} for r in db.q(
+            """SELECT DISTINCT ticker, label FROM evaluations WHERE run_id=? AND category='props'""", (rid,))]
     except Exception:
         pass
     out, seen = [], set()
@@ -439,6 +441,13 @@ def _catalog_markets(db, today):
         seen.add(key)
         out.append((t, info))
     return out
+
+
+def _eval_player(label):
+    """'Nikola Jokić (Denver) 15+ points, Denver at Portland, Tue 11:00 PM ET' -> 'Nikola Jokić:', the
+    form parse_bet reads a player from; '' when there's no player in front."""
+    name = re.split(r"\s\(|:", (label or "").strip(), maxsplit=1)[0].strip()
+    return f"{name}:" if name and "," not in name else ""
 
 
 def _catalog(rows, place, games):
