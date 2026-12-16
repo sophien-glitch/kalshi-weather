@@ -118,7 +118,12 @@ RETIRED = ("contract", "Last game day", "picks to go", "are in gray", "Picks fro
            "new bets show at the next update", "Give it about", "checks once an hour", "about once an hour",
            "Today's practice-only picks", "+0.0¢", "−0.0¢", "-0.0¢", "Sports (single)",
            "I ask you before it goes back", "Go small or skip it", "behind after fees with 36",
-           "Enough to judge", "The bar fills")
+           "Enough to judge", "The bar fills",
+           # Dec 16 (her ask): plain names for the thin-day lines, no share advice on cut-price cards.
+           "Full picks", "Smaller bets on thin days", "Paused smaller-bet types", "a full pick",
+           "1 share only, or skip it", "1 share for now", "Keep it small")
+# Dec 16 (her ask): no "See all" / "Show older" style folds; a list shows in full or says why it's capped.
+_SEE_ALL = re.compile(r"<summary[^>]*>\s*(See all|See more|Show (?:\d+ )?older|\d+ more\b|All \d+ kinds)", re.I)
 _MONTHS = {m: i for i, m in enumerate(("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct",
                                        "Nov", "Dec"), 1)}
 
@@ -157,6 +162,8 @@ def text_problems(html, today=None, practice_open=None, waiting=None):
     for bad in RETIRED:
         if bad.lower() in low:
             problems.append(f"old wording on the page: '{bad}'")
+    for m in _SEE_ALL.finditer(html or ""):
+        problems.append(f"a fold hides part of a list: '{m.group(1)}'")
     if re.search(r"\b[Aa]dd 0 more\b", words):
         problems.append("a card says 'Add 0 more'")
     if re.search(r"\bfell 0¢", words):

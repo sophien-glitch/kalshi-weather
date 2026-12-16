@@ -248,10 +248,11 @@ def days_tracked(first, now=None):
     return max(0, min(RULE_DAYS, d))
 
 
-def bar_fill(n, days):
+def bar_fill(n, days, need=RULE_DAYS):
     """Dec 16 (her progress bar): how far a kind is toward being judged under her rule, 0 to 1,
-    on whichever part is further behind, 100 finished picks or 21 days tracked."""
-    return max(0.0, min(1.0, (n or 0) / RULE_PICKS, (days or 0) / RULE_DAYS))
+    on whichever part is further behind, 100 finished picks or its tracking (21 days, or 3 game
+    weeks for football)."""
+    return max(0.0, min(1.0, (n or 0) / RULE_PICKS, (days or 0) / (need or RULE_DAYS)))
 
 
 def pace(rows, now, window_days=RULE_DAYS):
@@ -270,6 +271,94 @@ def pace(rows, now, window_days=RULE_DAYS):
     drop7 = sum(1 for c in made if c < d7)
     return {"add7": add7, "drop1": drop1, "drop7": drop7, "next": max(0, len(made) - drop7 + add7),
             "level": round(add7 * int(window_days) / 7)}
+
+
+# Dec 16 (her pick, option 1): football is played about one day a week, so a football kind
+# counts its picks from the last 6 NFL game weeks instead of the last 21 days, and needs 3 game
+# weeks of tracking instead of 21 days. A game week runs Tuesday to Monday, and only weeks with a
+# finished football pick count, so the playoffs and the offseason don't empty a kind. The third
+# part of her rule, ahead after fees, is the same for every kind.
+WEEKLY_WEEKS = 6
+WEEKLY_RULE_WEEKS = 3
+
+
+def is_football(row):
+    """True for an NFL or college football pick (props and game winners)."""
+    return str(row["ticker"] or "").startswith(("KXNFL", "KXNCAAF"))
+
+
+def week_of(day):
+    """The Tuesday that starts the game week holding `day` (a date or ISO date), as ISO text."""
+    try:
+        d = day if isinstance(day, date) else date.fromisoformat(str(day)[:10])
+    except ValueError:
+        return None
+    return (d - timedelta(days=(d.weekday() - 1) % 7)).isoformat()
+
+
+def game_week(row):
+    md = str(row["market_date"] or "")[:10]
+    return week_of(md) if md else None
+
+
+def football_weeks(rows):
+    """Every game week with at least one finished football pick, oldest first."""
+    return sorted({w for w in (game_week(r) for r in rows if is_football(r)) if w})
+
+
+def is_weekly(rows):
+    """True when every pick of a kind is football, so the kind is counted in game weeks."""
+    return bool(rows) and all(is_football(r) for r in rows)
+
+
+def weeks_tracked(first, weeks):
+    """Game weeks from a kind's first finished pick (its market day) through the latest one,
+    capped at WEEKLY_RULE_WEEKS."""
+    w0 = week_of(first) if first else None
+    if not w0:
+        return 0
+    return min(WEEKLY_RULE_WEEKS, sum(1 for w in weeks if w >= w0))
+
+
+def weekly_pace(rows, weeks, today):
+    """pace() for a football kind, in game weeks: "add7" is how many came in over the last
+    finished game week, "drop7" how many leave when the next game week starts (the oldest of
+    the 6, once there are 6), "next" about how many after the next game week if it brings as
+    many as the last, "level" where the count levels off at that pace. drop1 is 0 (football
+    picks leave a week at a time). Counts only, no money."""
+    win = weeks[-WEEKLY_WEEKS:]
+    cur = week_of(today)
+    done = [w for w in weeks if cur is None or w < cur]
+    last = done[-1] if done else None
+    add = sum(1 for r in rows if last and game_week(r) == last)
+    drop = sum(1 for r in rows if len(win) >= WEEKLY_WEEKS and game_week(r) == win[0])
+    return {"add7": add, "drop1": 0, "drop7": drop, "next": max(0, len(rows) - drop + add),
+            "level": add * WEEKLY_WEEKS, "weekly": True, "last_week": last}
+
+
+def _today_et(now):
+    from .closing import _eastern_date
+    return date.fromisoformat(_eastern_date(now.isoformat()) or now.date().isoformat())
+
+
+def _window(rows, since, weeks):
+    """A kind's picks in its window: the last 6 game weeks for football, else the last 21 days."""
+    if is_weekly(rows):
+        win = set(weeks[-WEEKLY_WEEKS:])
+        return [r for r in rows if game_week(r) in win], True
+    return [r for r in rows if (r["created_at"] or "") >= since], False
+
+
+def _rule_parts(st, judged, first, now, weeks, weekly, window_days):
+    """Fills a kind's tracking ("days", "need_days") and pace, the calendar or football way."""
+    if weekly:
+        st["days"], st["need_days"] = weeks_tracked(first, weeks), WEEKLY_RULE_WEEKS
+        st.update(weekly_pace(judged, weeks, _today_et(now)))
+    else:
+        st["days"], st["need_days"] = days_tracked(first, now), RULE_DAYS
+        st.update(pace(judged, now, window_days))
+        st["weekly"] = False
+    return st
 
 
 def kind_live(kind, cfg):
@@ -338,12 +427,12 @@ def pick_group(row):
     return health_kind(row)
 
 
-def rule_label(st, live, days=None):
+def rule_label(st, live, days=None, need=RULE_DAYS):
     """Her rule (Dec 15) as one label: under 100 finished picks in 3 weeks is Too new to judge;
     with 100+, a kind on Bet now is Ahead (up after fees) or Your call (down: her rule says
     practice, and she decides); a practice kind is Your call when it's up (it meets her rule to
-    come back) or Behind."""
-    if not st or st["n"] < RULE_PICKS or (days is not None and days < RULE_DAYS):
+    come back) or Behind. `need` is the tracking it needs: 21 days, or 3 game weeks for football."""
+    if not st or st["n"] < RULE_PICKS or (days is not None and days < need):
         return "Too new to judge"
     up = st["pnl"] > 0
     if live:
@@ -360,7 +449,8 @@ def kind_health(db, cfg, now=None):
     are their own groups ("tier|smaller", "tier|eight"). Each stats dict has "name", "live",
     "label" (rule_label), "behind" (100+ picks and down after fees) and "kept_off".
     Dec 16: also "days", whole days since the kind's first finished pick (capped at 21), so
-    the label waits for both parts of her rule and the Record bar can show them.
+    the label waits for both parts of her rule and the Record bar can show them. Football
+    kinds count the last 6 game weeks and 3 game weeks of tracking ("weekly", "need_days").
     Practice picks only."""
     s = settings(cfg)
     now = now or datetime.now(timezone.utc)
@@ -368,32 +458,38 @@ def kind_health(db, cfg, now=None):
     every = db.q("""SELECT * FROM picks
                     WHERE result IN ('won','lost') AND price IS NOT NULL
                     AND category IN ('props','sports','weather','combo')""")
-    shown, off = defaultdict(list), defaultdict(list)
+    byk = defaultdict(list)
     first = {}
     for r in every:
         k = pick_group(r)
+        byk[k].append(r)
         md = str(r["market_date"] or "")[:10]
         if md and (k not in first or md < first[k]):
             first[k] = md
-        if (r["created_at"] or "") >= since:
-            (shown if on_bet_now(r, cfg) else off)[k].append(r)
+    weeks = football_weeks(every)
     out = {}
-    for kind in set(shown) | set(off):
+    for kind, rows in byk.items():
+        keep, weekly = _window(rows, since, weeks)
+        if not keep:
+            continue
+        shown, off = [], []
+        for r in keep:
+            (shown if on_bet_now(r, cfg) else off).append(r)
         live = kind_live(kind, cfg)
-        judged = shown[kind] if live else shown[kind] + off[kind]
+        judged = shown if live else shown + off
         st = stats(judged)
         st["name"] = TIER_NAMES.get(kind) or kind_name(kind)
         st["live"] = live
-        st["days"] = days_tracked(first.get(kind), now)
-        st.update(pace(judged, now, s["window_days"]))
-        st["label"] = rule_label(st, live, st["days"])
-        st["behind"] = st["n"] >= RULE_PICKS and st["days"] >= RULE_DAYS and st["pnl"] <= 0
-        st["kept_off"] = stats(off[kind]) if live and off[kind] else None
+        _rule_parts(st, judged, first.get(kind), now, weeks, weekly, s["window_days"])
+        st["label"] = rule_label(st, live, st["days"], st["need_days"])
+        st["behind"] = st["n"] >= RULE_PICKS and st["days"] >= st["need_days"] and st["pnl"] <= 0
+        st["kept_off"] = stats(off) if live and off else None
         out[kind] = st
     return out
 
 
-TIER_NAMES = {"tier|smaller": "Smaller bets on thin days", "tier|eight": "Full picks (8¢+ expected gain)"}
+# Dec 16 (her ask: what does "Full picks" mean?): both are thin-day picks, named by what the app expects.
+TIER_NAMES = {"tier|smaller": "Thin-day picks, app expects under 8¢", "tier|eight": "Thin-day picks, app expects 8¢+"}
 
 
 def is_behind(st, cfg):
@@ -415,7 +511,7 @@ def practice_reason(row, cfg):
     cat, side = row["category"], row["side"]
     series = str(row["ticker"] or "").split("-")[0]
     if tier == "paused":
-        return "Paused smaller-bet types"
+        return PAUSED
     if cat == "weather":
         return "Weather"
     hidden = set(pk.get("hidden_kinds") or [])
@@ -456,6 +552,19 @@ def practice_reason(row, cfg):
     return "Other practice-only picks"
 
 
+# Dec 16 (her ask: what does "Paused smaller-bet types" mean?): thin-day picks of a type the app
+# paused for losing (closing.paused_types). None since Dec 15, so it isn't a kind that can come
+# back: it's left off "Could a practice kind come back?" and stays in the totals and How it went lately.
+PAUSED = "Thin-day picks the app paused for losing"
+
+
+def _group_stats(name, rows, weekly, first, now, weeks, window_days):
+    st = dict(_pick_stats(rows), name=name)
+    _rule_parts(st, rows, first, now, weeks, weekly, window_days)
+    st["label"] = rule_label(st, False, st["days"], st["need_days"])
+    return st
+
+
 def _pick_stats(rows):
     """stats() for any finished picks, with money at 1 share after the fee."""
     return stats([r for r in rows if r["price"] is not None])
@@ -471,37 +580,42 @@ def practice_summary(db, cfg, now=None):
     now = now or datetime.now(timezone.utc)
     since = (now - timedelta(days=int(s["window_days"]))).isoformat(timespec="seconds")
     rows = db.q("SELECT * FROM picks WHERE result IN ('won','lost') AND price IS NOT NULL")
+    whys = [practice_reason(r, cfg) for r in rows]
     recent = [r for r in rows if (r["created_at"] or "") >= since]
     live, prac = [], []
-    groups = defaultdict(list)
-    for r in recent:
-        why = practice_reason(r, cfg)
-        if why is None:
-            live.append(r)
-        else:
-            prac.append(r)
-            groups[why].append(r)
-    days = sorted({str(r["market_date"])[:10] for r in rows if r["market_date"]})
-    # Dec 16: each practice group's first finished pick (all-time), for the 21-day half of her rule.
-    first_by = {}
-    for r in rows:
-        md = str(r["market_date"] or "")[:10]
-        if not md:
+    for r, why in zip(rows, whys):
+        if (r["created_at"] or "") < since:
             continue
-        why = practice_reason(r, cfg)
-        if why and (why not in first_by or md < first_by[why]):
+        (live if why is None else prac).append(r)
+    days = sorted({str(r["market_date"])[:10] for r in rows if r["market_date"]})
+    # Dec 16: each practice group's first finished pick (all-time), for the tracking half of her
+    # rule, and its picks in its own window (football: the last 6 game weeks).
+    first_by, by_why = {}, defaultdict(list)
+    for r, why in zip(rows, whys):
+        if not why:
+            continue
+        by_why[why].append(r)
+        md = str(r["market_date"] or "")[:10]
+        if md and (why not in first_by or md < first_by[why]):
             first_by[why] = md
+    weeks = football_weeks(rows)
+    groups = {}
+    for why, rs in by_why.items():
+        if why == PAUSED:
+            continue   # Dec 16: no new paused picks since Dec 15; still in the totals above
+        keep, weekly = _window(rs, since, weeks)
+        if keep:
+            groups[why] = (keep, weekly)
     from .closing import _eastern_date
     today = _eastern_date(now.isoformat()) or now.date().isoformat()
     past = [d for d in days if d < today]
     last = past[-1] if past else None
     week0 = (date.fromisoformat(last) - timedelta(days=6)).isoformat() if last else None
     lately = defaultdict(lambda: {"last": [], "week": []})
-    for r in rows:
+    for r, why in zip(rows, whys):
         md = str(r["market_date"] or "")[:10]
         if not last or md < week0 or md > last:
             continue
-        why = practice_reason(r, cfg)
         key = why or "__live__"
         lately[key]["week"].append(r)
         if md == last:
@@ -514,9 +628,7 @@ def practice_summary(db, cfg, now=None):
             "to": _eastern_date(now.isoformat()) or now.date().isoformat(),
             "live": _pick_stats(live), "practice": _pick_stats(prac), "all": _pick_stats(recent),
             "ever": _pick_stats(rows), "ever_from": days[0] if days else None,
-            "groups": {k: dict(_pick_stats(v), name=k, days=days_tracked(first_by.get(k), now),
-                               label=rule_label(_pick_stats(v), False, days_tracked(first_by.get(k), now)),
-                               **pace(v, now, s["window_days"]))
-                       for k, v in groups.items()},
+            "groups": {k: _group_stats(k, v, w, first_by.get(k), now, weeks, s["window_days"])
+                       for k, (v, w) in groups.items()},
             "last_day": last, "week_from": week0,
             "lately": {k: {"last": _pick_stats(v["last"]), "week": _pick_stats(v["week"])} for k, v in lately.items()}}

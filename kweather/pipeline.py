@@ -557,6 +557,13 @@ class Updater:
             self.problems.append(f"New sources practice: couldn't finish ({str(e)[:120]})")
         self.tick("New sources practice")
         self.db.commit()
+        try:
+            from .kind_tests import run as run_kind_tests
+            self.counts["_kind_tests"] = run_kind_tests(self)
+        except Exception as e:
+            self.problems.append(f"Practice kind tests: couldn't finish ({str(e)[:120]})")
+        self.tick("Practice kind tests")
+        self.db.commit()
         # Your open combos come from the last time your bets were graded (an hour ago at most).
         try:
             self.counts["_combos"] = run_combos(self, run_id)

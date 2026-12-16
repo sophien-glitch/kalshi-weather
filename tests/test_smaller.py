@@ -54,7 +54,7 @@ class Smaller(unittest.TestCase):
         got = self.picks()
         self.assertEqual([p["tier"] for p in got], ["smaller"] * 3)
         self.assertEqual([p["ev_cents"] for p in got], [4.0, 3.0, 2.0])
-        self.assertTrue(got[0]["reason"].startswith("Smaller bet."))
+        self.assertTrue(got[0]["reason"].startswith("Thin-day pick."))
         flagged = self.db.q("SELECT ticker FROM evaluations WHERE flagged=1")
         self.assertEqual(len(flagged), 3)
 

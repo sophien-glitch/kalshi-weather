@@ -3,11 +3,11 @@
 A normal pick needs a cushion (5c or more expected a share). Some days nothing
 clears it, and the page shows nothing at all. These fill the day up to a few bets
 from what the app already checked this run: still ahead of Kalshi's price after the
-fee, but by less. They're marked "Smaller bet" on the page and tracked on their own
+fee, but by less. They're marked "Thin-day pick" on the page and tracked on their own
 in "Is the app working?", so their record shows whether they're worth it.
 
 Bets expected to make 8c or more (regular_from_cents) show as regular picks on any
-day, however many there are, and are tracked on their own line, "Full picks (8¢+ expected gain)".
+day, however many there are, and are tracked on their own line, "Thin-day picks, app expects 8¢+".
 
 Only kinds that are on show count (No player props and single games; Yes props,
 weather and combos stay out). One per player per game, one per game for games.
@@ -37,9 +37,10 @@ def reason_eight(prob, price, fee, ev_c, bar):
 
 
 def reason(prob, price, fee, ev_c):
-    return (f"Smaller bet. The app gives this {pct(prob)} to win; Kalshi sells it at {price * 100:.0f}¢. "
-            f"After the {fee * 100:.1f}¢ fee that's about {ev_c:.1f}¢ expected a share. That's less "
-            "than a full pick needs, so it's only here because the day is thin. Keep it small.")
+    # Dec 16 (her ask: what is a "full pick"?): plain words, and no share advice on the card.
+    return (f"Thin-day pick. The app gives this {pct(prob)} to win; Kalshi sells it at {price * 100:.0f}¢. "
+            f"After the {fee * 100:.1f}¢ fee that's about {ev_c:.1f}¢ expected a share. That's under what "
+            "a regular pick needs, so it's only here because the day is thin.")
 
 
 def top_up(up, run_id, hidden=()):
@@ -182,7 +183,7 @@ def top_up(up, run_id, hidden=()):
                     (up.now_iso, up.now_iso, run_id, r["category"], r["city"], r["ticker"], r["event_ticker"],
                      ds, r["label"], r["side"], r["prob"], r["price"], r["fee"], r["ev_cents"],
                      r["contracts_available"], int(pc["paper_stake"]), r["model_version"],
-                     "Paused smaller bet (practice only).", "paused"))
+                     "Paused thin-day pick (practice only).", "paused"))
                 out["paused"] += 1
                 continue
             room -= 0 if off(r) else 1   # logged as practice, kept off Bet now

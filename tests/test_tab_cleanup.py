@@ -43,7 +43,8 @@ class TabCleanup(unittest.TestCase):
         p = section(self.page, "picks")
         card = p[p.index("<div class='pbody'>"):]
         card = card[:card.index("</div></details>")]
-        more = card.index("<summary>More detail</summary>")
+        more = card.index("<div class='why'>")   # Dec 16: shown as soon as the card opens, no inner fold
+        self.assertNotIn("<summary>More detail</summary>", card)
         self.assertLess(card.index("App's chance"), more)
         self.assertGreater(card.index("Expected gain a share, after the fee"), more)
         self.assertNotIn("on $10", card)   # Dec 15: one unit, cents a share
@@ -91,7 +92,7 @@ class TabCleanup(unittest.TestCase):
         r = section(self.page, "record")
         # Dec 15 (her plan v3): your money, then Practice in five numbered parts. Nothing removed.
         order = ["<div class='lbl'>Your money</div>", "<div class='lbl'>Practice</div>",
-                 "Could a practice kind come back?", "How it went lately", "<b>Latest results</b>",
+                 "Could a practice kind come back?", "How it went lately", "<b>Latest results · newest ",
                  "<b>Still waiting · ", "<div class='lbl'>Kinds on Bet now</div>",
                  "<div class='lbl'>Ideas being tested</div>", "<b>Experiments</b>",
                  "<div class='lbl'>How the app checks itself</div>", "<b>Is the math honest?</b>"]
@@ -102,13 +103,19 @@ class TabCleanup(unittest.TestCase):
     def test_record_holds_all_your_results(self):
         r = section(self.page, "record")
         self.assertIn("came out ahead", r[:r.index("<div class='lbl'>Practice</div>")])
-        self.assertIn("<b>Every finished bet · ", r)
-        self.assertIn("<summary>By type</summary>", r)
+        self.assertTrue("<b>Every finished bet · " in r or "<b>Your newest 72 finished bets</b>" in r)
+        self.assertIn("<b>Results by type, all time</b>", r)   # Dec 16: its own section, not inside the list
+        self.assertNotIn("<summary>By type</summary>", r)
 
-    def test_latest_results_show_five(self):
+    def test_latest_results_one_list_of_30(self):
+        # Dec 16 (her ask): no "See all" inside the fold; up to 30 in one list, the heading says how many.
         r = section(self.page, "record")
-        a = r.index("<b>Latest results</b>")
-        self.assertLessEqual(r[a:].split("</div><details", 1)[0].count("<div class='vrow'>"), 5)
+        a = r.index("<b>Latest results · newest ")
+        part = r[a:].split("</details>", 1)[0]
+        self.assertNotIn("<details", part)
+        n = int(re.match(r"<b>Latest results · newest (\d+)", r[a:]).group(1))
+        self.assertEqual(part.count("<div class='vrow'>"), n)
+        self.assertLessEqual(n, 30)
         self.assertIn("Practice, 1 share each. Not your money.", r[a:a + 300])
 
 

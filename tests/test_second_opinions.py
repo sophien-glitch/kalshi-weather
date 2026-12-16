@@ -104,7 +104,7 @@ class BackToBacks(unittest.TestCase):
         db, up = run()
         p = pick(db, "Boston to beat Toronto")
         # 5.8¢ is under the 4¢ + 3¢ needed after travel: only a smaller bet now, with the reason.
-        self.assertTrue(p["reason"].startswith("Smaller bet"))
+        self.assertTrue(p["reason"].startswith("Thin-day pick"))
         self.assertIn("Boston played last night in another city and Toronto didn't", p["reason"])
         self.assertEqual([x for x in up.problems if "NHL" in x], [])
         notes = {r["ticker"][-3:]: r["note"] for r in db.q("SELECT * FROM second_opinions")}
@@ -128,7 +128,7 @@ class EspnSecondOpinion(unittest.TestCase):
         self.assertIn("ESPN's model gives North Carolina 58%", p["reason"])
         db, up = run(espn_home=45.0)
         p = pick(db, "North Carolina")
-        self.assertTrue(p["reason"].startswith("Smaller bet"))
+        self.assertTrue(p["reason"].startswith("Thin-day pick"))
         self.assertIn("ESPN's model gives North Carolina only 45%", p["reason"])
         self.assertEqual(db.q("SELECT home_prob FROM espn_predictor")[0][0], 0.45)
         self.assertEqual([x for x in up.problems if "ESPN" in x], [])
