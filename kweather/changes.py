@@ -7,6 +7,8 @@ practice test), Fix (something that was wrong), Look (how the page shows things)
 """
 
 CHANGES = [
+    ("2026-12-17", "Look", "Record's group for kinds nearing a verdict is now called On pace for a verdict, "
+                           "the same name Reflect's flag uses."),
     ("2026-12-17", "Rule", "Thin-day picks count under their own kind, so the two thin-day rows are gone."),
     ("2026-12-17", "Rule", "Small kinds merged: NFL yards No, NBA rebounds and assists No, Basketball game "
                            "winners. A few rare kinds count their last 6 weeks or every pick; each row says which."),
