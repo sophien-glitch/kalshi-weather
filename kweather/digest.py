@@ -4234,7 +4234,8 @@ def render_reflect(g, cfg, today):
         if lab != was:
             flags.append((0, "Label changed", f"Was {was}, now {lab}.", name, tag, st, bf))
         elif grp == "close" and wasg == "short":
-            flags.append((1, "Now close to a verdict", "At last week's pace it now reaches 100 picks.",
+            flags.append((1, "Now on pace for 100 picks", "Before last night it wasn't on pace to reach the "
+                          "100 picks it needs. At last week's pace it now is. Record lists it under Close to a verdict.",
                           name, tag, st, bf))
         elif bf.get("n") and up != wasup:
             flags.append((2, "Ahead after fees now" if up else "No longer ahead after fees",
