@@ -113,9 +113,11 @@ def stats(db):
     for r in db.q("SELECT league, price, fee, result, pnl_dollars, market_date FROM pinnacle_practice"):
         d = acc.setdefault(r["league"], {"n": 0, "won": 0, "need": 0.0, "pnl": 0.0, "open": 0,
                                          "first": None, "last": None})
-        if r["result"] not in ("won", "lost"):
+        if r["result"] is None:
             d["open"] += 1
             continue
+        if r["result"] not in ("won", "lost"):
+            continue  # settled at a set price (player out, game cancelled): not counted
         d["n"] += 1
         d["won"] += r["result"] == "won"
         d["need"] += (r["price"] or 0) + (r["fee"] or 0)

@@ -205,11 +205,11 @@ def run_review(db, cfg, out=print):
     # 3. The app's practice picks, by type, side and chance
     out("-- App's practice picks (settled) --")
     for r in db.q("""SELECT category, side, COUNT(*) n, SUM(result='won') w, AVG(prob) p, AVG(price) c,
-                     SUM(pnl_dollars) pnl FROM picks WHERE result IS NOT NULL GROUP BY 1, 2 ORDER BY 1, 2"""):
+                     SUM(pnl_dollars) pnl FROM picks WHERE result IN ('won','lost') GROUP BY 1, 2 ORDER BY 1, 2"""):
         out(f"  {r['category']:8} {r['side'].upper():3} {r['w']}/{r['n']} won ({r['w'] / r['n']:.0%}); app said "
             f"{r['p']:.0%}, Kalshi said {r['c']:.0%}; {r['pnl']:+.2f} dollars")
     for r in db.q("""SELECT city, COUNT(*) n, SUM(result='won') w, AVG(prob) p, AVG(price) c, SUM(pnl_dollars) pnl
-                     FROM picks WHERE result IS NOT NULL AND category='weather' GROUP BY 1 ORDER BY 1"""):
+                     FROM picks WHERE result IN ('won','lost') AND category='weather' GROUP BY 1 ORDER BY 1"""):
         out(f"  weather {r['city']:10} {r['w']}/{r['n']} won; app said {r['p']:.0%}, Kalshi {r['c']:.0%}; "
             f"{r['pnl']:+.2f}")
 

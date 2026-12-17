@@ -20,7 +20,7 @@ def last_day(db, cfg, now=None, hours=24, max_rows=15):
     now = now or datetime.now(timezone.utc)
     since = (now - timedelta(hours=hours)).isoformat(timespec="seconds")
     rows = db.q("""SELECT category, side, ticker, price, stake, result, pnl_dollars FROM picks
-                   WHERE result IS NOT NULL AND settled_at >= ?""", (since,))
+                   WHERE result IN ('won','lost') AND settled_at >= ?""", (since,))
     lines = []
     if not rows:
         lines.append(f"Last {hours}h of practice picks: none settled.")
