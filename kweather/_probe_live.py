@@ -18,7 +18,7 @@ AIHboNiTWbAH1mfBoBMjdvkO23eYLalPNgoTVFfRtnGLAgMBAAE=
 def run(db, cfg):
     from .digest import write_digest
     buf = io.StringIO()
-    with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+    with contextlib.redirect_stdout(buf):
         try:
             write_digest(db, cfg, "/tmp/probe_page/index.html")
             s = open("/tmp/probe_page/index.html").read()
