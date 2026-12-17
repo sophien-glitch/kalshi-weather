@@ -3837,7 +3837,8 @@ _GROUP_HEADS = {
     "call": ("Waiting for your call", "Meets all three parts of your rule."),
     "call_live": ("Waiting for your call", "Has 100+ picks and 3 weeks of tracking but isn't ahead after fees."),
     "ahead": ("Judged: ahead, stays on Bet now", "Has 100+ picks and 3 weeks of tracking and is ahead after fees."),
-    "close": ("Close to a verdict", "At last week's pace, enough picks come in to reach 100. Nearest first."),
+    "close": ("On pace for a verdict", "Has 100 picks, or gets there at last week's pace, and is still waiting on "
+              "picks or days. Nearest first."),
     "short": ("Not enough coming in to reach 100", "At last week's pace these stay under 100 picks in the "
               "span each row names, so they stay Too new to judge unless more come in. A kind that counts every "
               "pick says when it reaches 100. Most picks first."),
@@ -4234,8 +4235,8 @@ def render_reflect(g, cfg, today):
         if lab != was:
             flags.append((0, "Label changed", f"Was {was}, now {lab}.", name, tag, st, bf))
         elif grp == "close" and wasg == "short":
-            flags.append((1, "Now on pace for 100 picks", "Before last night it wasn't on pace to reach the "
-                          "100 picks it needs. At last week's pace it now is. Record lists it under Close to a verdict.",
+            flags.append((1, "Now on pace for a verdict", "Before last night it wasn't on pace to reach the "
+                          "100 picks it needs. At last week's pace it now is.",
                           name, tag, st, bf))
         elif bf.get("n") and up != wasup:
             flags.append((2, "Ahead after fees now" if up else "No longer ahead after fees",
