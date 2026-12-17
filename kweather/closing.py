@@ -190,9 +190,11 @@ def cut_stats(db):
                                "open": 0})
     for r in db.q("SELECT ticker, side, price, fee, result, pnl_dollars, market_date FROM cut_practice"):
         d = acc[(r["ticker"].split("-")[0], r["side"])]
-        if r["result"] not in ("won", "lost"):
+        if r["result"] is None:
             d["open"] += 1
             continue
+        if r["result"] not in ("won", "lost"):
+            continue  # settled at a set price (player out, game cancelled): not counted
         d["n"] += 1
         d["won"] += r["result"] == "won"
         d["need"] += (r["price"] or 0) + (r["fee"] or 0)
@@ -511,6 +513,8 @@ def safer_stats(db):
                             s.pick_price, s.pick_fee, p.result AS pick_result
                      FROM safer_practice s
                      LEFT JOIN picks p ON p.ticker=s.pick_ticker AND p.side=s.side"""):
+        if "void" in (r["result"], r["pick_result"]):
+            continue  # settled at a set price (player out, game cancelled): not counted
         if r["result"] not in ("won", "lost") or r["pick_result"] not in ("won", "lost"):
             out["open"] += 1
             continue

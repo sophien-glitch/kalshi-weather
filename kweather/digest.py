@@ -107,10 +107,10 @@ def gather(db, cfg):
                      JOIN market_snapshots s ON s.run_id=e.run_id AND s.ticker=e.ticker
                      WHERE e.run_id=? AND e.side='yes' AND e.category='weather'
                      ORDER BY e.city, e.market_date, s.floor IS NULL DESC, s.floor, s.cap""", (rid,))
-    results = db.q("""SELECT * FROM picks WHERE result IS NOT NULL
+    results = db.q("""SELECT * FROM picks WHERE result IN ('won','lost')
                       ORDER BY market_date DESC, city LIMIT 20""")
     totals = db.q("""SELECT COUNT(*) n, SUM(result='won') w, SUM(pnl_dollars) pnl,
-                     SUM(price*stake) staked FROM picks WHERE result IS NOT NULL""")[0]
+                     SUM(price*stake) staked FROM picks WHERE result IN ('won','lost')""")[0]
     open_n = db.q("SELECT COUNT(*) n FROM picks WHERE result IS NULL")[0]["n"]
     try:
         waiting = db.q("""SELECT p.*, m.yes_bid AS m_yes_bid, m.no_bid AS m_no_bid, m.yes_ask AS m_yes_ask,
@@ -123,20 +123,20 @@ def gather(db, cfg):
     by_band = db.q("""SELECT CASE WHEN prob < 0.3 THEN 0 WHEN prob < 0.5 THEN 1
                                   WHEN prob < 0.8 THEN 2 ELSE 3 END AS band,
                       COUNT(*) n, SUM(result='won') w, SUM(pnl_dollars) pnl
-                      FROM picks WHERE result IS NOT NULL GROUP BY 1 ORDER BY 1""")
+                      FROM picks WHERE result IN ('won','lost') GROUP BY 1 ORDER BY 1""")
     by_cat = db.q("""SELECT CASE WHEN tier IN ('likely','smaller','eight') THEN tier ELSE category END AS category,
                      COUNT(*) n, SUM(result='won') w, SUM(pnl_dollars) pnl
-                     FROM picks WHERE result IS NOT NULL GROUP BY 1 ORDER BY 1""")
+                     FROM picks WHERE result IN ('won','lost') GROUP BY 1 ORDER BY 1""")
     by_kind = db.q("""SELECT CASE WHEN tier IN ('smaller','eight') THEN tier
                              WHEN category='props' THEN 'props-' || side ELSE category END AS kind,
                       COUNT(*) n, SUM(result='won') w, SUM(pnl_dollars) pnl
-                      FROM picks WHERE result IS NOT NULL GROUP BY 1""")
+                      FROM picks WHERE result IN ('won','lost') GROUP BY 1""")
     yes_props = db.q("""SELECT ticker, price, side, category, tier, result, pnl_dollars FROM picks
-                        WHERE result IS NOT NULL AND category='props' AND side='yes'
+                        WHERE result IN ('won','lost') AND category='props' AND side='yes'
                           AND COALESCE(tier, '') NOT IN ('smaller', 'eight')""")
     # Dec 14: Record splits No props and games by market, so each row matches its picks' tags.
     kind_rows = db.q("""SELECT ticker, price, side, category, tier, result, pnl_dollars FROM picks
-                        WHERE result IS NOT NULL AND category IN ('props', 'sports')
+                        WHERE result IN ('won','lost') AND category IN ('props', 'sports')
                           AND COALESCE(tier, '') NOT IN ('smaller', 'eight')""")
     my_combos = db.q("""SELECT c.*, b.price AS paid, b.side AS my_side, b.contracts AS my_contracts
                         FROM combo_checks c JOIN bet_results b ON b.ticker=c.ticker
@@ -240,7 +240,9 @@ def gather(db, cfg):
             "results": results, "totals": totals, "open": open_n, "calibration": calibration(db),
             "bets": bets, "by_cat": by_cat, "by_kind": by_kind, "yes_props": yes_props, "kind_rows": kind_rows, "by_band": by_band, "my_combos": my_combos, "odds_meta": odds_meta,
             "closest": closest, "mine": mine, "waiting": waiting, "earlier": earlier, "starts": starts,
-            "finished_picks": db.q("SELECT ticker, side, pnl_dollars FROM picks WHERE result IS NOT NULL"),
+            "finished_picks": db.q("SELECT ticker, side, pnl_dollars FROM picks WHERE result IN ('won','lost')"),
+            # Dec 17: picks Kalshi settled at a set price (player out, game cancelled), left out of records.
+            "void_n": db.q("SELECT COUNT(*) n FROM picks WHERE result='void'")[0]["n"],
             # Dec 8: results of the last few weeks' picks, so the page can grade the picks she saw.
             "seen_results": db.q("""SELECT ticker, side, result FROM picks WHERE result IN ('won','lost')
                                     AND category != 'weather' AND market_date >= date('now', '-45 day')""")}
@@ -2669,7 +2671,8 @@ def render_waiting(g, cfg, today):
             state = "<span class='pill psold'>Over, waiting for Kalshi</span>"
             d_ = describe(p, _stations(cfg))
             lines.append(f"<div class='betrow'><div class='bl'><div class='bh'>{E(d_['title'])}</div>"
-                         f"<div class='mini'>Bet {p['side'].upper()} · over, Kalshi settles it next</div></div>"
+                         f"<div class='mini'>Bet {p['side'].upper()} · {E(nice_day(p['market_date']))} · over, "
+                         "Kalshi settles it next</div></div>"
                          f"<div class='br'>{state}</div></div>")
             continue
         by_day[word if d is not None and (d - today).days <= 1 else "later"] += 1
@@ -3567,7 +3570,7 @@ LABEL_KEY = [("Ahead", "ahead", "100+ finished picks in 3 weeks (6 game weeks fo
 
 # Dec 15 (her plan v3): each idea being tested ends on a date with a verdict.
 VERDICT_DAYS = {"cut": "Dec 21", "safer": "Dec 23", "waiting": "Dec 28", "hourly": "Dec 28", "wx": "Jan 5",
-                "sure5": "Dec 19", "pinnacle": "Dec 21", "polymarket": "Dec 18", "ingame": "Dec 28",
+                "sure5": "Dec 19", "pinnacle": "Dec 21", "polymarket": "Dec 25", "ingame": "Dec 28",
                 "newsrc": "Jan 5", "kindt": "Jan 7"}
 
 
@@ -3947,7 +3950,7 @@ def render_lately(g, cfg, today):
         shown = res[:30]
         h.append(f"<details class='fold2'><summary><b>Latest results · newest {len(shown)}</b><span>Practice, 1 "
                  "share each. Not your money.</span></summary><div class='card list'>"
-                 + "".join(res_row(r) for r in shown) + "</div></details>")
+                 + "".join(res_row(r) for r in shown) + "</div>" + _void_note(g) + "</details>")
     wait = render_waiting(g, cfg, today)
     if wait:
         import re as _re
@@ -3959,6 +3962,16 @@ def render_lately(g, cfg, today):
         h.append(f"<details class='fold2'><summary><b>Still waiting · {n_wait}</b><span class='wsplit'>"
                  f"{E(' · '.join(bits))}</span></summary><div class='card'>{wait}</div></details>")
     return "".join(h)
+
+
+def _void_note(g):
+    """Dec 17: one plain line for picks Kalshi settled at a set price, so they don't just vanish."""
+    n = g.get("void_n") or 0
+    if not n:
+        return ""
+    return (f"<p class='muted'>{_pl(n, 'practice pick')} {'is' if n == 1 else 'are'} left out of every record: "
+            "Kalshi settled them at a set price, not a win or a loss, because the player didn't play or the "
+            "game was cancelled.</p>")
 
 
 def _sc(c):
