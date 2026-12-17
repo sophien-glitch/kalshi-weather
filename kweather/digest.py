@@ -3570,7 +3570,7 @@ LABEL_KEY = [("Ahead", "ahead", "100+ finished picks in 3 weeks (6 game weeks fo
 
 # Dec 15 (her plan v3): each idea being tested ends on a date with a verdict.
 VERDICT_DAYS = {"cut": "Dec 21", "safer": "Dec 23", "waiting": "Dec 28", "hourly": "Dec 28", "wx": "Jan 5",
-                "sure5": "Dec 19", "pinnacle": "Dec 21", "polymarket": "Dec 18", "ingame": "Dec 28",
+                "sure5": "Dec 19", "pinnacle": "Dec 21", "polymarket": "Dec 25", "ingame": "Dec 28",
                 "newsrc": "Jan 5", "kindt": "Jan 7"}
 
 
