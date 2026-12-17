@@ -79,7 +79,7 @@ class Wording(unittest.TestCase):
 
     def test_paused_group_name(self):
         self.assertEqual(L.PAUSED, "Thin-day picks the app paused for losing")
-        self.assertEqual(L.TIER_NAMES["tier|eight"], "Thin-day picks, app expects 8¢+")
+        self.assertFalse(hasattr(L, "TIER_NAMES"))   # Dec 17: thin-day picks count under their own kind
 
 
     def test_kind_line_never_says_zero_cents(self):

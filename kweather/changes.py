@@ -1,0 +1,37 @@
+"""Reflect's "This week's changes" (Dec 17, her yes): what went live, newest first, from the
+release notes. One short line each, in plain words, with a tag for the kind of change. Add a
+line here at each go-live, the same day the release notes get theirs.
+
+Tags: Rule (how picks or kinds are judged), Moved (a kind moved on or off Bet now), Test (a new
+practice test), Fix (something that was wrong), Look (how the page shows things).
+"""
+
+CHANGES = [
+    ("2026-12-17", "Rule", "Thin-day picks count under their own kind, so the two thin-day rows are gone."),
+    ("2026-12-17", "Rule", "Small kinds merged: NFL yards No, NBA rebounds and assists No, Basketball game "
+                           "winners. A few rare kinds count their last 6 weeks or every pick; each row says which."),
+    ("2026-12-17", "Test", "Basketball favorites during the game at 86 to 93¢: every live game, 1 share. "
+                           "Verdict Jan 8."),
+    ("2026-12-17", "Look", "Reflect tab: what last night's games changed. Record's Last 7 days counts by game day."),
+    ("2026-12-17", "Fix", "Practice picks Kalshi settled at a set price (player didn't play, game cancelled) "
+                          "are settled and left out of won/lost records."),
+    ("2026-12-16", "Rule", "Football kinds judged on their last 6 NFL game weeks."),
+    ("2026-12-16", "Test", "4 tests for practice kinds started: NFL weather, team favored, the other side, "
+                           "Polymarket on 93¢+. Verdict Jan 7."),
+    ("2026-12-16", "Look", "Every kind on Record has two bars (picks and days) and a pace line."),
+    ("2026-12-15", "Rule", "Every Bet now kind gets 1 share until it's Ahead. NBA points Yes keeps 2."),
+    ("2026-12-15", "Moved", "To practice only: college and NBA game winners, NBA threes Yes 75¢+, NBA threes No."),
+    ("2026-12-15", "Test", "5 new sources noted beside each pick. Verdict Jan 5."),
+    ("2026-12-14", "Moved", "NFL receptions No at 70¢ and up moved to practice only."),
+    ("2026-12-14", "Test", "In-game chances saved during live games. Grading about Dec 28."),
+    ("2026-12-13", "Moved", "Picks at 93¢+ with the fee, NBA assists No, and props whose recent games disagree "
+                            "kept off Bet now."),
+    ("2026-12-11", "Test", "Polymarket's price beside NBA prop picks. Verdict Dec 25."),
+]
+
+
+def this_week(today, days=7):
+    """The changes from the last `days` days, today included, newest first."""
+    from datetime import date, timedelta
+    start = (today - timedelta(days=days - 1)).isoformat()
+    return [(date.fromisoformat(d), tag, txt) for d, tag, txt in CHANGES if d >= start]

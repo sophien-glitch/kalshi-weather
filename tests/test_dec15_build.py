@@ -96,7 +96,7 @@ class PracticeSummary(unittest.TestCase):
             self.assertEqual(ps["live"]["n"] + ps["practice"]["n"], ps["all"]["n"])
             self.assertAlmostEqual(ps["live"]["pnl"] + ps["practice"]["pnl"], ps["all"]["pnl"])
             self.assertEqual(ps["live"]["n"], 6)
-            self.assertEqual(set(ps["groups"]), {"Weather", "NBA rebounds No"})
+            self.assertEqual(set(ps["groups"]), {"Weather", "NBA rebounds and assists No"})
             self.assertEqual(ps["last_day"], "2026-12-13")
             self.assertEqual(sum(v["week"]["n"] for v in ps["lately"].values()), 18)
             html = render_practice_summary({"practice_sum": ps, "open": 0}, cfg)
@@ -144,7 +144,8 @@ class WholePage(unittest.TestCase):
     def test_practice_numbers_say_their_span(self):
         r = self.rec
         self.assertIn("Pretend bets on every pick, 1 share each, after Kalshi's fee. No real money.", r)
-        self.assertIn("Your rule has three parts: 100 or more finished picks in the last 3 weeks", r)
+        self.assertIn("Your rule has three parts: 100 or more finished picks, 3 weeks of tracking", r)
+        self.assertIn("Most kinds count only their last 3 weeks of picks", r)
         for m in re.finditer(r"<div class='lbl2'>([^<]+)</div>", r):
             if "Last" in m.group(1):
                 self.assertRegex(m.group(1), r"Last 3 weeks · picks made")

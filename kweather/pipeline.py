@@ -621,6 +621,12 @@ class Updater:
             self.problems.append(f"Couldn't save in-game practice chances ({e})")
         self.tick("In-game practice")
         try:
+            from .ingame_fav import record as fav_record
+            self.counts["_ingame_favorites"] = fav_record(self)
+        except Exception as e:
+            self.problems.append(f"Couldn't log basketball favorites during games ({e})")
+        self.tick("Basketball favorites practice")
+        try:
             from .longshot import grade_longshots
             self.counts["_long_shots"] = grade_longshots(self.db, self.cfg, self.now_iso)
         except Exception as e:

@@ -16,14 +16,14 @@ import re
 
 
 def _key(c):
-    """The Record row a card belongs under (learning.pick_group)."""
-    if c.get("tier") in ("smaller", "eight"):
-        return f"tier|{c['tier']}"
+    """The Record row a card belongs under (learning.pick_group). Dec 17: thin-day picks under
+    their own kind, and merged kinds (NFL yards No...) under the merged row."""
+    from .learning import merge_key
     if c["category"] in ("weather", "combo"):
         return c["category"]
     if c["category"] == "sports":
-        return f"sports|{c['series']}"
-    return f"props|{c['series']}|{c['side']}"
+        return merge_key(f"sports|{c['series']}")
+    return merge_key(f"props|{c['series']}|{c['side']}")
 
 
 def _name(c):
@@ -121,7 +121,9 @@ RETIRED = ("contract", "Last game day", "picks to go", "are in gray", "Picks fro
            "Enough to judge", "The bar fills",
            # Dec 16 (her ask): plain names for the thin-day lines, no share advice on cut-price cards.
            "Full picks", "Smaller bets on thin days", "Paused smaller-bet types", "a full pick",
-           "1 share only, or skip it", "1 share for now", "Keep it small")
+           "1 share only, or skip it", "1 share for now", "Keep it small",
+           # Dec 17 (her yes): thin-day picks count under their own kind; no rows or step-up of their own.
+           "Thin-day picks, app expects", "Stepped up to", "level off under 100 picks in 3")
 # Dec 16 (her ask): no "See all" / "Show older" style folds; a list shows in full or says why it's capped.
 _SEE_ALL = re.compile(r"<summary[^>]*>\s*(See all|See more|Show (?:\d+ )?older|\d+ more\b|All \d+ kinds)", re.I)
 _MONTHS = {m: i for i, m in enumerate(("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct",

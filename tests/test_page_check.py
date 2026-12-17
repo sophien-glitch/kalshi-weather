@@ -62,11 +62,13 @@ def test_tag_goes_by_kind_not_by_category(tmp_path):
     weak = weak_kinds({"kind_health": health})
     assert "props|KXNBA3PT|no" in weak
     assert "props|KXNBAPTS|yes" not in weak          # points Yes is ahead, whatever props as a whole did
-    assert "props|KXNFLRSHYDS|no" not in weak         # under 100 picks: too new to judge
+    assert "props|KXNFLYDS|no" not in weak            # under 100 picks: too new to judge (Dec 17: yards merged)
     assert health["props|KXNBAPTS|yes"]["label"] == "Ahead"
     assert health["props|KXNBA3PT|no"]["label"] == "Your call"
-    assert health["props|KXNFLRSHYDS|no"]["label"] == "Too new to judge"
-    assert not health["props|KXNBAAST|no"]["live"]
+    assert health["props|KXNFLYDS|no"]["label"] == "Too new to judge"
+    assert health["props|KXNFLYDS|no"]["name"] == "NFL yards No"
+    assert "props|KXNFLRSHYDS|no" not in health
+    assert not health["props|KXNBAREBAST|no"]["live"]
 
 
 def test_kinds_on_bet_now_rows_and_shares_from_the_rules(tmp_path):
@@ -75,14 +77,15 @@ def test_kinds_on_bet_now_rows_and_shares_from_the_rules(tmp_path):
     cfg = load_config()
     g = {"kind_health": kind_health(db, cfg, NOW)}
     html = render_kinds_on_bet_now(g, cfg)
-    for name in ("NBA threes No", "NFL rushing yards No", "NFL passing yards No"):
+    for name in ("NBA threes No", "NFL yards No", "NFL passing yards No"):
         assert name in html, name
-    assert "NBA assists No" not in html                  # practice only, under Could a practice kind come back
+    assert "NFL rushing yards No" not in html
+    assert "NBA rebounds and assists No" not in html                  # practice only, under Could a practice kind come back
     pts = cfg["picks"]["order"]["yes_series_shares"]["KXNBAPTS"]
     rec = g["_audit"]["record"]
     assert rec["props|KXNBAPTS|yes"] == f"Ahead, {pts} shares"
     assert rec["props|KXNBA3PT|no"] == "Your call, 1 share"
-    assert rec["props|KXNFLRSHYDS|no"].startswith("Too new to judge")
+    assert rec["props|KXNFLYDS|no"].startswith("Too new to judge")
     assert "3 weeks: won 100 of 110" in html
 
 

@@ -35,7 +35,9 @@ def test_winning_kind_in_practice_would_come_back(tmp_path):
     db = fresh(tmp_path)
     add(db, "KXNBAREB", "no", 0.50, won=40, n=50)   # rebounds No is practice only in CFG
     v = review(db, CFG, NOW)
-    assert [(m["kind"], m["action"]) for m in v["moves"]] == [("props|KXNBAREB|no", "on")]
+    # Dec 17: rebounds and assists No count as one kind.
+    assert [(m["kind"], m["action"]) for m in v["moves"]] == [("props|KXNBAREBAST|no", "on")]
+    assert v["moves"][0]["name"] == "NBA rebounds and assists No"
 
 
 def test_too_few_or_even_is_left_alone(tmp_path):
@@ -53,7 +55,7 @@ def test_old_picks_fall_out_of_the_window(tmp_path):
 
 def test_at_most_three_moves(tmp_path):
     db = fresh(tmp_path)
-    for k, s in enumerate(("KXNBA3PT", "KXNBAPTS", "KXNBAAST", "KXNFLRECYDS", "KXNFLRSHYDS")):
+    for k, s in enumerate(("KXNBA3PT", "KXNBAPTS", "KXNBAAST", "KXNFLRECYDS", "KXNFLPASSYDS")):
         add(db, s, "no", 0.70, won=12, n=40, start=k * 100)
     v = review(db, CFG, NOW)
     assert len(v["moves"]) == 3 and v["more"] == 2

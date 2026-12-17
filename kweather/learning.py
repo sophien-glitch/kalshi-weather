@@ -40,7 +40,55 @@ NAMES = {"KXNFLRECYDS": "NFL receiving yards", "KXNFLRSHYDS": "NFL rushing yards
          "KXNBA3PT": "NBA threes", "KXNBAGAME": "NBA game winners", "KXNFLGAME": "NFL game winners",
          "KXNHLGAME": "NHL game winners", "KXNCAAMBGAME": "Men's college basketball winners",
          "KXNCAAWBGAME": "Women's college basketball winners", "KXNCAAFGAME": "College football winners",
-         "KXATPMATCH": "Men's tennis winners", "KXWTAMATCH": "Women's tennis winners"}
+         "KXATPMATCH": "Men's tennis winners", "KXWTAMATCH": "Women's tennis winners",
+         "KXNFLYDS": "NFL yards", "KXNBAREBAST": "NBA rebounds and assists", "KXBBGAME": "Basketball game winners"}
+
+# Dec 17 (her yes to the plan for kinds that can't reach 100 picks): a few small kinds that behave
+# alike count as one kind everywhere (Record, tags, shares, the learning step). Each merged kind
+# has its own made-up series name; MEMBERS lists the Kalshi series inside it.
+MERGED = {"props|KXNFLRECYDS|no": "props|KXNFLYDS|no", "props|KXNFLRSHYDS|no": "props|KXNFLYDS|no",
+          "props|KXNBAREB|no": "props|KXNBAREBAST|no", "props|KXNBAAST|no": "props|KXNBAREBAST|no",
+          "sports|KXNBAGAME": "sports|KXBBGAME", "sports|KXNCAAMBGAME": "sports|KXBBGAME"}
+MEMBERS = {"KXNFLYDS": ("KXNFLRECYDS", "KXNFLRSHYDS"), "KXNBAREBAST": ("KXNBAREB", "KXNBAAST"),
+           "KXBBGAME": ("KXNBAGAME", "KXNCAAMBGAME")}
+
+
+def merge_key(kind):
+    """The kind a key counts under after the Dec 17 merges ('props|KXNBAREB|no' ->
+    'props|KXNBAREBAST|no'); any other key unchanged."""
+    return MERGED.get(kind, kind)
+
+
+def members(series):
+    """The Kalshi series inside a merged kind's series, or (series,) for a real one."""
+    return MEMBERS.get(series, (series,))
+
+
+def siblings(series, side=None):
+    """Every Kalshi series that counts in the same kind as this one (itself included)."""
+    for merged, mem in MEMBERS.items():
+        if series in mem or series == merged:
+            return mem
+    return (series,)
+
+
+# Dec 17 (her yes, same plan): the span each kind is judged on, when it isn't the last 3 weeks
+# (or the last 6 game weeks for football). Kinds that get only a few picks a night count their
+# last 6 weeks; the rarest count every pick since they started. Keyed by the kind's name.
+SPAN_6W_DAYS = 42
+SPANS = {"Basketball game winners": "6w", "NBA props on sportsbook odds over 3 hours old": "6w",
+         "Props whose last games point the other way": "6w",
+         "Women's college basketball winners": "all", "NHL game winners": "all",
+         "College football winners": "all", "Kalshi combos": "all"}
+
+
+def span_of(name):
+    """'6w', 'all' or None (the usual 3 weeks, or 6 game weeks for football)."""
+    if not name:
+        return None
+    if name.startswith("Props and games ") and name.endswith("+ with the fee"):
+        return "all"
+    return SPANS.get(name)
 
 
 def settings(cfg):
@@ -62,8 +110,8 @@ def health_kind(row):
     if row["category"] == "combo":
         return "combo"     # Kalshi combos the app found cheap (Dec 15: their own row on Record)
     if row["category"] == "sports":
-        return f"sports|{str(row['ticker'] or '').split('-')[0]}"
-    return kind_of(row)
+        return merge_key(f"sports|{str(row['ticker'] or '').split('-')[0]}")
+    return merge_key(kind_of(row))
 
 
 def kind_name(kind):
@@ -128,7 +176,7 @@ def review(db, cfg, now=None):
                    AND category IN ('props','sports')""", (since,))
     by = defaultdict(list)
     for r in rows:
-        by[kind_of(r)].append(r)
+        by[pick_group(r)].append(r)   # Dec 17: the same kinds Record shows, merged kinds included
     cand, bars = [], []
     for kind, rs in by.items():
         st = stats(rs)
@@ -157,7 +205,7 @@ def bar_for(view, row):
     """The extra edge (cents) the learning step would want from this pick's kind, or 0."""
     if not view:
         return 0.0
-    k = kind_of(row)
+    k = pick_group(row)
     return next((b["bar_cents"] for b in view.get("bars") or [] if b["kind"] == k), 0.0)
 
 
@@ -209,6 +257,15 @@ def log_today(db, cfg, now=None):
     return lines
 
 
+def _logged_kind(kind):
+    """A learning_log kind in today's terms: before Dec 17 games were logged with a side
+    ('sports|KXNBAGAME|yes') and kinds weren't merged."""
+    parts = kind.split("|")
+    if parts[0] == "sports" and len(parts) == 3:
+        kind = "|".join(parts[:2])
+    return merge_key(kind)
+
+
 def graded(db, cfg, now=None):
     """How picks of each kind the app named did after the first day it said so, at 1 share.
     One row per (action, kind): first day, n, won, money per share summed."""
@@ -216,17 +273,21 @@ def graded(db, cfg, now=None):
         logged = db.q("SELECT action, kind, MIN(day) AS first FROM learning_log GROUP BY action, kind")
     except Exception:
         return []
-    out = []
+    first = {}
     for lg in logged:
-        if lg["action"] not in ("off", "on"):
-            continue
-        cat, series, side = (lg["kind"].split("|") + ["", "", ""])[:3]
+        if lg["action"] in ("off", "on"):
+            key = (lg["action"], _logged_kind(lg["kind"]))
+            first[key] = min(first.get(key) or lg["first"], lg["first"])
+    out = []
+    for (action, kind), day in first.items():
+        lg = {"action": action, "first": day}
+        cat = kind.split("|")[0]
         rows = db.q("""SELECT category, ticker, side, price, fee, ev_cents, result, created_at FROM picks
-                       WHERE result IN ('won','lost') AND category=? AND side=? AND ticker LIKE ?
-                       AND substr(created_at,1,10) > ?""", (cat, side, series + "-%", lg["first"]))
-        rows = [r for r in rows if kind_of(r) == lg["kind"]]
+                       WHERE result IN ('won','lost') AND category=? AND substr(created_at,1,10) > ?""",
+                    (cat, lg["first"]))
+        rows = [r for r in rows if pick_group(r) == kind]
         st = stats(rows)
-        out.append(dict(st, action=lg["action"], kind=lg["kind"], name=kind_name(lg["kind"]), first=lg["first"]))
+        out.append(dict(st, action=lg["action"], kind=kind, name=kind_name(kind), first=lg["first"]))
     return out
 
 
@@ -341,23 +402,35 @@ def _today_et(now):
     return date.fromisoformat(_eastern_date(now.isoformat()) or now.date().isoformat())
 
 
-def _window(rows, since, weeks):
-    """A kind's picks in its window: the last 6 game weeks for football, else the last 21 days."""
-    if is_weekly(rows):
+def _window(rows, since, weeks, span=None, now=None):
+    """A kind's picks in its window: the last 6 game weeks for football, else the last 21 days.
+    Dec 17: span '6w' counts the last 6 weeks, span 'all' every pick since the kind started."""
+    weekly = is_weekly(rows)
+    if span == "all":
+        return list(rows), weekly
+    if span == "6w":
+        since = (now - timedelta(days=SPAN_6W_DAYS)).isoformat(timespec="seconds")
+        return [r for r in rows if (r["created_at"] or "") >= since], False
+    if weekly:
         win = set(weeks[-WEEKLY_WEEKS:])
         return [r for r in rows if game_week(r) in win], True
     return [r for r in rows if (r["created_at"] or "") >= since], False
 
 
-def _rule_parts(st, judged, first, now, weeks, weekly, window_days):
-    """Fills a kind's tracking ("days", "need_days") and pace, the calendar or football way."""
+def _rule_parts(st, judged, first, now, weeks, weekly, window_days, span=None):
+    """Fills a kind's tracking ("days", "need_days") and pace, the calendar or football way.
+    Dec 17: "span" ('6w', 'all' or None) and "first" (its first finished pick's day) too. A kind
+    that counts every pick loses none, so nothing leaves and it has no level-off point."""
     if weekly:
         st["days"], st["need_days"] = weeks_tracked(first, weeks), WEEKLY_RULE_WEEKS
         st.update(weekly_pace(judged, weeks, _today_et(now)))
     else:
         st["days"], st["need_days"] = days_tracked(first, now), RULE_DAYS
-        st.update(pace(judged, now, window_days))
+        st.update(pace(judged, now, SPAN_6W_DAYS if span == "6w" else window_days))
         st["weekly"] = False
+    st["span"], st["first"] = span, first
+    if span == "all":
+        st.update(drop1=0, drop7=0, next=int(st["n"]) + int(st["add7"]), level=None)
     return st
 
 
@@ -369,8 +442,6 @@ def kind_live(kind, cfg):
     pk = (cfg or {}).get("picks") or {}
     hidden = set(pk.get("hidden_kinds") or [])
     po = pk.get("practice_only") or {}
-    if kind.startswith("tier|"):
-        return True
     if kind == "weather":
         return "weather" not in hidden
     if kind == "combo":
@@ -378,11 +449,12 @@ def kind_live(kind, cfg):
     cat, series, side = (kind.split("|") + ["", "", ""])[:3]
     if cat in hidden:
         return False
+    mem = members(series)   # Dec 17: a merged kind is practice only when all of its series are
     if cat == "sports":
-        return series not in set(po.get("sports_series") or ())
+        return not all(m in set(po.get("sports_series") or ()) for m in mem)
     if f"props-{side}" in hidden:
-        return series in (((pk.get("shown_series") or {}).get(f"props-{side}")) or {})
-    if side == "no" and series in set(po.get("no_series") or ()):
+        return any(m in (((pk.get("shown_series") or {}).get(f"props-{side}")) or {}) for m in mem)
+    if side == "no" and all(m in set(po.get("no_series") or ()) for m in mem):
         return False
     return True
 
@@ -418,12 +490,9 @@ def on_bet_now(row, cfg):
 
 
 def pick_group(row):
-    """The kind a pick counts under on Record: smaller bets and picks from 8c are their own
-    groups (they're shown under their own rules), every other pick its health_kind."""
-    keys = row.keys() if hasattr(row, "keys") else []
-    tier = row["tier"] if "tier" in keys else None
-    if tier in ("smaller", "eight"):
-        return f"tier|{tier}"
+    """The kind a pick counts under on Record: its health_kind. Dec 17 (her yes): thin-day picks
+    count under their own kind too (they were two groups of their own, "tier|smaller" and
+    "tier|eight", that mixed every kind together)."""
     return health_kind(row)
 
 
@@ -440,13 +509,20 @@ def rule_label(st, live, days=None, need=RULE_DAYS):
     return "Your call" if up else "Behind"
 
 
-def kind_health(db, cfg, now=None):
+def _skip(rows, skip_day):
+    """Dec 17 (Reflect): the picks as they stood before one game day's results came in."""
+    if not skip_day:
+        return rows
+    return [r for r in rows if str(r["market_date"] or "")[:10] != skip_day]
+
+
+def kind_health(db, cfg, now=None, skip_day=None):
     """Dec 14 (her question: why does every prop say Not beating Kalshi, then show an edge?):
     how each kind of pick did over the last window_days (3 weeks), at 1 share after the fee.
     Dec 15 (her audit): one pick set per kind. A kind that can show on Bet now is judged on the
     picks that would have shown there under today's rules (on_bet_now); its other picks are in
-    "kept_off". A practice-only kind is judged on all its picks. Smaller bets and picks from 8c
-    are their own groups ("tier|smaller", "tier|eight"). Each stats dict has "name", "live",
+    "kept_off". A practice-only kind is judged on all its picks. Dec 17: thin-day picks count
+    under their own kind, and a few kinds count a longer span (span_of). Each stats dict has "name", "live",
     "label" (rule_label), "behind" (100+ picks and down after fees) and "kept_off".
     Dec 16: also "days", whole days since the kind's first finished pick (capped at 21), so
     the label waits for both parts of her rule and the Record bar can show them. Football
@@ -458,6 +534,7 @@ def kind_health(db, cfg, now=None):
     every = db.q("""SELECT * FROM picks
                     WHERE result IN ('won','lost') AND price IS NOT NULL
                     AND category IN ('props','sports','weather','combo')""")
+    every = _skip(every, skip_day)
     byk = defaultdict(list)
     first = {}
     for r in every:
@@ -469,7 +546,9 @@ def kind_health(db, cfg, now=None):
     weeks = football_weeks(every)
     out = {}
     for kind, rows in byk.items():
-        keep, weekly = _window(rows, since, weeks)
+        name = kind_name(kind)
+        span = span_of(name)
+        keep, weekly = _window(rows, since, weeks, span, now)
         if not keep:
             continue
         shown, off = [], []
@@ -478,18 +557,14 @@ def kind_health(db, cfg, now=None):
         live = kind_live(kind, cfg)
         judged = shown if live else shown + off
         st = stats(judged)
-        st["name"] = TIER_NAMES.get(kind) or kind_name(kind)
+        st["name"] = name
         st["live"] = live
-        _rule_parts(st, judged, first.get(kind), now, weeks, weekly, s["window_days"])
+        _rule_parts(st, judged, first.get(kind), now, weeks, weekly, s["window_days"], span)
         st["label"] = rule_label(st, live, st["days"], st["need_days"])
         st["behind"] = st["n"] >= RULE_PICKS and st["days"] >= st["need_days"] and st["pnl"] <= 0
         st["kept_off"] = stats(off) if live and off else None
         out[kind] = st
     return out
-
-
-# Dec 16 (her ask: what does "Full picks" mean?): both are thin-day picks, named by what the app expects.
-TIER_NAMES = {"tier|smaller": "Thin-day picks, app expects under 8¢", "tier|eight": "Thin-day picks, app expects 8¢+"}
 
 
 def is_behind(st, cfg):
@@ -558,9 +633,19 @@ def practice_reason(row, cfg):
 PAUSED = "Thin-day picks the app paused for losing"
 
 
+def _price_floor_groups(cfg):
+    """Dec 17 (her yes): the practice groups made by a price floor on a Bet now kind ("NFL
+    receptions No at 70¢+"). They can't reach 100 picks and their rule doesn't need a verdict, so
+    they have no row under Could a practice kind come back?; their picks still count in the
+    totals, How it went lately and Latest results, and on their kind's row as kept off Bet now."""
+    po = (((cfg or {}).get("picks") or {}).get("practice_only") or {})
+    return {f"{kind_name(merge_key(f'props|{s}|no'))} at {float(c):g}¢+"
+            for s, c in (po.get("no_series_from_cents") or {}).items()}
+
+
 def _group_stats(name, rows, weekly, first, now, weeks, window_days):
     st = dict(_pick_stats(rows), name=name)
-    _rule_parts(st, rows, first, now, weeks, weekly, window_days)
+    _rule_parts(st, rows, first, now, weeks, weekly, window_days, span_of(name))
     st["label"] = rule_label(st, False, st["days"], st["need_days"])
     return st
 
@@ -570,7 +655,7 @@ def _pick_stats(rows):
     return stats([r for r in rows if r["price"] is not None])
 
 
-def practice_summary(db, cfg, now=None):
+def practice_summary(db, cfg, now=None, skip_day=None):
     """Record's Practice summary (Dec 15, her plan v3), all at 1 share after Kalshi's fee:
     the last window_days split into picks that would show on Bet now under today's rules and
     practice-only picks, all picks, and all-time. Also the groups kept off Bet now (by
@@ -579,7 +664,7 @@ def practice_summary(db, cfg, now=None):
     s = settings(cfg)
     now = now or datetime.now(timezone.utc)
     since = (now - timedelta(days=int(s["window_days"]))).isoformat(timespec="seconds")
-    rows = db.q("SELECT * FROM picks WHERE result IN ('won','lost') AND price IS NOT NULL")
+    rows = _skip(db.q("SELECT * FROM picks WHERE result IN ('won','lost') AND price IS NOT NULL"), skip_day)
     whys = [practice_reason(r, cfg) for r in rows]
     recent = [r for r in rows if (r["created_at"] or "") >= since]
     live, prac = [], []
@@ -600,10 +685,13 @@ def practice_summary(db, cfg, now=None):
             first_by[why] = md
     weeks = football_weeks(rows)
     groups = {}
+    off_rows = _price_floor_groups(cfg)
     for why, rs in by_why.items():
         if why == PAUSED:
             continue   # Dec 16: no new paused picks since Dec 15; still in the totals above
-        keep, weekly = _window(rs, since, weeks)
+        if why in off_rows:
+            continue   # Dec 17 (her yes): counted on its kind's Bet now row as kept off, not a row of its own
+        keep, weekly = _window(rs, since, weeks, span_of(why), now)
         if keep:
             groups[why] = (keep, weekly)
     from .closing import _eastern_date
