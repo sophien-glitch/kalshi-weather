@@ -3,11 +3,11 @@
 A normal pick needs a cushion (5c or more expected a share). Some days nothing
 clears it, and the page shows nothing at all. These fill the day up to a few bets
 from what the app already checked this run: still ahead of Kalshi's price after the
-fee, but by less. They're marked "Thin-day pick" on the page and tracked on their own
-in "Is the app working?", so their record shows whether they're worth it.
+fee, but by less. They're marked "Thin-day pick" on the page. Dec 17 (her yes): their
+record counts under their own kind (NBA threes No...), like every other pick.
 
 Bets expected to make 8c or more (regular_from_cents) show as regular picks on any
-day, however many there are, and are tracked on their own line, "Thin-day picks, app expects 8¢+".
+day, however many there are, and count under their own kind too.
 
 Only kinds that are on show count (No player props and single games; Yes props,
 weather and combos stay out). One per player per game, one per game for games.
@@ -46,7 +46,7 @@ def reason(prob, price, fee, ev_c):
 def top_up(up, run_id, hidden=()):
     """Two passes over this run's near misses for today and tomorrow (Eastern):
     every bet expected to make `regular_from_cents` or more becomes a regular pick
-    (tier 'eight', tracked on its own line), then smaller bets fill the day up to
+    (tier 'eight', counted under its own kind), then smaller bets fill the day up to
     `aim` picks on show. Returns counts for the run notes."""
     pc = up.cfg["picks"]
     sc = pc.get("smaller") or {}

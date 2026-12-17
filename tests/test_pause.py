@@ -116,7 +116,7 @@ class StepUp(unittest.TestCase):
         cfg = load_config()
         pk = cfg["picks"]
         cfg = dict(cfg, picks=dict(pk, step_up={"shares": 2},
-                                   order=dict(pk["order"], _proven={("KXNBAPTS", "no")})))
+                                   order=dict(pk["order"], _kind_ok={"props|KXNBAPTS|no"})))
         p = {"category": "props", "side": "no", "price": 0.84, "ev_cents": 3.0,
              "ticker": "KXNBAPTS-26NOV20AAABBB-AAAP1-10"}
         self.assertEqual(order_plan(p, cfg, "small")[0], 2)
@@ -137,8 +137,8 @@ class StepUp(unittest.TestCase):
         from kweather.digest import order_plan
         cfg = load_config()
         pk = cfg["picks"]
-        cfg = dict(cfg, picks=dict(pk, order=dict(pk["order"], _proven={("KXNBAREB", "no")},
-                                                  _kind_ok={"props|KXNBAPTS|no"})))
+        cfg = dict(cfg, picks=dict(pk, order=dict(pk["order"], _kind_ok={"props|KXNBAPTS|no",
+                                                                           "props|KXNBAREBAST|no"})))
         p = {"category": "props", "side": "no", "price": 0.60, "ev_cents": 9.0,
              "ticker": "KXNBAREB-26DEC01AAABBB-AAAP1-10"}
         self.assertEqual(order_plan(p, cfg, "pick")[0], 1)

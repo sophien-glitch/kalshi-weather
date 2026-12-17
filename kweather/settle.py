@@ -18,7 +18,7 @@ def pick_pnl(side, price, stake, result, rate=0.07):
 # "void": kept with what Kalshi paid, but left out of every won/lost count, like a refund.
 VOID_SCHEMA = """CREATE TABLE IF NOT EXISTS void_settlements (
   ticker TEXT PRIMARY KEY, event_ticker TEXT, yes_value REAL, reason TEXT, recorded_at TEXT)"""
-PRACTICE_TABLES = ("picks", "cut_practice", "safer_practice", "pinnacle_practice")
+PRACTICE_TABLES = ("picks", "cut_practice", "safer_practice", "pinnacle_practice", "ingame_fav")
 DIRECT_MAX = 60   # markets looked up one by one per run
 
 
@@ -79,7 +79,8 @@ def settle_pending(db, kalshi, now_utc, cfg):
     # day are looked up one market at a time (Dec 17: 63 practice picks sat open for weeks).
     from .props import CUT_SCHEMA, SAFER_SCHEMA
     from .pinnacle import PRACTICE_SCHEMA
-    for schema in (CUT_SCHEMA, SAFER_SCHEMA, PRACTICE_SCHEMA):
+    from .ingame_fav import SCHEMA as FAV_SCHEMA
+    for schema in (CUT_SCHEMA, SAFER_SCHEMA, PRACTICE_SCHEMA, FAV_SCHEMA):
         db.x(schema)
     stuck = db.q(" UNION ".join(
         f"""SELECT DISTINCT t.ticker, t.market_date FROM {tbl} t
@@ -130,6 +131,14 @@ def settle_pending(db, kalshi, now_utc, cfg):
              ("won" if won else "lost", now_utc.isoformat(timespec="seconds"), round(pnl, 4), p["id"]))
         graded += 1
     graded += _grade_void(db, "pinnacle_practice", rate, now_iso)
+    # Practice-only basketball favorites during the game (ingame_fav.py), Dec 17: 1 share, after the fee.
+    for p in db.q("""SELECT c.id, c.side, c.price, s.result FROM ingame_fav c
+                     JOIN settlements s ON s.ticker = c.ticker WHERE c.result IS NULL"""):
+        won, pnl = pick_pnl(p["side"], p["price"], 1, p["result"], rate)
+        db.x("UPDATE ingame_fav SET result=?, settled_at=?, pnl_dollars=? WHERE id=?",
+             ("won" if won else "lost", now_utc.isoformat(timespec="seconds"), round(pnl, 4), p["id"]))
+        graded += 1
+    graded += _grade_void(db, "ingame_fav", rate, now_iso)
     # Practice-only "five sure things" combo (sure5.py): its own try, so a problem there
     # never stops the rest of the grading.
     try:
