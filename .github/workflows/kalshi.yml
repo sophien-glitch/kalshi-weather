@@ -107,32 +107,6 @@ jobs:
           PYTHONUNBUFFERED: "1"
         run: python run.py
 
-      # A plain file check: hashFiles() here sometimes timed out after 2 minutes and
-      # failed the whole run, so the page never got published.
-      - name: Is there a database to save?
-        id: db
-        if: always() && !inputs.scorecard_only
-        run: |
-          if [ -f data/weather.db ]; then echo "yes=true" >> "$GITHUB_OUTPUT"; fi
-
-      - name: Save the database
-        if: always() && !inputs.scorecard_only && steps.db.outputs.yes == 'true'
-        continue-on-error: true # a save hiccup shows a warning but still publishes the page
-        uses: actions/cache/save@v6
-        with:
-          path: data/weather.db
-          key: weather-db-${{ github.run_id }}-${{ github.run_attempt }}
-
-      - name: Delete older database caches (keeps the newest 5)
-        if: always() && !inputs.scorecard_only
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh cache list --repo "$GITHUB_REPOSITORY" --key weather-db- --sort created_at --order desc \
-            --limit 100 --json id --jq '.[5:][].id' |
-            xargs -r -n1 gh cache delete --repo "$GITHUB_REPOSITORY"
-
       # Weekly backup: the first scheduled run on Monday (11:xx UTC).
       - name: Is this the weekly backup run?
         id: weekly
@@ -221,7 +195,7 @@ jobs:
           $WRANGLER pages deploy output --project-name "$PROJECT" --branch main --commit-dirty=true
 
       # Dec 18 (her yes): one phone alert for the Bet now picks this update added, sent after the
-      # page is live so a tap shows them. It posts to the free ntfy app at the private topic name
+      # page is live so a tap shows them. A pick counts as told only once ntfy accepts the message. It posts to the free ntfy app at the private topic name
       # in the NTFY_TOPIC repository secret. No secret: nothing is sent. The log never shows a count or the topic.
       - name: Phone alert for new Bet now picks
         if: ${{ success() && !inputs.scorecard_only }}
@@ -229,3 +203,31 @@ jobs:
         env:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
         run: python run.py alert
+
+      # Saved last (Dec 18 fix), after the phone alert has marked which picks it told her about.
+      # These steps run even when an earlier step failed or the run was cancelled.
+      # A plain file check: hashFiles() here sometimes timed out after 2 minutes and
+      # failed the whole run, so the page never got published.
+      - name: Is there a database to save?
+        id: db
+        if: always() && !inputs.scorecard_only
+        run: |
+          if [ -f data/weather.db ]; then echo "yes=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Save the database
+        if: always() && !inputs.scorecard_only && steps.db.outputs.yes == 'true'
+        continue-on-error: true # a save hiccup only shows a warning
+        uses: actions/cache/save@v6
+        with:
+          path: data/weather.db
+          key: weather-db-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Delete older database caches (keeps the newest 5)
+        if: always() && !inputs.scorecard_only
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh cache list --repo "$GITHUB_REPOSITORY" --key weather-db- --sort created_at --order desc \
+            --limit 100 --json id --jq '.[5:][].id' |
+            xargs -r -n1 gh cache delete --repo "$GITHUB_REPOSITORY"

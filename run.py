@@ -286,7 +286,9 @@ def main():
         return
     if args.command == "alert":
         from kweather.alerts import send
-        print(send(ALERTS_PATH))
+        # Dec 18 fix: picks are marked told only after ntfy accepts the message, so the database
+        # is saved after this step (see the workflow).
+        print(send(ALERTS_PATH, db=DB(DB_PATH) if os.path.exists(DB_PATH) else None))
         return
     cfg = load_config()
     if args.command == "check":

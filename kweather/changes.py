@@ -8,6 +8,8 @@ practice test), Fix (something that was wrong), Look (how the page shows things)
 """
 
 CHANGES = [
+    ("2026-12-18", "Fix", "A phone alert counts as sent only once ntfy takes it, so a missed alert tries again "
+                          "next update."),
     ("2026-12-18", "Test", "NBA threes Yes on the 1+ line only, counted fresh from the Dec 18 games, 1 share. "
                            "Verdict Jan 8."),
     ("2026-12-18", "Look", "Picks explains how many shares an Ahead kind gets: points Yes 2, No props 3 "
