@@ -203,6 +203,11 @@ def gather(db, cfg):
     except Exception:
         reb_yes = {}
     try:
+        from . import threes_one as _t1
+        threes_one = _t1.stats(db)
+    except Exception:
+        threes_one = {}
+    try:
         tennis = db.q("SELECT * FROM tennis_trials ORDER BY logged_at DESC")
     except Exception:
         tennis = []
@@ -243,7 +248,7 @@ def gather(db, cfg):
         kindt = kt_stats(db, cfg) if kt_enabled(cfg) else {}
     except Exception:
         kindt = {}
-    return {"kindt": kindt, "closing": closing_grade, "waitp": waitp, "hourlyp": hourlyp, "wxp": wxp, "newsrc": newsrc, "safer": safer, "sure5": sure5, "paused": paused, "proven": proven, "cut": cut, "cut_back": cut_back, "pinnacle": pin, "poly": poly, "ingame": ingame, "ingame_fav": ingame_fav, "reb_yes": reb_yes, "likely_winners": lwin, "sure_things": sure, "orders": orders, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
+    return {"kindt": kindt, "closing": closing_grade, "waitp": waitp, "hourlyp": hourlyp, "wxp": wxp, "newsrc": newsrc, "safer": safer, "sure5": sure5, "paused": paused, "proven": proven, "cut": cut, "cut_back": cut_back, "pinnacle": pin, "poly": poly, "ingame": ingame, "ingame_fav": ingame_fav, "reb_yes": reb_yes, "threes_one": threes_one, "likely_winners": lwin, "sure_things": sure, "orders": orders, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
             "results": results, "totals": totals, "open": open_n, "calibration": calibration(db),
             "bets": bets, "by_cat": by_cat, "by_kind": by_kind, "yes_props": yes_props, "kind_rows": kind_rows, "by_band": by_band, "my_combos": my_combos, "odds_meta": odds_meta,
             "closest": closest, "mine": mine, "waiting": waiting, "earlier": earlier, "starts": starts,
@@ -1950,6 +1955,18 @@ def _series_shares_note(oc):
         f" ({', '.join(bits)}, which have done worse than the app expected)"
 
 
+def _ahead_amount_words(cfg):
+    """Dec 18 (her yes): how many shares an Ahead kind gets, from the order settings: 'Once Ahead,
+    NBA points Yes gets 2, a No player prop gets 3 (NFL yards No at most 2), and other kinds stay at 1.'"""
+    from .learning import kind_name, merge_key
+    oc = (cfg.get("picks") or {}).get("order") or {}
+    bits = [f"{kind_name(merge_key(f'props|{k}|yes'))} gets {int(n)}" for k, n in (oc.get("yes_series_shares") or {}).items()]
+    caps = [f"{kind_name(merge_key(f'props|{k}|no'))} at most {int(n)}" for k, n in (oc.get("series_shares") or {}).items()]
+    bits.append(f"a No player prop gets {int(oc.get('no_props_shares', 3))}"
+                + (f" ({', '.join(caps)})" if caps else ""))
+    return f"Once Ahead, {', '.join(bits)}, and other kinds stay at {int(oc.get('shares', 1))}."
+
+
 def _ahead_shares_words(g, cfg):
     """'Today only NBA points Yes is Ahead, so it gets 2.' from Record's own labels (Dec 16, #12)."""
     ahead = [(st["name"], _kind_share_words(k, st, cfg)) for k, st in _live_kinds(g, cfg).items()
@@ -3258,21 +3275,12 @@ def render_ingame_fav_practice(g, cfg):
     return "".join(out)
 
 
-def render_reb_yes_practice(g, cfg):
-    """Record (Dec 18, on her yes): NBA rebounds Yes picks priced 86 to 93 cents, counted fresh
-    from the Dec 18 games. Practice only, 1 share, after Kalshi's fee."""
-    from .reb_yes import NAME, settings, LO, HI
-    if not settings(cfg).get("enabled", True):
-        return ""
-    d = g.get("reb_yes") or {}
-    lo, hi = round(LO * 100), round(HI * 100)
-    out = [f"<div class='lbl'>{E(NAME)}, practice only</div><div class='card'>",
-           f"<p class='plain'>NBA rebounds Yes picks priced {lo} to {hi}¢ when they first showed (before the fee), "
-           "counted fresh from the Dec 18 games. Each is graded at 1 share after Kalshi's fee. From Dec 1 to Dec 17 "
-           "this price band was ahead while other rebounds Yes prices were behind; this checks whether it holds on new "
-           "games. Rebounds stay practice only. It doesn't change Bet now.</p>"]
+def _count_card(name, intro, d, empty):
+    """A practice test that counts a slice of the picks the app already logs (Dec 18): what it
+    is, how many are counted so far, and the result at 1 share after Kalshi's fee."""
+    out = [f"<div class='lbl'>{E(name)}, practice only</div><div class='card'><p class='plain'>{intro}</p>"]
     if not d.get("logged"):
-        out.append("<p class='muted'>Nothing counted yet: it starts with the next rebounds Yes pick in that price band.</p></div>")
+        out.append(f"<p class='muted'>{E(empty)}</p></div>")
         return "".join(out)
     out.append(f"<p class='muted'>{_pl(d['logged'], 'pick')} counted so far. {d['open']} not settled yet.</p>")
     if d.get("n"):
@@ -3280,6 +3288,33 @@ def render_reb_yes_practice(g, cfg):
                    f"{_prac_money(d['pnl'])}</div></div>")
     out.append("</div>")
     return "".join(out)
+
+
+def render_reb_yes_practice(g, cfg):
+    """Record (Dec 18, on her yes): NBA rebounds Yes picks priced 86 to 93 cents, counted fresh
+    from the Dec 18 games. Practice only, 1 share, after Kalshi's fee."""
+    from .reb_yes import NAME, settings, LO, HI
+    if not settings(cfg).get("enabled", True):
+        return ""
+    lo, hi = round(LO * 100), round(HI * 100)
+    return _count_card(NAME, f"NBA rebounds Yes picks priced {lo} to {hi}¢ when they first showed (before the fee), "
+                       "counted fresh from the Dec 18 games. Each is graded at 1 share after Kalshi's fee. From Dec 1 to "
+                       "Dec 17 this price band was ahead while other rebounds Yes prices were behind; this checks whether "
+                       "it holds on new games. Rebounds stay practice only. It doesn't change Bet now.",
+                       g.get("reb_yes") or {}, "Nothing counted yet: it starts with the next rebounds Yes pick in that price band.")
+
+
+def render_threes_one_practice(g, cfg):
+    """Record (Dec 18, on her yes): NBA threes Yes picks on the 1+ line only, counted fresh from
+    the Dec 18 games. Practice only, 1 share, after Kalshi's fee."""
+    from .threes_one import NAME, settings
+    if not settings(cfg).get("enabled", True):
+        return ""
+    return _count_card(NAME, "NBA threes Yes picks on the 1+ line (the player makes at least one three), at any price, "
+                       "counted fresh from the Dec 18 games. Each is graded at 1 share after Kalshi's fee. Up to Dec 17 "
+                       "the 1+ line was ahead after fees while lines of 2 or more lost; this checks whether the 1+ line "
+                       "holds on new games. Threes Yes stays practice only. It doesn't change Bet now.",
+                       g.get("threes_one") or {}, "Nothing counted yet: it starts with the next threes Yes pick on the 1+ line.")
 
 
 def render_polymarket_practice(g, cfg):
@@ -3537,6 +3572,13 @@ def _practice_headline(name, g):
             return (f"Counting · {_pl(d['logged'], 'pick')} counted, none settled yet" if d.get("logged")
                     else "Starts with the next pick in that price band")
         return f"{n} finished · won {d['won']} · {_money_word(pnl)} at 1 share"
+    elif name == "threes1":
+        d = g.get("threes_one") or {}
+        n, pnl = d.get("n") or 0, d.get("pnl") or 0
+        if not n:
+            return (f"Counting · {_pl(d['logged'], 'pick')} counted, none settled yet" if d.get("logged")
+                    else "Starts with the next threes Yes pick on the 1+ line")
+        return f"{n} finished · won {d['won']} · {_money_word(pnl)} at 1 share"
     elif name == "polymarket":
         d = g.get("poly") or {}
         hi, rest = d.get("higher") or {}, [d.get(k) or {} for k in ("lower", "thin", "none")]
@@ -3668,7 +3710,7 @@ LABEL_KEY = [("Ahead", "ahead", "100+ finished picks in its span (most kinds: 3 
 
 # Dec 15 (her plan v3): each idea being tested ends on a date with a verdict.
 VERDICT_DAYS = {"cut": "Dec 21", "safer": "Dec 23", "waiting": "Dec 28", "hourly": "Dec 28", "wx": "Jan 5",
-                "sure5": "Dec 19", "pinnacle": "Dec 21", "polymarket": "Dec 25", "ingame": "Dec 28", "ingamefav": "Jan 8", "rebyes": "Jan 8",
+                "sure5": "Dec 19", "pinnacle": "Dec 21", "polymarket": "Dec 25", "ingame": "Dec 28", "ingamefav": "Jan 8", "rebyes": "Jan 8", "threes1": "Jan 8",
                 "newsrc": "Jan 5", "kindt": "Jan 7"}
 
 
@@ -4209,7 +4251,7 @@ def _test_cards():
             ("waiting", render_waiting_practice), ("hourly", render_hourly_practice), ("wx", render_wx_practice),
             ("sure5", render_sure5_practice), ("pinnacle", render_pinnacle_practice),
             ("polymarket", render_polymarket_practice), ("ingame", render_ingame_practice),
-            ("ingamefav", render_ingame_fav_practice), ("rebyes", render_reb_yes_practice), ("newsrc", render_new_sources_practice),
+            ("ingamefav", render_ingame_fav_practice), ("rebyes", render_reb_yes_practice), ("threes1", render_threes_one_practice), ("newsrc", render_new_sources_practice),
             ("kindt", render_kind_tests_practice))
 
 
@@ -5000,7 +5042,7 @@ def render_picks(g, cfg, today):
     rules = []
     rules.append("<p class='muted'>Each pick shows what to enter on Kalshi. "
              "<b>Shares</b>: 1 on every kind of pick until it's Ahead: 100+ finished picks on Bet now in its span "
-             f"(most kinds: the last 3 weeks), up after fees. {_ahead_shares_words(g, cfg)} "
+             f"(most kinds: the last 3 weeks), up after fees. {_ahead_amount_words(cfg)} {_ahead_shares_words(g, cfg)} "
              f"Thin-day picks get 1, or {int(((cfg.get('picks') or {}).get('step_up') or {}).get('shares', 2))} "
              "when their kind is Ahead. "
              + f"Any pick with a warning gets {int(oc.get('shares', 1))}, including a price that "

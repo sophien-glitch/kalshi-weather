@@ -1,0 +1,27 @@
+# Sends one test phone alert (Dec 18, her yes to the Bet now alert), so she can see the ntfy
+# setup works. Posts to the private topic in the NTFY_TOPIC repository secret. Reads no
+# database and nothing of her account; the log says only whether it was sent.
+name: Test phone alert
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: pip install -r requirements.txt
+      - name: Send a test alert
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        run: python run.py alerttest

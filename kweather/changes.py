@@ -8,6 +8,10 @@ practice test), Fix (something that was wrong), Look (how the page shows things)
 """
 
 CHANGES = [
+    ("2026-12-18", "Test", "NBA threes Yes on the 1+ line only, counted fresh from the Dec 18 games, 1 share. "
+                           "Verdict Jan 8."),
+    ("2026-12-18", "Look", "Picks explains how many shares an Ahead kind gets: points Yes 2, No props 3 "
+                           "(NFL yards No 2), others 1."),
     ("2026-12-18", "Look", "Plainer labels on every tab: On Bet now, Practice only, Still collecting, Can come "
                            "back, and Losing: move to practice?"),
     ("2026-12-18", "Test", "NBA rebounds Yes at 86 to 93¢, counted fresh from the Dec 18 games, 1 share. "
