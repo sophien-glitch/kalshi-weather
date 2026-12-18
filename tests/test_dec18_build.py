@@ -58,7 +58,7 @@ class RebYes(unittest.TestCase):
         html = render_reb_yes_practice(g, {})
         self.assertIn("NBA rebounds Yes at 86 to 93¢, practice only", html)
         self.assertIn("won 1 of 2 at 1 share", html)
-        self.assertIn("3 picks since Dec 18. 1 not settled yet.", html)
+        self.assertIn("3 picks counted so far. 1 not settled yet.", html)
         self.assertEqual(_practice_headline("rebyes", g), "2 finished · won 1 · −$0.80 total after fees at 1 share")
         self.assertEqual(VERDICT_DAYS["rebyes"], "Jan 8")
         self.assertIn("rebyes", [k for k, _ in _test_cards()])
