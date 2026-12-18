@@ -16,97 +16,69 @@ AIHboNiTWbAH1mfBoBMjdvkO23eYLalPNgoTVFfRtnGLAgMBAAE=
 
 
 def _summary(db, cfg):
-    import json, re as R, os as O
-    from collections import defaultdict
+    import json
+    from collections import Counter, defaultdict
     from . import learning as L
     from .closing import _eastern_date
     out = []
-    # 1) odds usage
-    key = (O.environ.get("SPORTSGAMEODDS_API_KEY") or "").strip()
-    out.append("SGOKEY " + ("set" if key else "missing"))
-    if key:
-        import urllib.request
-        for path in ("/account/usage", "/account", "/usage"):
-            try:
-                req = urllib.request.Request("https://api.sportsgameodds.com/v2" + path, headers={"x-api-key": key})
-                with urllib.request.urlopen(req, timeout=20) as r:
-                    out.append("USAGE %s %s" % (path, r.read().decode()[:3000]))
-                break
-            except Exception as e:
-                out.append("USAGE %s ERR %s" % (path, repr(e)[:200]))
-    for lg in ("NBA", "NFL"):
-        rows = db.q("SELECT fetched_at, COUNT(DISTINCT start) s, COUNT(*) n FROM props_lines WHERE league=? AND fetched_at >= '2026-11-01' GROUP BY fetched_at ORDER BY fetched_at", (lg,))
-        bym = defaultdict(lambda: [0, 0])
-        for r in rows:
-            m = str(r["fetched_at"])[:7]
-            bym[m][0] += 1; bym[m][1] += r["s"]
-        out.append("READS %s %s" % (lg, json.dumps(dict(bym))))
-        out.append("READS_DEC %s %s" % (lg, json.dumps([(str(r["fetched_at"])[5:16], r["s"]) for r in rows if str(r["fetched_at"]) >= "2026-12-10"])))
-    # 2) threes Yes study
-    rows = [r for r in db.q("SELECT * FROM picks WHERE result IN ('won','lost') AND price IS NOT NULL AND category='props' AND side='yes' AND ticker LIKE 'KXNBA3PT%'")]
-    out.append("T3 n=%d" % len(rows))
-    for r in rows[-4:]:
-        out.append("SAMPLE %s | %s | %s | p=%s pr=%s ev=%s | %s" % (r["label"], r["created_at"], r["market_date"], r["prob"], r["price"], r["ev_cents"], (r["reason"] or "")[:600]))
-    groups = defaultdict(list)
+    rows = db.q("SELECT * FROM picks WHERE market_date >= '2026-12-06' ORDER BY market_date")
+    byday = defaultdict(list)
     for r in rows:
-        why = r["reason"] or ""
+        byday[str(r["market_date"])[:10]].append(r)
+    for d in sorted(byday):
+        rs = byday[d]
+        why = Counter(); bn = Counter(); modes = Counter(); res = Counter(); bnres = Counter(); bnrows = []
+        for r in rs:
+            w = L.practice_reason(r, cfg)
+            modes[r["mode"]] += 1
+            res[r["result"]] += 1
+            if w is None:
+                bn[L.kind_name(L.health_kind(r))] += 1
+                bnres[r["result"]] += 1
+                if r["result"] in ("won", "lost") and r["price"] is not None:
+                    bnrows.append(r)
+            else:
+                why[w] += 1
+        out.append("DAY %s total=%d betnow=%d modes=%s res=%s bnres=%s bnpnl=%.2f" % (d, len(rs), sum(bn.values()), dict(modes), dict(res), dict(bnres), L.stats(bnrows)["pnl"] if bnrows else 0.0))
+        out.append("  BN " + json.dumps(dict(bn)))
+        out.append("  WHY " + json.dumps(dict(why.most_common())))
+    # created-at ET day of picks (when recs appeared)
+    c = Counter(); cb = Counter()
+    for r in db.q("SELECT * FROM picks WHERE created_at >= '2026-12-08'"):
+        d = _eastern_date(str(r["created_at"])) or str(r["created_at"])[:10]
+        c[d] += 1
+        if L.practice_reason(r, cfg) is None:
+            cb[d] += 1
+    out.append("CREATED " + json.dumps(sorted(c.items())) + " BN " + json.dumps(sorted(cb.items())))
+    kh = L.kind_health(db, cfg)
+    for k, st in sorted(kh.items(), key=lambda x: -x[1]["n"]):
+        ko = st.get("kept_off") or {}
+        out.append("KH %s | live=%s n=%s days=%s/%s pnl=%.2f avg=%.2f label=%s next=%s level=%s span=%s keptoff_n=%s keptoff_pnl=%s" % (
+            st["name"], st["live"], st["n"], st.get("days"), st.get("need_days"), st.get("pnl", 0), st.get("avg_cents", 0),
+            st["label"], st.get("next"), st.get("level"), st.get("span"), ko.get("n"), round(ko.get("pnl", 0), 2) if ko else None))
+    ps = L.practice_summary(db, cfg)
+    for k in ("live", "practice", "all", "ever"):
+        v = ps[k]; out.append("PS %s n=%s pnl=%.2f avg=%.2f" % (k, v.get("n"), v.get("pnl", 0), v.get("avg_cents", 0)))
+    for k, st in sorted(ps["groups"].items(), key=lambda x: -x[1]["n"]):
+        out.append("GR %s | n=%s days=%s/%s pnl=%.2f avg=%.2f label=%s next=%s level=%s add7=%s span=%s" % (
+            k, st["n"], st.get("days"), st.get("need_days"), st.get("pnl", 0), st.get("avg_cents", 0), st["label"],
+            st.get("next"), st.get("level"), st.get("add7"), st.get("span")))
+    # price bands for game winners and for every finished pick by kind, last 30 days
+    band = defaultdict(list)
+    for r in db.q("SELECT * FROM picks WHERE result IN ('won','lost') AND price IS NOT NULL AND market_date >= '2026-11-15'"):
+        k = L.kind_name(L.health_kind(r))
         pc = float(r["price"]) * 100
-        lab = r["label"] or ""
-        m = R.search(r"(\d+)\+", lab)
-        line = int(m.group(1)) if m else -1
-        groups["line=%s" % (line if line < 4 else "4+")].append(r)
-        groups["band=" + ("<75" if pc < 75 else "75-80" if pc < 80 else "80-86" if pc < 86 else "86-90" if pc < 90 else "90-93" if pc < 93 else "93+")].append(r)
-        groups["alt=" + str("alternate line" in why)].append(r)
-        mb = R.search(r"(\d+) (?:sports)?books", why)
-        groups["books=" + (mb.group(1) if mb else "?")].append(r)
-        mf = R.search(r"Last (\d+) games: \d+\+ in (\d+) of (\d+)", why)
-        if mf:
-            hit = int(mf.group(2)) / max(1, int(mf.group(3)))
-            gap = hit * 100 - pc
-            groups["form_gap=" + ("<-10" if gap < -10 else "-10..0" if gap < 0 else "0..10" if gap < 10 else "10..20" if gap < 20 else "20+")].append(r)
-        else:
-            groups["form_gap=none"].append(r)
-        groups["mates_out=" + str("Out for" in why)].append(r)
-        groups["sat_out=" + str("sat out" in why)].append(r)
-        groups["injury=" + str(" is " in why and ("questionable" in why or "probable" in why or "doubtful" in why))].append(r)
-        groups["tonight=" + str("Tonight:" in why)].append(r)
-        ev = float(r["ev_cents"] or 0)
-        groups["ev=" + ("<5" if ev < 5 else "5-8" if ev < 8 else "8-12" if ev < 12 else "12+")].append(r)
-        h = _eastern_date(str(r["created_at"]))
-        try:
-            from datetime import datetime
-            from zoneinfo import ZoneInfo
-            hr = datetime.fromisoformat(str(r["created_at"]).replace("Z", "+00:00")).astimezone(ZoneInfo("America/New_York")).hour
-            groups["hour=" + ("<12" if hr < 12 else "12-16" if hr < 16 else "16-19" if hr < 19 else "19+")].append(r)
-        except Exception:
-            pass
-        md = str(r["market_date"])[:10]
-        groups["half=" + ("before Dec 1" if md < "2026-12-01" else "Dec 1+")].append(r)
-        groups["sameday=" + str(h == md)].append(r)
-    for k in sorted(groups):
-        rs = groups[k]
-        st = L.stats(rs)
-        pr = sum(float(x["prob"] or 0) for x in rs) / len(rs)
-        out.append("G %-22s n=%4d won=%4d winrate=%.3f prob=%.3f price=%.1f pnl=%.2f avg=%.2f" % (
-            k, st["n"], st["won"], st["won"] / st["n"], pr, st["price_cents"], st["pnl"], st["avg_cents"]))
-    # two-way: line x band
-    tw = defaultdict(list)
-    for r in rows:
-        pc = float(r["price"]) * 100
-        m = R.search(r"(\d+)\+", r["label"] or "")
-        tw[(m.group(1) if m else "?", "<86" if pc < 86 else "86-93" if pc < 93 else "93+")].append(r)
-    for k in sorted(tw):
-        st = L.stats(tw[k])
-        out.append("TW %s n=%d won=%d pnl=%.2f avg=%.2f" % (k, st["n"], st["won"], st["pnl"], st["avg_cents"]))
-    # rebounds Yes 86-93 all-time by half, for the test
-    rb = db.q("SELECT * FROM picks WHERE result IN ('won','lost') AND price IS NOT NULL AND category='props' AND side='yes' AND ticker LIKE 'KXNBAREB%'")
-    for lo, hi in ((0, 0.86), (0.86, 0.93), (0.93, 2)):
-        sel = [r for r in rb if lo <= float(r["price"]) < hi]
-        for half in ("<", ">="):
-            ss = [r for r in sel if (str(r["market_date"]) < "2026-12-01") == (half == "<")]
-            if ss:
-                st = L.stats(ss)
-                out.append("REB %s-%s %s Dec1 n=%d won=%d pnl=%.2f avg=%.2f" % (lo, hi, half, st["n"], st["won"], st["pnl"], st["avg_cents"]))
+        b = "<40" if pc < 40 else "40-60" if pc < 60 else "60-75" if pc < 75 else "75-86" if pc < 86 else "86-93" if pc < 93 else "93+"
+        band[(k, b)].append(r)
+    for (k, b), rs in sorted(band.items()):
+        if len(rs) >= 8:
+            st = L.stats(rs)
+            out.append("BAND %s | %s n=%d won=%d pnl=%.2f" % (k, b, st["n"], st["won"], st["pnl"]))
+    try:
+        from . import ingame_fav
+        out.append("INGAME " + json.dumps(ingame_fav.stats(db), default=str))
+    except Exception as e:
+        out.append("INGAME ERR " + repr(e))
     return "\n".join(out)
 
 
