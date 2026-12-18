@@ -3274,7 +3274,7 @@ def render_reb_yes_practice(g, cfg):
     if not d.get("logged"):
         out.append("<p class='muted'>Nothing counted yet: it starts with the next rebounds Yes pick in that price band.</p></div>")
         return "".join(out)
-    out.append(f"<p class='muted'>{_pl(d['logged'], 'pick')} since Dec 18. {d['open']} not settled yet.</p>")
+    out.append(f"<p class='muted'>{_pl(d['logged'], 'pick')} counted so far. {d['open']} not settled yet.</p>")
     if d.get("n"):
         out.append(f"<div class='nums'><div><span><b>All</b><small>won {d['won']} of {d['n']} at 1 share</small></span>"
                    f"{_prac_money(d['pnl'])}</div></div>")
