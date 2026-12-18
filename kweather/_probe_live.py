@@ -16,130 +16,62 @@ ZwY3zCCSVU+snR0iTbNOoYogCSKWxWU3EPclw8dslGpzAgMBAAE=
 
 
 def _summary(db, cfg):
-    from collections import defaultdict, Counter
-    from datetime import datetime, timezone, timedelta
-    from .fees import fee_per_contract
-    from . import learning as L
-    from .gameday import parse_bet
-
-    def when(s):
-        try:
-            t = datetime.fromisoformat(str(s).replace("Z", "+00:00"))
-        except Exception:
-            return None
-        return t if t.tzinfo else t.replace(tzinfo=timezone.utc)
-
-    def fee(p):
-        try:
-            return fee_per_contract(p, 1)
-        except Exception:
-            return 0.07 * p * (1 - p)
-
+    from collections import defaultdict
+    from .ingame import _fee
     P = print
-    # ingame coverage, counts only
-    try:
-        P("ingame snaps by source/kind:", db.q("SELECT source, kind, COUNT(*) n, COUNT(DISTINCT ticker) m, MIN(snapped_at) a FROM ingame_snaps GROUP BY 1,2"))
-        P([dict(r) for r in db.q("SELECT source, kind, COUNT(*) n, COUNT(DISTINCT ticker) m, MIN(snapped_at) a FROM ingame_snaps GROUP BY 1,2")])
-    except Exception as e:
-        P("ingame err", e)
-    rec = db.q("SELECT ticker, label, side, created_at FROM picks WHERE category='props' ORDER BY created_at DESC LIMIT 300")
-    bad = [r for r in rec if not parse_bet(r["ticker"], r["label"])]
-    P("parse_bet on 300 recent prop picks: failed", len(bad), [(r["ticker"], r["label"]) for r in bad[:6]])
-    okk = [parse_bet(r["ticker"], r["label"]) for r in rec[:5]]
-    P("sample parsed", [(r["ticker"], r["label"], o and o.get("player"), o and o.get("date")) for r, o in zip(rec[:5], okk)])
-
-    picks = db.q("""SELECT * FROM picks WHERE category IN ('sports','props') AND result IN ('won','lost')""")
-    starts = {r["ticker"]: r["start"] for r in db.q("SELECT ticker, start FROM market_starts")}
-    gstart = {}
-    for t, s in starts.items():
-        parts = t.split("-")
-        w = when(s) if s else None
-        if len(parts) > 1 and w and (parts[1] not in gstart or w < gstart[parts[1]]):
-            gstart[parts[1]] = w
-    B = [(0, 10), (10, 20), (20, 30), (30, 45), (45, 75)]
-    agg = defaultdict(lambda: defaultdict(lambda: [0, 0, 0.0, 0.0, 0.0]))
-    nostart = notip = noafter = 0
-    kinds_n = Counter()
-    sure = defaultdict(lambda: [0, 0])  # bucket -> n, price>=97 or <=3
-    for p in picks:
-        tk, side = p["ticker"], p["side"]
-        st = when(starts.get(tk)) if starts.get(tk) else None
-        if st is None:
-            parts = tk.split("-")
-            st = gstart.get(parts[1]) if len(parts) > 1 else None
-        if st is None:
-            nostart += 1
+    rows = db.q("""SELECT s.*, t.result AS res FROM ingame_snaps s LEFT JOIN settlements t ON t.ticker=s.ticker
+                   WHERE s.kind='prop' ORDER BY s.snapped_at""")
+    P("prop snaps", len(rows), "markets", len({r["ticker"] for r in rows}))
+    FB = [(0, .15), (.15, .3), (.3, .5), (.5, .75), (.75, 1.01)]
+    def fb(f):
+        f = f or 0
+        return next(("%.2f-%.2f" % b for b in FB if b[0] <= f < b[1]), "x")
+    dec = defaultdict(lambda: [0, 0, 0, 0, 0])  # n, hit, yes_ask>=97, not hit but yes ask>=97, kalshi<=3 & not hit
+    cal = defaultdict(lambda: [0, 0, 0.0, 0.0, 0.0, 0.0])
+    first = {}
+    for r in rows:
+        k = fb(r["frac"])
+        res = (r["res"] or "").lower()
+        hit = r["have"] is not None and r["line"] is not None and r["have"] >= r["line"]
+        d = dec[k]
+        d[0] += 1; d[1] += hit
+        ya = r["yes_ask"]
+        if ya is not None:
+            d[2] += ya >= 0.97
+            d[3] += (ya >= 0.97) and not hit
+            d[4] += (r["yes_bid"] is not None and r["yes_bid"] <= 0.03) and not hit
+        if res in ("yes", "no") and r["yes_bid"] is not None and ya is not None and not hit:
+            mid = (r["yes_bid"] + ya) / 2
+            y = res == "yes"
+            c = cal[k]
+            c[0] += 1; c[1] += y; c[2] += r["chance_yes"]; c[3] += mid
+            c[4] += (r["chance_yes"] - y) ** 2; c[5] += (mid - y) ** 2
+        if hit:
             continue
-        lo_t = (st - timedelta(hours=3)).isoformat(timespec="seconds")
-        hi_t = (st + timedelta(minutes=75)).isoformat(timespec="seconds")
-        evs = []
-        for r in db.q("""SELECT evaluated_at, side, prob, price FROM evaluations WHERE ticker=? AND evaluated_at>=?
-                         AND evaluated_at<? ORDER BY evaluated_at""", (tk, lo_t[:19], hi_t[:19])):
-            w = when(r["evaluated_at"])
-            if w is None or r["price"] is None:
+        for side, ch, cost in (("yes", r["chance_yes"], ya),
+                               ("no", 1 - r["chance_yes"], 1 - r["yes_bid"] if r["yes_bid"] is not None else None)):
+            if cost is None or not (0.02 <= cost <= 0.98) or (r["ticker"], side) in first:
                 continue
-            pr = r["price"] if r["side"] == side else None
-            if pr is None:
-                continue
-            evs.append((w, r["prob"], pr))
-        pre = [e for e in evs if e[0] < st]
-        post = [e for e in evs if e[0] >= st]
-        if not pre:
-            notip += 1
+            if ch - cost - _fee(cost) >= 0.05:
+                first[(r["ticker"], side)] = (k, cost, res, side)
+    P("-- by share of game played: snaps, line already hit, yes ask 97c+, 97c+ but not yet hit, yes bid 3c- and not hit")
+    for k in sorted(dec):
+        P("  ", k, dec[k])
+    P("-- not-yet-hit snaps, settled: n, came yes, app live chance avg, kalshi mid avg, brier app, brier kalshi (lower better)")
+    for k in sorted(cal):
+        n, y, a, m, ba, bk = cal[k]
+        P("   %s n=%d yes=%.2f app=%.2f kalshi=%.2f brier app=%.3f kalshi=%.3f" % (k, n, y / n, a / n, m / n, ba / n, bk / n))
+    edge = defaultdict(lambda: [0, 0, 0.0, 0])
+    for (tk, side), (k, cost, res, s) in first.items():
+        e = edge[k]
+        if res not in ("yes", "no"):
+            e[3] += 1
             continue
-        if not post:
-            noafter += 1
-        _, prob, tipp = pre[-1]
-        if prob is None:
-            prob = p["prob"]
-        if prob is None or not (0.02 <= tipp <= 0.98):
-            notip += 1
-            continue
-        won = p["result"] == "won"
-        nm = L.kind_name(L.health_kind(p))
-        segs = ["all", "nba-props" if tk.startswith("KXNBA") and p["category"] == "props" else "other-than-nba-props", nm]
-        kinds_n[nm] += 1
-        tip_edge = prob - tipp - fee(tipp)
-        tippnl = (1 - tipp if won else -tipp) - fee(tipp)
-        for sg in segs:
-            for k in (["tip"] + (["tip_edge"] if tip_edge >= 0.02 else [])):
-                a = agg[sg][k]
-                a[0] += 1; a[1] += won; a[2] += prob; a[3] += tippnl; a[4] += tippnl
-        for lo, hi in B:
-            hit = next((e for e in post if lo <= (e[0] - st).total_seconds() / 60 < hi), None)
-            if hit is None:
-                continue
-            pr = hit[2]
-            sb = sure["%d-%d" % (lo, hi)]
-            sb[0] += 1
-            sb[1] += pr >= 0.97 or pr <= 0.03
-            if not (0.01 <= pr <= 0.99):
-                continue
-            mv = pr - tipp
-            edge = prob - pr - fee(pr)
-            pnl = (1 - pr if won else -pr) - fee(pr)
-            keys = ["%d-%d any" % (lo, hi)]
-            if edge >= 0.02:
-                keys.append("%d-%d shows" % (lo, hi))
-                keys.append("%d-%d shows %s" % (lo, hi, "move<=3" if abs(mv) <= 0.03 else ("cheaper>3" if mv < 0 else "dearer>3")))
-                if tip_edge >= 0.02 and abs(mv) <= 0.03:
-                    keys.append("%d-%d HOLDRULE(tip ok & moved<=3)" % (lo, hi))
-                if tip_edge >= 0.02 and abs(mv) <= 0.06:
-                    keys.append("%d-%d tip ok & moved<=6" % (lo, hi))
-            for sg in segs:
-                for k in keys:
-                    a = agg[sg][k]
-                    a[0] += 1; a[1] += won; a[2] += prob; a[3] += pnl; a[4] += tippnl
-    P("settled", len(picks), "no start", nostart, "no pre-game price", notip, "no price after start", noafter)
-    P("kinds:", kinds_n.most_common(30))
-    P("share of picks whose side price was 97c+ or 3c- (all but decided):", dict(sure))
-    for sg in sorted(agg, key=lambda s: (s != "all", s != "nba-props", s)):
-        if agg[sg]["tip"][0] < 25:
-            continue
-        P("== seg", sg)
-        for k in sorted(agg[sg]):
-            n, w, e, pn, pt = agg[sg][k]
-            P("  %-34s n=%4d won=%4d exp=%6.1f pnl_at_that_price=%+7.2f same_picks_at_tip=%+7.2f" % (k, n, w, e, pn, pt))
+        wn = res == s
+        e[0] += 1; e[1] += wn; e[2] += (1 - cost if wn else -cost) - _fee(cost)
+    P("-- live model 5c+ edge, first moment per market and side, 1 share after fee: n, won, pnl, open")
+    for k in sorted(edge):
+        P("  ", k, [round(x, 2) if isinstance(x, float) else x for x in edge[k]])
     return ""
 
 
