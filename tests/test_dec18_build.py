@@ -129,22 +129,61 @@ class Alerts(unittest.TestCase):
         lines = json.load(open(self.path))["lines"]
         self.assertEqual(lines[0], "Buy Yes · Jalen Brunson 25+ points · 1 share, pay up to 82¢")
         self.assertEqual(lines[1], "Buy Yes · Jalen Brunson 25+ points · 2 shares, pay up to 91¢ · place after 6:00 PM")
+        ok = lambda *a: 200
+        self.assertEqual(alerts.send(self.path, "t", post=ok, db=self.db, now=NOW), "Bet now alerts: sent")
         self.assertEqual(alerts.queue(self.db, g, self.path, NOW), 0)   # told once only
+
+    def test_queue_alone_marks_nothing(self):
+        # Dec 18 fix: a pick counts as told only once ntfy accepts the message.
+        g = {"_audit": {"cards": [card("A")]}}
+        self.assertEqual(alerts.queue(self.db, g, self.path, NOW), 1)
+        self.assertEqual(alerts.queue(self.db, g, self.path, NOW), 1)
+        self.assertEqual(self.db.q("SELECT COUNT(*) n FROM alert_sent")[0]["n"], 0)
 
     def test_send(self):
         alerts.queue(self.db, {"_audit": {"cards": [card("A")]}}, self.path, NOW)
         sent = []
-        out = alerts.send(self.path, "my-topic", post=lambda t, title, body: sent.append((t, title, body)) or 200)
+        out = alerts.send(self.path, "my-topic", post=lambda t, title, body: sent.append((t, title, body)) or 200,
+                          db=self.db, now=NOW)
         self.assertEqual(out, "Bet now alerts: sent")
         self.assertEqual(sent[0][:2], ("my-topic", "1 new Bet now pick"))
         self.assertFalse(os.path.exists(self.path))
         self.assertNotIn("my-topic", out)
+        self.assertEqual([tuple(r) for r in self.db.q("SELECT ticker, side FROM alert_sent")], [("A", "yes")])
 
-    def test_no_topic_sends_nothing(self):
-        alerts.queue(self.db, {"_audit": {"cards": [card("A")]}}, self.path, NOW)
-        out = alerts.send(self.path, "", post=lambda *a: self.fail("posted"))
+    def test_no_topic_sends_nothing_and_tries_again(self):
+        g = {"_audit": {"cards": [card("A")]}}
+        alerts.queue(self.db, g, self.path, NOW)
+        out = alerts.send(self.path, "", post=lambda *a: self.fail("posted"), db=self.db, now=NOW)
         self.assertEqual(out, "Bet now alerts: off (no NTFY_TOPIC secret yet)")
         self.assertEqual(alerts.send(self.path, "t", post=lambda *a: self.fail("posted")), "Bet now alerts: nothing new")
+        self.assertEqual(alerts.queue(self.db, g, self.path, NOW), 1)   # not marked, so it alerts next time
+
+    def test_failed_send_tries_again(self):
+        g = {"_audit": {"cards": [card("A")]}}
+        alerts.queue(self.db, g, self.path, NOW)
+        self.assertEqual(alerts.send(self.path, "t", post=lambda *a: 502, db=self.db, now=NOW),
+                         "Bet now alerts: ntfy answered 502, will try again next update")
+        alerts.queue(self.db, g, self.path, NOW)
+
+        def boom(*a):
+            raise OSError("down")
+        self.assertEqual(alerts.send(self.path, "t", post=boom, db=self.db, now=NOW),
+                         "Bet now alerts: not sent (OSError), will try again next update")
+        self.assertEqual(alerts.queue(self.db, g, self.path, NOW), 1)
+
+    def test_marks_made_before_the_topic_existed_are_cleared(self):
+        alerts.queue(self.db, {}, self.path, NOW)
+        self.db.x("INSERT INTO alert_sent VALUES ('OLD', 'yes', '2026-12-18T04:04:48+00:00')")
+        self.db.x("INSERT INTO alert_sent VALUES ('A', 'yes', '2026-12-18T05:00:00+00:00')")
+        g = {"_audit": {"cards": [card("OLD"), card("A")]}}
+        self.assertEqual(alerts.queue(self.db, g, self.path, NOW), 1)
+        self.assertEqual(json.load(open(self.path))["keys"], [["OLD", "yes"]])
+
+    def test_workflow_saves_the_database_after_the_alert(self):
+        wf = open(os.path.join(os.path.dirname(__file__), "..", ".github", "workflows", "kalshi.yml")).read()
+        self.assertLess(wf.index("name: Publish to Cloudflare Pages"), wf.index("name: Phone alert for new Bet now picks"))
+        self.assertLess(wf.index("name: Phone alert for new Bet now picks"), wf.index("name: Save the database"))
 
     def test_test_alert(self):
         sent = []
@@ -162,7 +201,7 @@ class Alerts(unittest.TestCase):
 class Notes(unittest.TestCase):
     def test_release_lines(self):
         today = [t for d, _, t in CHANGES if d == "2026-12-18"]
-        self.assertEqual(len(today), 5)
+        self.assertEqual(len(today), 6)
 
 
 if __name__ == "__main__":
