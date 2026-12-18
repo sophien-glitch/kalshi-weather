@@ -214,7 +214,7 @@ def cut_stats(db):
 def cut_ready(db, cfg):
     """Cut kinds the app prices the old way again: the ones cut_met finds, but only while
     cut_practice.auto_back is on. Off since Dec 15 (her rule: nothing goes back to Bet now until
-    she says so), so a kind that meets the rule shows as Your call on Record instead."""
+    she says so), so a kind that meets the rule shows as Can come back on Record instead."""
     pc = ((cfg.get("picks") or {}).get("cut_practice") or {})
     return cut_met(db, cfg) if pc.get("auto_back", True) else {}
 

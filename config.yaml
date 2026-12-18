@@ -191,6 +191,7 @@ blend:
 
 # When a bet is worth showing you.
 picks:
+  reb_yes_band: {enabled: true}  # Dec 18, her yes: practice test, NBA rebounds Yes at 86-93c, counted from Dec 18 games (verdict Jan 8)
   min_ev_cents: 5              # smallest expected gain per contract, after fees
   min_contracts_available: 20  # skip prices with too little behind them
   started_keep_minutes: 5      # Dec 15: a pick stays on Bet now this long after its game starts (untested guess, graded ~Dec 28)
@@ -307,7 +308,7 @@ picks:
     min_days: 21               # tracked this many game days...
     min_picks: 100             # ...with this many finished bets, winning more often than price + fee
                                # and ahead after fees, before the kind is priced the old way again
-    auto_back: false           # Dec 15, her rule: a kind that meets this shows as "Your call" on Record
+    auto_back: false           # Dec 15, her rule: a kind that meets this shows as "Can come back" on Record
                                # and goes back to Bet now only once she says so
                                # (Dec 15, her rule: 100 picks over 3 weeks, ahead after fees. Was 14 days
                                # and 30 picks; NBA threes No came back under that after 57 picks)
@@ -706,7 +707,7 @@ new_sources:
     enabled: true
     offices: {New York: OKX, Chicago: LOT, Miami: MFL, Austin: EWX, Denver: BOU, Phoenix: PSR, Dallas: FWD}
   nflverse: {enabled: true}        # NFL snap and target share, last 3 games vs season
-kind_tests:                        # Dec 16, on her yes: one test for each of four practice kinds (practice only)
+kind_tests:                        # Dec 16, on her yes: one test for each of four practice-only kinds
   enabled: true
   since: "2026-12-17"
   until: "2027-01-07"

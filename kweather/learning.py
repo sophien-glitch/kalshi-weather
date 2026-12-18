@@ -496,17 +496,24 @@ def pick_group(row):
     return health_kind(row)
 
 
+# Dec 17 (her yes): plain label names. "Your call" meant two things, so it's two labels now.
+STILL = "Still collecting"           # under 100 finished picks, or tracked under 3 weeks (was Too new to judge)
+BACK = "Can come back"               # practice only, 100+ picks, 3 weeks, ahead after fees: waits for her word
+MOVE = "Losing: move to practice?"   # on Bet now, 100+ picks, 3 weeks, not ahead after fees: waits for her word
+ON_BET_NOW, PRACTICE_ONLY = "On Bet now", "Practice only"   # was "Bet now kind" / "practice kind"
+
+
 def rule_label(st, live, days=None, need=RULE_DAYS):
-    """Her rule (Dec 15) as one label: under 100 finished picks in 3 weeks is Too new to judge;
-    with 100+, a kind on Bet now is Ahead (up after fees) or Your call (down: her rule says
-    practice, and she decides); a practice kind is Your call when it's up (it meets her rule to
+    """Her rule (Dec 15) as one label: under 100 finished picks in 3 weeks is Still collecting;
+    with 100+, a kind on Bet now is Ahead (up after fees) or Losing: move to practice? (down: her rule
+    says practice, and she decides); a practice kind is Can come back when it's up (it meets her rule to
     come back) or Behind. `need` is the tracking it needs: 21 days, or 3 game weeks for football."""
     if not st or st["n"] < RULE_PICKS or (days is not None and days < need):
-        return "Too new to judge"
+        return STILL
     up = st["pnl"] > 0
     if live:
-        return "Ahead" if up else "Your call"
-    return "Your call" if up else "Behind"
+        return "Ahead" if up else MOVE
+    return BACK if up else "Behind"
 
 
 def _skip(rows, skip_day):
@@ -629,14 +636,14 @@ def practice_reason(row, cfg):
 
 # Dec 16 (her ask: what does "Paused smaller-bet types" mean?): thin-day picks of a type the app
 # paused for losing (closing.paused_types). None since Dec 15, so it isn't a kind that can come
-# back: it's left off "Could a practice kind come back?" and stays in the totals and How it went lately.
+# back: it's left off "Could a practice-only kind come back?" and stays in the totals and How it went lately.
 PAUSED = "Thin-day picks the app paused for losing"
 
 
 def _price_floor_groups(cfg):
     """Dec 17 (her yes): the practice groups made by a price floor on a Bet now kind ("NFL
     receptions No at 70¢+"). They can't reach 100 picks and their rule doesn't need a verdict, so
-    they have no row under Could a practice kind come back?; their picks still count in the
+    they have no row under Could a practice-only kind come back?; their picks still count in the
     totals, How it went lately and Latest results, and on their kind's row as kept off Bet now."""
     po = (((cfg or {}).get("picks") or {}).get("practice_only") or {})
     return {f"{kind_name(merge_key(f'props|{s}|no'))} at {float(c):g}¢+"
@@ -659,7 +666,7 @@ def practice_summary(db, cfg, now=None, skip_day=None):
     """Record's Practice summary (Dec 15, her plan v3), all at 1 share after Kalshi's fee:
     the last window_days split into picks that would show on Bet now under today's rules and
     practice-only picks, all picks, and all-time. Also the groups kept off Bet now (by
-    practice_reason) for "Could a practice kind come back?", and the last game day and last 7
+    practice_reason) for "Could a practice-only kind come back?", and the last game day and last 7
     days by group for "How it went lately". Practice picks only, never her bets."""
     s = settings(cfg)
     now = now or datetime.now(timezone.utc)

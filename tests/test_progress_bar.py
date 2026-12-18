@@ -32,9 +32,9 @@ class Fill(unittest.TestCase):
         self.assertEqual(bar_fill(0, 0), 0.0)
 
     def test_label_waits_for_three_weeks_too(self):
-        self.assertEqual(rule_label({"n": 150, "pnl": 3.0}, False, 12), "Too new to judge")
-        self.assertEqual(rule_label({"n": 150, "pnl": 3.0}, False, 21), "Your call")
-        self.assertEqual(rule_label({"n": 150, "pnl": -3.0}, True, 21), "Your call")
+        self.assertEqual(rule_label({"n": 150, "pnl": 3.0}, False, 12), "Still collecting")
+        self.assertEqual(rule_label({"n": 150, "pnl": 3.0}, False, 21), "Can come back")
+        self.assertEqual(rule_label({"n": 150, "pnl": -3.0}, True, 21), "Losing: move to practice?")
         self.assertEqual(rule_label({"n": 150, "pnl": 3.0}, True, 21), "Ahead")
 
 
@@ -103,7 +103,7 @@ class Words(unittest.TestCase):
         self.assertIn("Growing, but too slowly to reach 100 in 3 weeks.", v)
         v = _verdict2(st(167, 146, 6.8, 21, live=True, add7=36, drop7=109), "ahead", True, "2026-12-16", "1 share")
         self.assertIn("Ahead by 6.8¢ a share, so it stays on Bet now. If next week is like last week, it drops "
-                      "under 100 and reads Too new to judge again.", v)
+                      "under 100 and reads Still collecting again.", v)
         v = _verdict2(st(7, 3, 26.2, 12, live=True), "short", True, "2026-12-16", "1 share")
         self.assertIn("Stays at 1 share. Holding steady, under 100.", v)
         v = _verdict2(st(0, 0, 0.0, 0, live=True), "short", True, "2026-12-16", "1 share")
@@ -135,7 +135,7 @@ class ComeBackGroups(unittest.TestCase):
         self.assertEqual(order[:7], ["Threes", "Nearly there", "Paused", "Shrinking", "Far ahead", "Behind one",
                                      "Behind more"])
         heads = re.findall(r"<div class='ghead'>([^<]+)</div>", html)
-        self.assertEqual(heads, ["Waiting for your call · 1", "On pace for a verdict · 2",
+        self.assertEqual(heads, ["Can come back · 1", "On pace for a verdict · 2",
                                  "Not enough coming in to reach 100 · 2", "Judged: behind, stays practice · 2"])
         self.assertNotIn("more kinds</summary>", html)
         self.assertEqual(html.count("class='pbar'"), 14)

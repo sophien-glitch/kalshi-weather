@@ -99,7 +99,7 @@ class Record(unittest.TestCase):
         self.assertAlmostEqual(s["pnl"], 2 * 0.45 - 0.55 - 3 * 0.02, places=4)
         html = render_pinnacle_practice({"pinnacle": pinnacle.stats(self.db)}, self.cfg)
         self.assertIn("Won 2 of 3 (67%) · needs 57% to break even", html)
-        self.assertIn(">Too new to judge<", html)   # Dec 16: under 100 finished picks
+        self.assertIn(">Still collecting<", html)   # Dec 16: under 100 finished picks
 
     def test_off_shows_nothing(self):
         cfg = dict(self.cfg, sports=dict(self.cfg["sports"], pinnacle={"enabled": False}))

@@ -3,10 +3,16 @@ release notes. One short line each, in plain words, with a tag for the kind of c
 line here at each go-live, the same day the release notes get theirs.
 
 Tags: Rule (how picks or kinds are judged), Moved (a kind moved on or off Bet now), Test (a new
-practice test), Fix (something that was wrong), Look (how the page shows things).
+practice test), Fix (something that was wrong), Look (how the page shows things), New
+(something the app didn't do before).
 """
 
 CHANGES = [
+    ("2026-12-18", "Look", "Plainer labels on every tab: On Bet now, Practice only, Still collecting, Can come "
+                           "back, and Losing: move to practice?"),
+    ("2026-12-18", "Test", "NBA rebounds Yes at 86 to 93¢, counted fresh from the Dec 18 games, 1 share. "
+                           "Verdict Jan 8."),
+    ("2026-12-18", "New", "Phone alert through the ntfy app for each new Bet now pick, once the topic is set up."),
     ("2026-12-17", "Look", "Record's group for kinds nearing a verdict is now called On pace for a verdict, "
                            "the same name Reflect's flag uses."),
     ("2026-12-17", "Rule", "Thin-day picks count under their own kind, so the two thin-day rows are gone."),
@@ -18,10 +24,10 @@ CHANGES = [
     ("2026-12-17", "Fix", "Practice picks Kalshi settled at a set price (player didn't play, game cancelled) "
                           "are settled and left out of won/lost records."),
     ("2026-12-16", "Rule", "Football kinds judged on their last 6 NFL game weeks."),
-    ("2026-12-16", "Test", "4 tests for practice kinds started: NFL weather, team favored, the other side, "
+    ("2026-12-16", "Test", "4 tests for practice-only kinds started: NFL weather, team favored, the other side, "
                            "Polymarket on 93¢+. Verdict Jan 7."),
     ("2026-12-16", "Look", "Every kind on Record has two bars (picks and days) and a pace line."),
-    ("2026-12-15", "Rule", "Every Bet now kind gets 1 share until it's Ahead. NBA points Yes keeps 2."),
+    ("2026-12-15", "Rule", "Every kind on Bet now gets 1 share until it's Ahead. NBA points Yes keeps 2."),
     ("2026-12-15", "Moved", "To practice only: college and NBA game winners, NBA threes Yes 75¢+, NBA threes No."),
     ("2026-12-15", "Test", "5 new sources noted beside each pick. Verdict Jan 5."),
     ("2026-12-14", "Moved", "NFL receptions No at 70¢ and up moved to practice only."),

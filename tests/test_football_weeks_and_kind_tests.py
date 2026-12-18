@@ -49,7 +49,7 @@ class FootballWeeks(unittest.TestCase):
 
     def test_rule_needs_three_game_weeks(self):
         st = {"n": 120, "pnl": 1.0}
-        self.assertEqual(L.rule_label(st, True, 2, L.WEEKLY_RULE_WEEKS), "Too new to judge")
+        self.assertEqual(L.rule_label(st, True, 2, L.WEEKLY_RULE_WEEKS), "Still collecting")
         self.assertEqual(L.rule_label(st, True, 3, L.WEEKLY_RULE_WEEKS), "Ahead")
         self.assertEqual(L.bar_fill(50, 3, 3), 0.5)
 
@@ -84,7 +84,7 @@ class Wording(unittest.TestCase):
 
     def test_kind_line_never_says_zero_cents(self):
         from kweather.digest import kind_record_words
-        st = {"name": "NFL rushing Yes", "n": 40, "won": 30, "avg_cents": -0.03, "label": "Too new to judge",
+        st = {"name": "NFL rushing Yes", "n": 40, "won": 30, "avg_cents": -0.03, "label": "Still collecting",
               "weekly": True}
         w = kind_record_words(st)
         self.assertIn("(NFL rushing Yes, last 6 game weeks): won 30 of 40, even so far.", w)
