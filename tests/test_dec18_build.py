@@ -6,9 +6,11 @@ import tempfile
 import unittest
 from datetime import datetime, timezone
 
-from kweather import alerts, reb_yes
+from kweather import alerts, reb_yes, threes_one
 from kweather.changes import CHANGES
-from kweather.digest import VERDICT_DAYS, _practice_headline, _test_cards, render_reb_yes_practice
+from kweather.config import load_config
+from kweather.digest import (VERDICT_DAYS, _ahead_amount_words, _practice_headline, _test_cards,
+                             render_reb_yes_practice, render_threes_one_practice)
 from kweather.learning import BACK, MOVE, ON_BET_NOW, PRACTICE_ONLY, STILL, rule_label
 from kweather.page_check import RETIRED
 from kweather.storage import DB
@@ -17,10 +19,10 @@ NOW = datetime(2026, 12, 18, 21, 0, tzinfo=timezone.utc)   # 4 PM ET
 MS = NOW.timestamp() * 1000
 
 
-def pick(db, ticker, price, result=None, side="yes", day="2026-12-18", pnl=None):
+def pick(db, ticker, price, result=None, side="yes", day="2026-12-18", pnl=None, label="x"):
     db.x("""INSERT INTO picks (created_at, category, ticker, market_date, label, side, prob, price, fee, ev_cents,
             stake, result, pnl_dollars) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-         ("2026-12-18T15:00:00", "props", ticker, day, "x", side, 0.95, price, 0.01, 3, 1, result, pnl))
+         ("2026-12-18T15:00:00", "props", ticker, day, label, side, 0.95, price, 0.01, 3, 1, result, pnl))
 
 
 class Labels(unittest.TestCase):
@@ -68,6 +70,40 @@ class RebYes(unittest.TestCase):
         self.assertEqual(render_reb_yes_practice({}, {"picks": {"reb_yes_band": {"enabled": False}}}), "")
 
 
+class ThreesOne(unittest.TestCase):
+    def setUp(self):
+        self.db = DB(":memory:")
+        pick(self.db, "KXNBA3PT-26DEC18ATLNYK-A-1", 0.80, "won", pnl=0.18, label="Trae Young (ATL) 1+ threes")
+        pick(self.db, "KXNBA3PT-26DEC18ATLNYK-B-1", 0.90, "lost", pnl=-0.91, label="Jalen Brunson: 1+")
+        pick(self.db, "KXNBA3PT-26DEC18ATLNYK-C-1", 0.70, label="Josh Hart (NYK) 1+ threes")          # waiting
+        pick(self.db, "KXNBA3PT-26DEC18ATLNYK-D-2", 0.75, "won", pnl=0.23, label="Trae Young (ATL) 2+ threes")
+        pick(self.db, "KXNBA3PT-26DEC17ATLNYK-E-1", 0.80, "won", pnl=0.18, label="Trae Young (ATL) 1+ threes",
+             day="2026-12-17")
+        pick(self.db, "KXNBA3PT-26DEC18ATLNYK-F-1", 0.80, "won", side="no", pnl=0.18, label="Trae Young (ATL) 1+ threes")
+
+    def test_counts_only_the_1_line_from_dec_18(self):
+        d = threes_one.stats(self.db)
+        self.assertEqual((d["n"], d["won"], d["open"], d["logged"]), (2, 1, 1, 3))
+        self.assertAlmostEqual(d["pnl"], -0.73)
+        self.assertEqual(threes_one.line_of("Michael Porter Jr.: 3+"), 3)
+
+    def test_record_card(self):
+        g = {"threes_one": threes_one.stats(self.db)}
+        html = render_threes_one_practice(g, {})
+        self.assertIn("NBA threes Yes on the 1+ line, practice only", html)
+        self.assertIn("3 picks counted so far. 1 not settled yet.", html)
+        self.assertEqual(VERDICT_DAYS["threes1"], "Jan 8")
+        self.assertIn("threes1", [k for k, _ in _test_cards()])
+        self.assertTrue(_practice_headline("threes1", g).startswith("2 finished · won 1 · "))
+
+
+class Shares(unittest.TestCase):
+    def test_ahead_amounts_from_the_settings(self):
+        self.assertEqual(_ahead_amount_words(load_config()),
+                         "Once Ahead, NBA points Yes gets 2, a No player prop gets 3 (NFL yards No at most 2), "
+                         "and other kinds stay at 1.")
+
+
 def card(tk, **kw):
     c = {"pane": "now", "card": "pick", "practice": False, "held": 0, "tk": tk, "side": "yes",
          "title": "Jalen Brunson 25+ points", "n_now": 1, "limit": 82, "start": MS + 3600e3, "until": 0}
@@ -110,6 +146,13 @@ class Alerts(unittest.TestCase):
         self.assertEqual(out, "Bet now alerts: off (no NTFY_TOPIC secret yet)")
         self.assertEqual(alerts.send(self.path, "t", post=lambda *a: self.fail("posted")), "Bet now alerts: nothing new")
 
+    def test_test_alert(self):
+        sent = []
+        self.assertEqual(alerts.test("t", post=lambda *a: sent.append(a) or 200), "Test alert: sent")
+        self.assertEqual(sent[0][1], "Edge Piece alerts are working")
+        self.assertEqual(alerts.test("", post=lambda *a: self.fail("posted")),
+                         "Test alert: not sent (no NTFY_TOPIC secret found)")
+
     def test_long_list_is_cut(self):
         title, body = alerts.message([f"line {i}" for i in range(11)])
         self.assertEqual(title, "11 new Bet now picks")
@@ -119,7 +162,7 @@ class Alerts(unittest.TestCase):
 class Notes(unittest.TestCase):
     def test_release_lines(self):
         today = [t for d, _, t in CHANGES if d == "2026-12-18"]
-        self.assertEqual(len(today), 3)
+        self.assertEqual(len(today), 5)
 
 
 if __name__ == "__main__":

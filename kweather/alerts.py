@@ -97,6 +97,20 @@ def send(path, topic=None, post=None):
     return "Bet now alerts: sent" if 200 <= int(status) < 300 else f"Bet now alerts: ntfy answered {status}"
 
 
+def test(topic=None, post=None):
+    """One test message, so she knows the alert reaches her phone. Returns the run-log line."""
+    topic = topic if topic is not None else os.environ.get("NTFY_TOPIC", "")
+    if not topic.strip():
+        return "Test alert: not sent (no NTFY_TOPIC secret found)"
+    try:
+        status = (post or _post)(topic.strip(), "Edge Piece alerts are working",
+                                 "This is a test. Each new Bet now pick will show up here once, right after the page "
+                                 "updates. Tap to open the page.")
+    except Exception as e:
+        return f"Test alert: not sent ({type(e).__name__})"
+    return "Test alert: sent" if 200 <= int(status) < 300 else f"Test alert: ntfy answered {status}"
+
+
 def _post(topic, title, body):
     req = urllib.request.Request(f"https://ntfy.sh/{urllib.parse.quote(topic, safe='')}", data=body.encode("utf-8"),
                                  method="POST", headers={"Title": title, "Click": PAGE, "Tags": "moneybag"})

@@ -267,7 +267,7 @@ def cmd_test():
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("command", nargs="?", default="update",
-                    choices=["update", "check", "demo", "report", "review", "bets", "test", "pagesecrets", "alert"])
+                    choices=["update", "check", "demo", "report", "review", "bets", "test", "pagesecrets", "alert", "alerttest"])
     ap.add_argument("file", nargs="?", help="pagesecrets: where to write the secrets file")
     ap.add_argument("--open", action="store_true", help="open the page in your browser afterwards")
     args = ap.parse_args()
@@ -279,6 +279,10 @@ def main():
         if not args.file:
             sys.exit("pagesecrets needs a file to write")
         print(write(args.file))
+        return
+    if args.command == "alerttest":
+        from kweather.alerts import test
+        print(test())
         return
     if args.command == "alert":
         from kweather.alerts import send
