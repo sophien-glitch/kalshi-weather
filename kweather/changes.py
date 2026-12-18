@@ -8,6 +8,10 @@ practice test), Fix (something that was wrong), Look (how the page shows things)
 """
 
 CHANGES = [
+    ("2026-12-18", "Rule", "A Bet now pick stays on Bet now for the first 30 minutes of its game while Kalshi's "
+                           "price is within 3¢ of its last price before the game. Its own row on Record."),
+    ("2026-12-18", "Fix", "In-game practice now saves app player picks and Kalshi's price for player stats. "
+                          "Its grade moves to about Jan 8."),
     ("2026-12-18", "Fix", "A phone alert counts as sent only once ntfy takes it, so a missed alert tries again "
                           "next update."),
     ("2026-12-18", "Test", "NBA threes Yes on the 1+ line only, counted fresh from the Dec 18 games, 1 share. "

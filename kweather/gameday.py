@@ -82,11 +82,19 @@ def prop_line(ticker):
 
 def _label_player(label):
     """'Jalen Brunson: 20+' -> 'Jalen Brunson'. A waiting order's title can carry the label in
-    brackets at the end; anything without a colon isn't a player label."""
+    brackets at the end. Dec 18 fix: an app pick's label, 'Norman Powell (Chicago) 10+ points,
+    Chicago at San Antonio, Fri 8:00 PM ET', gave 'Norman Powell (Chicago) 10+ points, ... Fri 8'
+    (the text before the time's colon), so app prop picks never matched a player in a live game."""
     label = (label or "").strip()
     m = re.search(r"\(([^()]*:[^()]*)\)\s*$", label)
     if m:
         label = m.group(1)
+    m = re.match(r"([^:(),]+?):\s*\d", label)
+    if m:
+        return m.group(1).strip()
+    m = re.match(r"([^:(),]+?)(?: \([^()]*\))? \d+(?:\.\d+)?\+ ", label)
+    if m:
+        return m.group(1).strip()
     return label.split(":")[0].strip() if ":" in label else ""
 
 

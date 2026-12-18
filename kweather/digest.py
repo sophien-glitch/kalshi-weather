@@ -94,6 +94,19 @@ def gather(db, cfg):
         starts = {r["ticker"]: r["start"] for r in db.q("SELECT ticker, start FROM market_starts")}
     except Exception:
         starts = {}
+    # Dec 18 (her yes): a pick that was on Bet now before its game stays there for the first 30
+    # minutes while Kalshi's price holds within 3 cents of the last price before the game
+    # (started_keep.py). Its row moves from the dropped list back to the picks.
+    try:
+        from . import started_keep as _sk
+        keep = _sk.kept(db, cfg, run, earlier, starts)
+    except Exception as e:
+        print(f"  note: kept-after-start picks skipped: {type(e).__name__}")
+        keep = []
+    if keep:
+        back = {(p["ticker"], p["side"]) for p in keep}
+        earlier = [p for p in earlier if (p["ticker"], p["side"]) not in back]
+        picks = list(picks) + keep
     lk = cfg["picks"].get("likely") or {}
     likely = db.q("""SELECT * FROM evaluations WHERE run_id=? AND flagged=2
                      ORDER BY prob DESC, ev_cents DESC LIMIT ?""", (rid, int(lk.get("show", 8))))
@@ -208,6 +221,10 @@ def gather(db, cfg):
     except Exception:
         threes_one = {}
     try:
+        startk = _sk.stats(db)
+    except Exception:
+        startk = {}
+    try:
         tennis = db.q("SELECT * FROM tennis_trials ORDER BY logged_at DESC")
     except Exception:
         tennis = []
@@ -248,7 +265,7 @@ def gather(db, cfg):
         kindt = kt_stats(db, cfg) if kt_enabled(cfg) else {}
     except Exception:
         kindt = {}
-    return {"kindt": kindt, "closing": closing_grade, "waitp": waitp, "hourlyp": hourlyp, "wxp": wxp, "newsrc": newsrc, "safer": safer, "sure5": sure5, "paused": paused, "proven": proven, "cut": cut, "cut_back": cut_back, "pinnacle": pin, "poly": poly, "ingame": ingame, "ingame_fav": ingame_fav, "reb_yes": reb_yes, "threes_one": threes_one, "likely_winners": lwin, "sure_things": sure, "orders": orders, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
+    return {"kindt": kindt, "closing": closing_grade, "waitp": waitp, "hourlyp": hourlyp, "wxp": wxp, "newsrc": newsrc, "safer": safer, "sure5": sure5, "paused": paused, "proven": proven, "cut": cut, "cut_back": cut_back, "pinnacle": pin, "poly": poly, "ingame": ingame, "ingame_fav": ingame_fav, "reb_yes": reb_yes, "threes_one": threes_one, "startk": startk, "likely_winners": lwin, "sure_things": sure, "orders": orders, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
             "results": results, "totals": totals, "open": open_n, "calibration": calibration(db),
             "bets": bets, "by_cat": by_cat, "by_kind": by_kind, "yes_props": yes_props, "kind_rows": kind_rows, "by_band": by_band, "my_combos": my_combos, "odds_meta": odds_meta,
             "closest": closest, "mine": mine, "waiting": waiting, "earlier": earlier, "starts": starts,
@@ -1209,7 +1226,7 @@ def render_open_bets(b, dates=None, today=None, g=None):
     order = {"sell": 0, "take": 1, "hold": 2, "even": 3, "live": 3, None: 4}
     # Dec 14 (on her yes): once a bet's game has started, the app's number is from before the game
     # and doesn't know the score, so Sell, Take profit, Hold and Either way come off. The bet shows
-    # Live; Game day's practice Chance now is graded first (~Dec 28) before it makes any call.
+    # Live; Game day's practice Chance now is graded first (~Jan 8) before it makes any call.
     if g:
         now_ms = None
         if g.get("run"):
@@ -1305,7 +1322,7 @@ def _call_why(a, r):
         return ("The game has started. The app's number"
                 + (f" ({_pct(prob)})" if prob is not None else "")
                 + " is from before the game and doesn't know the score, so it makes no call. Game day shows "
-                "the chance now from the score, as practice until it's graded (about Dec 28).")
+                "the chance now from the score, as practice until it's graded (about Jan 8).")
     if why == "take_profit":
         return ("You're up a lot, it could still swing either way, and the app sees no real reason to hold, "
                 "so selling locks in most of the gain.")
@@ -1547,10 +1564,11 @@ function timed(){var now=Date.now();
     var s=+el.dataset.start||0,o=+el.dataset.oddsby||0;
     if(s&&now>=s+HOLD[0]*60000)gone(el,'started');else if(o&&now>=o)gone(el,'odds');});
   apply(lastPrices);}
-/* Dec 15 (on her yes): a pick stays on Bet now for the first few minutes after its game starts,
-   tagged Started, while Kalshi's price stays within a few cents of where it was at tip-off. After
-   that the app's number from before the game is out of date, so the pick comes off Bet now; a pick
-   you hold, or one in Skipped, shows Kalshi's price now and no pre-game gain. */
+/* Dec 15 (on her yes), Dec 18 (her yes: 30 minutes): a pick stays on Bet now for the first
+   HOLD[0] minutes after its game starts, tagged Started, while Kalshi's price stays within HOLD[1]
+   cents of the last price before the game (data-tip from the update, else the live price seen
+   before the start). After that the app's number from before the game is out of date, so the pick
+   comes off Bet now; a pick you hold, or one in Skipped, shows Kalshi's price now and no pre-game gain. */
 function startState(el,ask){var s=+el.dataset.start||0,now=Date.now();
   if(!s||now<s){if(ask!=null)el.dataset.tip=ask;return null;}
   var tip=el.dataset.tip?Number(el.dataset.tip):Number(el.dataset.price);
@@ -1592,7 +1610,7 @@ function recall(el,bid,n){
     pr=el.dataset.prob===''?null:Number(el.dataset.prob),st=Number(el.dataset.start)||0,call,why;
   if(bid>=ns){call='hold';why='Kalshi already prices it near-sure, so holding to the end pays up to '+c(1-bid+fee(bid,n))+' more a share than selling.';}
   else if(st&&Date.now()>=st){call='live';why='The game has started. The app’s number'+(pr!=null?' ('+pct(pr)+')':'')+
-    ' is from before the game and doesn’t know the score, so it makes no call. Game day shows the chance now from the score, as practice until it’s graded (about Dec 28).';}
+    ' is from before the game and doesn’t know the score, so it makes no call. Game day shows the chance now from the score, as practice until it’s graded (about Jan 8).';}
   else if(pr==null)return;
   else if(Math.abs(pr-bid)>gap+1e-9){call='even';why='The app’s number is from before the game and is far from Kalshi’s, so it goes by Kalshi. Selling only costs the fee, so either is fine.';}
   else{var sell=bid-fee(bid,n);call=sell>pr+mg?'sell':pr>sell+mg?'hold':'even';
@@ -1639,7 +1657,7 @@ function apply(prices){
         var ad0=q(el,'.flag-add');if(ad0)ad0.style.display='none';
         var fd0=q(el,'.fdrop');if(fd0)fd0.hidden=true;
         var dw0=q(el,'.dropwhy');if(dw0){dw0.hidden=false;dw0.textContent='The game is under way. The app’s '+pct(prob)+
-          ' is from before the game, so it makes no call now. Game day shows the chance from the score, as practice until it’s graded (about Dec 28).';}
+          ' is from before the game, so it makes no call now. Game day shows the chance from the score, as practice until it’s graded (about Jan 8).';}
         note(el,'',false);if(isWas)wasLine(el,ask,null,prob);
         return;}
       el.classList.remove('inplay');if(bb)bb.hidden=false;
@@ -1857,6 +1875,9 @@ def _live_attrs(p, kind):
             a += f" data-first='{p['logged_price']:.4f}'"
         if "logged_prob" in keys and p["logged_prob"] is not None:
             a += f" data-firstprob='{p['logged_prob']:.4f}'"
+        if "tip_price" in keys and p["tip_price"] is not None:
+            # Dec 18: a pick kept after its start holds while the price stays near this pre-game price.
+            a += f" data-tip='{p['tip_price']:.4f}'"
     return a
 
 
@@ -2247,10 +2268,10 @@ def odds_deadline_ms(p, cfg):
 
 def started_hold(cfg):
     """[minutes, cents]: how long a pick stays on Bet now after its game starts, and how far
-    Kalshi's price may move from tip-off in that time (Dec 15, her yes; untested guesses that the
-    in-game practice grades)."""
+    Kalshi's price may move from the last price before the game in that time (Dec 15, her yes;
+    Dec 18, her yes: 30 minutes and 3 cents, from the study in started_keep.py)."""
     pc = cfg.get("picks") or {}
-    return [int(pc.get("started_keep_minutes", 5)), int(pc.get("started_keep_cents", 3))]
+    return [int(pc.get("started_keep_minutes", 30)), int(pc.get("started_keep_cents", 3))]
 
 
 def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropped=False, start_ms=None,
@@ -3215,8 +3236,10 @@ def render_ingame_practice(g, cfg):
            "<p class='plain'>While a game you bet or an app pick is live, each update saves the app's "
            "chance from the score, the clock and the player's pace (the Chance now on Game day), next to "
            "Kalshi's price at that moment. Once Kalshi settles it, the first moment the app's chance was at "
-           "least 5 points above the cost of a share, fee included, is graded at 1 share. Grading about "
-           "Dec 28. It doesn't change Bet now.</p>"]
+           "least 5 points above the cost of a share, fee included, is graded at 1 share. Game winners have "
+           "been saved since Dec 14. Player stats on app picks were missed until a Dec 18 fix, and player stats "
+           "had no Kalshi price saved with them before then, so grading waits until about Jan 8, 3 weeks of "
+           "player stats. It doesn't change Bet now.</p>"]
     if not d.get("snaps"):
         out.append("<p class='muted'>Nothing saved yet: it starts with the next live game.</p></div>")
         return "".join(out)
@@ -3710,7 +3733,7 @@ LABEL_KEY = [("Ahead", "ahead", "100+ finished picks in its span (most kinds: 3 
 
 # Dec 15 (her plan v3): each idea being tested ends on a date with a verdict.
 VERDICT_DAYS = {"cut": "Dec 21", "safer": "Dec 23", "waiting": "Dec 28", "hourly": "Dec 28", "wx": "Jan 5",
-                "sure5": "Dec 19", "pinnacle": "Dec 21", "polymarket": "Dec 25", "ingame": "Dec 28", "ingamefav": "Jan 8", "rebyes": "Jan 8", "threes1": "Jan 8",
+                "sure5": "Dec 19", "pinnacle": "Dec 21", "polymarket": "Dec 25", "ingame": "Jan 8", "ingamefav": "Jan 8", "rebyes": "Jan 8", "threes1": "Jan 8",
                 "newsrc": "Jan 5", "kindt": "Jan 7"}
 
 
@@ -4025,6 +4048,35 @@ def render_kinds_on_bet_now(g, cfg, today=None):
     return ("<div class='lbl'>Kinds on Bet now</div>"
             f"<p class='sub'>{len(kinds)} kinds show on Bet now. How the picks you see are doing, pretend 1 share "
             "each, after the fee, grouped the same way.</p>" + body)
+
+
+def render_started_keep(g, cfg):
+    """Record (Dec 18, her yes): Bet now picks kept after their game starts (started_keep.py),
+    graded on their own at 1 share after the fee until 100 have finished."""
+    from .learning import RULE_PICKS
+    from .started_keep import NAME
+    d = g.get("startk") or {}
+    mins, cents = started_hold(cfg)
+    n = int(d.get("n") or 0)
+    lab = _test_label(n, 21, d.get("pnl"))
+    out = [f"<div class='lbl'>{E(NAME)}</div><div class='card'>"
+           f"<div class='vrow'><span class='prm'><span class='prt'>Kept up to {mins} minutes in</span>"]
+    if n:
+        out.append(f"<span class='prsub'>{n} of {RULE_PICKS} finished · won {d['won']} where the app expected "
+                   f"{d['exp']:.0f} · {_money(d['pnl'])} at 1 share after fees</span>")
+    elif d.get("logged"):
+        out.append(f"<span class='prsub'>{_pl(d['logged'], 'pick')} shown after the start, none finished yet</span>")
+    else:
+        out.append("<span class='prsub'>None yet: it starts with the next Bet now pick still showing after its game starts</span>")
+    if d.get("open") and n:
+        out.append(f"<span class='prsub'>{d['open']} not finished yet</span>")
+    out.append(f"</span>{_label_pill(lab)}</div>"
+               f"<p class='muted'>Since Dec 18, a Bet now pick stays on Bet now for the first {mins} minutes of its "
+               f"game while Kalshi's price is within {cents}¢ of its last price before the game. Each one is "
+               "counted here once, at Kalshi's price the first time it showed after the start, 1 share after the fee. "
+               "The kinds above count each pick at the price it first showed, before the game, so this row is how "
+               f"the rule itself is judged. At {RULE_PICKS} finished picks you decide whether it stays.</p></div>")
+    return "".join(out)
 
 
 def render_come_back(g, cfg, today):
@@ -4438,6 +4490,10 @@ def render_practice(g, cfg):
         print(f"  note: come-back list skipped: {e}")
     out.append(render_lately(g, cfg, today))
     out.append(render_kinds_on_bet_now(g, cfg, today))
+    try:
+        out.append(render_started_keep(g, cfg))
+    except Exception as e:
+        print(f"  note: kept-after-start row skipped: {type(e).__name__}")
     # 4. Ideas being tested, soonest verdict first; the experiments fold keeps its cards.
     tests = []
     for name, fn in _test_cards():
@@ -5530,8 +5586,9 @@ def _picks_explainer(g, cfg, cut, weak, hide_weak, rules=()):
         ("You have", "already in your Kalshi account. The right side says whether to add more, hold, or not "
                      "buy more; keeping or selling is up to you."),
         ("Skipped", "dropped off before you bet it, or the price moved so it isn't worth it. Don't buy it now."),
-        ("Started", "its game is under way. A pick stays for the first few minutes if the price hasn't "
-                    "moved much, then becomes Game on (watch only)."),
+        ("Started", f"its game is under way. A Bet now pick stays for the first {started_hold(cfg)[0]} minutes "
+                    f"while Kalshi's price is within {started_hold(cfg)[1]}¢ of its last price before the game, "
+                    "then leaves Bet now. One you have becomes Game on (watch only)."),
         ("You'd gain about N¢ a share", "what the app expects you to gain a share after Kalshi's fee."),
         ("Small gain", "ahead after the fee by less than a regular pick needs, so 1 share."),
         ("Long shot", f"under {cut:.0%} to win."),

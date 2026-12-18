@@ -201,7 +201,7 @@ class Alerts(unittest.TestCase):
 class Notes(unittest.TestCase):
     def test_release_lines(self):
         today = [t for d, _, t in CHANGES if d == "2026-12-18"]
-        self.assertEqual(len(today), 6)
+        self.assertEqual(len(today), 8)   # +2 from the Dec 18 tip-off build
 
 
 if __name__ == "__main__":
