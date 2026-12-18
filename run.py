@@ -66,6 +66,12 @@ def cmd_update(cfg, open_page):
         print("Bet now alerts: saved to send after publishing")
     except Exception as e:
         print(f"  note: Bet now alerts skipped: {type(e).__name__}")
+    try:  # Dec 18 (her yes): Bet now picks kept after their game starts, logged once for Record's row.
+        from kweather.started_keep import record as keep_record
+        keep_record(db, g)   # no count in the log: which picks you hold decides what's on Bet now
+        print("Kept after the start: logged")
+    except Exception as e:
+        print(f"  note: kept-after-start log skipped: {type(e).__name__}")
     summarize(up, g)
     print(send_email(cfg, g, open(path).read(), os.path.join(ROOT, "data", "email_sent.txt")))
     print(f"Page: {path}")

@@ -6,7 +6,9 @@ tile from the score, the clock and the player's pace. This module saves the same
 update for open bets and unsettled app picks whose game is under way. Later, once Kalshi settles
 the market, it checks whether the moments the app's chance was well above Kalshi's price would
 have made money at 1 share after Kalshi's fee. It changes no pick, nothing goes on Bet now, and
-nothing places an order: the app stays read-only. Graded about Dec 28 before anything is used.
+nothing places an order: the app stays read-only. Graded about Jan 8 before anything is used
+(Dec 18: moved from Dec 28, since player markets had no saved price and app prop picks were
+never matched to a player until the fixes that day).
 
 The model is the one the Game day page uses (gameday_page.py, GD_JS), so the page and the saved
 numbers agree: game share played from the period and clock; for a player stat, pace
@@ -37,7 +39,7 @@ BASKET = {"points": "points", "rebounds": "rebounds", "assists": "assists",
 FOOT = {("passing", "passingYards"): "passing_yards", ("rushing", "rushingYards"): "rushing_yards",
         ("receiving", "receivingYards"): "receiving_yards", ("receiving", "receptions"): "receptions"}
 EDGE = 0.05          # the app's chance at least 5 points above what a share costs, after fee
-MAX_GAMES = 8        # live games looked up per update, so ESPN isn't asked too often
+MAX_GAMES = 15       # live games looked up per update (Dec 18: 8 -> 15, so app picks fit after her bets)
 
 
 def settings(cfg):
@@ -176,15 +178,41 @@ def _subjects(db, now):
     return list(out.values())
 
 
-def _price(db, ticker, now):
-    """Kalshi's Yes bid and ask from the latest saved snapshot in the last 90 minutes."""
-    since = (now - timedelta(minutes=90)).isoformat(timespec="seconds")
+def _fresh(stamp, since):
     try:
-        r = db.q("""SELECT yes_bid, yes_ask FROM market_snapshots WHERE ticker=? AND fetched_at>=?
-                    ORDER BY fetched_at DESC LIMIT 1""", (ticker, since))
+        t = datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return False
+    return (t if t.tzinfo else t.replace(tzinfo=timezone.utc)) >= since
+
+
+def _price(db, ticker, now):
+    """Kalshi's Yes bid and ask from the last 90 minutes: the game prices every update saves
+    (market_snapshots), else the app pick's own mark this update (pick_marks), else the app's
+    latest check of that market (evaluations: Yes at its ask, and the No ask gives the Yes bid).
+    Dec 18 fix: player markets are only in the last two, so prop snaps used to have no price."""
+    since = now - timedelta(minutes=90)
+    for sql in ("""SELECT fetched_at AS at, yes_bid, yes_ask FROM market_snapshots WHERE ticker=?
+                   ORDER BY fetched_at DESC LIMIT 1""",
+                """SELECT fetched_at AS at, yes_bid, yes_ask FROM pick_marks WHERE ticker=?"""):
+        try:
+            r = db.q(sql, (ticker,))
+        except Exception:
+            r = []
+        if r and _fresh(r[0]["at"], since) and (r[0]["yes_bid"] is not None or r[0]["yes_ask"] is not None):
+            return r[0]["yes_bid"], r[0]["yes_ask"]
+    try:
+        rows = db.q("""SELECT evaluated_at AS at, run_id, side, price FROM evaluations WHERE ticker=?
+                       ORDER BY evaluated_at DESC LIMIT 2""", (ticker,))
     except Exception:
-        r = []
-    return (r[0]["yes_bid"], r[0]["yes_ask"]) if r else (None, None)
+        rows = []
+    rows = [r for r in rows if r["run_id"] == rows[0]["run_id"] and _fresh(r["at"], since)
+            and r["price"] is not None]
+    if rows:
+        by = {r["side"]: r["price"] for r in rows}
+        no = by.get("no")
+        return (round(1 - no, 4) if no is not None else None), by.get("yes")
+    return None, None
 
 
 def record(up):

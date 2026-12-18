@@ -25,8 +25,8 @@ class Page(unittest.TestCase):
         cls.page = open(os.path.join(ROOT, "output", "demo.html")).read()
 
     def test_started_rule_reaches_the_page(self):
-        self.assertEqual(started_hold(load_config()), [5, 3])
-        self.assertIn("HOLD=[5, 3]", self.page)
+        self.assertEqual(started_hold(load_config()), [30, 3])  # Dec 18 (her yes): 30 minutes
+        self.assertIn("HOLD=[30, 3]", self.page)
         self.assertIn("class='flags fstart' hidden", self.page)
 
     def test_no_plus_minus_sign(self):

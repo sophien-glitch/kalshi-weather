@@ -195,7 +195,7 @@ picks:
   threes_one: {enabled: true}    # Dec 18, her yes: practice test, NBA threes Yes on the 1+ line only, counted from Dec 18 games (verdict Jan 8)
   min_ev_cents: 5              # smallest expected gain per contract, after fees
   min_contracts_available: 20  # skip prices with too little behind them
-  started_keep_minutes: 5      # Dec 15: a pick stays on Bet now this long after its game starts (untested guess, graded ~Dec 28)
+  started_keep_minutes: 30     # Dec 18 (her yes): a pick stays on Bet now this long after its game starts (study: 30 min); judged on its own Record row at 100 picks
   started_keep_cents: 3        # ...while Kalshi's price stays within this many cents of tip-off
   min_price_cents: 10          # skip cheap long shots: a study of 300,000+ Kalshi contracts found ones at 10c or less lose most of their stake on average
   weather_min_price_cents: 20  # weather only (Nov 28): the app's weather bets under 20c won 8% and lost money in the backtest
