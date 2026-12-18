@@ -30,7 +30,7 @@ class DemoPage(unittest.TestCase):
         self.assertIn("Words check: no old wording, pointers and counts agree", self.out)
 
     def test_still_waiting_parts_add_up(self):
-        m = re.search(r"Still waiting · (\d+) (\d+) practice-only still to play · (\d+) Bet now kinds still to "
+        m = re.search(r"Still waiting · (\d+) (\d+) practice-only still to play · (\d+) on Bet now still to "
                       r"play · (\d+) over, waiting for Kalshi to settle", self.words)
         self.assertTrue(m, "Still waiting summary missing")
         total, a, b, c = map(int, m.groups())
@@ -47,7 +47,7 @@ class DemoPage(unittest.TestCase):
         w = self.words
         self.assertIn("New picks can come with any update.", w)
         self.assertIn("You haven't bet any of today's picks yet.", w)
-        self.assertIn("Too new to judge: under 100 finished picks, or tracked under 3 weeks (3 game weeks for football).", w)
+        self.assertIn("Still collecting: under 100 finished picks, or tracked under 3 weeks (3 game weeks for football).", w)
         self.assertIn("It goes back only when you say so.", w)
         self.assertIn("Verdict due Dec", w)
         self.assertIn("Is it beating Kalshi? All-time, app picks", w)
@@ -106,11 +106,11 @@ class EmptyStates(unittest.TestCase):
                                 fn.__name__)
 
     def test_labels_mean_one_thing(self):
-        self.assertEqual(digest._test_label(36, 17, -1.2), "Too new to judge")   # the Pinnacle case
-        self.assertEqual(digest._test_label(150, 10, 3.0), "Too new to judge")
+        self.assertEqual(digest._test_label(36, 17, -1.2), "Still collecting")   # the Pinnacle case
+        self.assertEqual(digest._test_label(150, 10, 3.0), "Still collecting")
         self.assertEqual(digest._test_label(150, 25, 3.0), "Ahead")
         self.assertEqual(digest._test_label(150, 25, -3.0), "Behind")
-        self.assertEqual(digest._test_label(5, 2, 0, back=True), "Your call")
+        self.assertEqual(digest._test_label(5, 2, 0, back=True), "Can come back")
 
     def test_even_never_shows_zero_cents(self):
         self.assertEqual(digest._sc_even(0.02, "a share"), "even so far")

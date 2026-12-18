@@ -39,6 +39,7 @@ from .kinds import series_of
 from .look import LEAGUE_ICONS, LEAGUE_SHORT, day_word, describe, game_codes, league_chip, nice_day
 from .gameday import game_key, game_names, load as gameday_load
 from .gameday_page import GD_CSS, GD_JS, render_gameday
+from .learning import BACK, MOVE, ON_BET_NOW, PRACTICE_ONLY, STILL
 
 CATEGORY_NAMES = {"weather": "Weather", "sports": "Sports", "props": "Player props", "combo": "Combos",
                   "likely": "Likely, small gain"}
@@ -197,6 +198,11 @@ def gather(db, cfg):
     except Exception:
         ingame_fav = {}
     try:
+        from . import reb_yes as _reb
+        reb_yes = _reb.stats(db)
+    except Exception:
+        reb_yes = {}
+    try:
         tennis = db.q("SELECT * FROM tennis_trials ORDER BY logged_at DESC")
     except Exception:
         tennis = []
@@ -237,7 +243,7 @@ def gather(db, cfg):
         kindt = kt_stats(db, cfg) if kt_enabled(cfg) else {}
     except Exception:
         kindt = {}
-    return {"kindt": kindt, "closing": closing_grade, "waitp": waitp, "hourlyp": hourlyp, "wxp": wxp, "newsrc": newsrc, "safer": safer, "sure5": sure5, "paused": paused, "proven": proven, "cut": cut, "cut_back": cut_back, "pinnacle": pin, "poly": poly, "ingame": ingame, "ingame_fav": ingame_fav, "likely_winners": lwin, "sure_things": sure, "orders": orders, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
+    return {"kindt": kindt, "closing": closing_grade, "waitp": waitp, "hourlyp": hourlyp, "wxp": wxp, "newsrc": newsrc, "safer": safer, "sure5": sure5, "paused": paused, "proven": proven, "cut": cut, "cut_back": cut_back, "pinnacle": pin, "poly": poly, "ingame": ingame, "ingame_fav": ingame_fav, "reb_yes": reb_yes, "likely_winners": lwin, "sure_things": sure, "orders": orders, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
             "results": results, "totals": totals, "open": open_n, "calibration": calibration(db),
             "bets": bets, "by_cat": by_cat, "by_kind": by_kind, "yes_props": yes_props, "kind_rows": kind_rows, "by_band": by_band, "my_combos": my_combos, "odds_meta": odds_meta,
             "closest": closest, "mine": mine, "waiting": waiting, "earlier": earlier, "starts": starts,
@@ -267,7 +273,7 @@ def earlier_status(p, cfg, held=False):
         else:
             why += ", which is less than a pick needs."
     if held:
-        return ("Don't buy more", f"You have this. It dropped off the list: {why} Keeping or selling is your call.")
+        return ("Don't buy more", f"You have this. It dropped off the list: {why} Keeping or selling is up to you.")
     return ("Skip", f"Dropped off the list: {why}")
 
 
@@ -1552,7 +1558,7 @@ function wasLine(el,ask,ev,prob){var w=q(el,'.wasnow'),ln=q(el,'.wasline');if(!w
   if(ev==null)t='The game is under way, so the app’s number from before the game is out of date.';
   else if(ev<=0)t='At Kalshi’s '+c(ask)+' now, the app’s '+pct(prob)+' no longer beats the price.';
   else{var ec=ev*100;t='At Kalshi’s '+c(ask)+' now it’s about '+(ec>=1?Math.round(ec):ec.toFixed(1))+'¢ ahead after the fee, but it was off the list at the last update. The next update decides if it comes back.';}
-  w.textContent=(mine?'You have this. ':'Dropped off the list. ')+t+(mine?' Keeping or selling is your call.':'');}
+  w.textContent=(mine?'You have this. ':'Dropped off the list. ')+t+(mine?' Keeping or selling is up to you.':'');}
 // A pick Kalshi's price has moved past (no longer worth it) moves from Bet now to Skipped,
 // since you can't act on it, and back if the price comes back before the next update.
 var moved=false;
@@ -2088,13 +2094,13 @@ def kind_record(g, p):
     if not health:
         return None
     # Dec 15: a kind with no finished picks in 3 weeks still gets its tag.
-    return {"name": kind_name(k), "n": 0, "won": 0, "pnl": 0.0, "avg_cents": 0.0, "label": "Too new to judge",
+    return {"name": kind_name(k), "n": 0, "won": 0, "pnl": 0.0, "avg_cents": 0.0, "label": STILL,
             "behind": False}
 
 
 RULE_WORDS = {"Ahead": "Ahead after fees with 100+ picks.",
               "Behind": "Behind after fees with 100+ picks.",
-              "Your call": "Behind after 100+ picks, so your rule says practice. It stays on Bet now until you decide."}
+              MOVE: "Behind after 100+ picks, so your rule says practice. It stays on Bet now until you decide."}
 
 
 def kind_record_words(st):
@@ -2104,10 +2110,10 @@ def kind_record_words(st):
     if not st or not st.get("n"):
         return ""
     lab = st.get("label")
-    if lab == "Too new to judge" or (lab is None and st["n"] < 100):
-        tail = f"Too new to judge: {max(0, 100 - st['n'])} more picks to reach 100."
-    elif lab == "Your call" and not st.get("live", True):
-        tail = "Ahead after 100+ picks, so your rule says it could come back. Your call."
+    if lab == STILL or (lab is None and st["n"] < 100):
+        tail = f"Still collecting: {max(0, 100 - st['n'])} more picks to reach 100."
+    elif lab == BACK:
+        tail = "Ahead after 100+ picks, so your rule says it can come back. It waits for your word."
     else:
         tail = RULE_WORDS.get(lab, "")
     # Dec 16: football kinds count their last 6 game weeks; a share that rounds to zero reads "even so far".
@@ -2116,12 +2122,12 @@ def kind_record_words(st):
             f"{_sc_even(st['avg_cents'], 'a share')}. {tail}").strip()
 
 
-KIND_TAG = {"Ahead": "ahead", "Behind": "behind", "Your call": "call", "Too new to judge": "new"}
+KIND_TAG = {"Ahead": "ahead", "Behind": "behind", BACK: "call", MOVE: "call", STILL: "new"}
 
 
 def _kind_tag(st):
     """The kind's standing as one small tag on a pick row (Dec 15: one label set)."""
-    lab = (st or {}).get("label") or ("Too new to judge" if st else None)
+    lab = (st or {}).get("label") or (STILL if st else None)
     if not lab:
         return ""
     return f"<span class='ktag kt-{KIND_TAG.get(lab, 'new')}'>{E(lab)}</span>"
@@ -2280,7 +2286,7 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
         have_n = _held_count(mine, p)
         if audit is not None:
             audit.update(tk=p["ticker"], n_now=n, limit=limit, held=have_n, start=start_ms or 0,
-                         title=d["title"])
+                         title=d["title"], until=until or 0)
         if have_n and not dropped:
             # Dec 15 (on her yes): a pick you hold leads with what to do, not the gain.
             more_n = n - have_n
@@ -3252,6 +3258,30 @@ def render_ingame_fav_practice(g, cfg):
     return "".join(out)
 
 
+def render_reb_yes_practice(g, cfg):
+    """Record (Dec 18, on her yes): NBA rebounds Yes picks priced 86 to 93 cents, counted fresh
+    from the Dec 18 games. Practice only, 1 share, after Kalshi's fee."""
+    from .reb_yes import NAME, settings, LO, HI
+    if not settings(cfg).get("enabled", True):
+        return ""
+    d = g.get("reb_yes") or {}
+    lo, hi = round(LO * 100), round(HI * 100)
+    out = [f"<div class='lbl'>{E(NAME)}, practice only</div><div class='card'>",
+           f"<p class='plain'>NBA rebounds Yes picks priced {lo} to {hi}¢ when they first showed (before the fee), "
+           "counted fresh from the Dec 18 games. Each is graded at 1 share after Kalshi's fee. From Dec 1 to Dec 17 "
+           "this price band was ahead while other rebounds Yes prices were behind; this checks whether it holds on new "
+           "games. Rebounds stay practice only. It doesn't change Bet now.</p>"]
+    if not d.get("logged"):
+        out.append("<p class='muted'>Nothing counted yet: it starts with the next rebounds Yes pick in that price band.</p></div>")
+        return "".join(out)
+    out.append(f"<p class='muted'>{_pl(d['logged'], 'pick')} since Dec 18. {d['open']} not settled yet.</p>")
+    if d.get("n"):
+        out.append(f"<div class='nums'><div><span><b>All</b><small>won {d['won']} of {d['n']} at 1 share</small></span>"
+                   f"{_prac_money(d['pnl'])}</div></div>")
+    out.append("</div>")
+    return "".join(out)
+
+
 def render_polymarket_practice(g, cfg):
     """Record: NBA prop picks grouped by what Polymarket's price said about them, to see
     whether picks Polymarket priced higher than Kalshi win more often. Practice only."""
@@ -3403,9 +3433,9 @@ def render_kind_tests_practice(g, cfg):
             return date.fromisoformat(str(s)).strftime("%b %-d")
         except ValueError:
             return str(s)
-    out = ["<div class='lbl'>Tests for practice kinds, practice only</div><div class='card'>",
+    out = ["<div class='lbl'>Tests for practice-only kinds</div><div class='card'>",
            f"<p class='plain'>From {day(st.get('since'))} to {day(st.get('until'))}, four tests check whether a "
-           "simple filter would have helped a practice kind. Each splits that kind's picks by what it saw, with "
+           "simple filter would have helped a practice-only kind. Each splits that kind's picks by what it saw, with "
            "each pick's practice result at 1 share after Kalshi's fee. A filter earns a place only if its picks "
            "come out clearly ahead over about 100 finished picks. None of this changes Bet now.</p>"]
     for key, title, what, labels in KIND_TEST_CARDS:
@@ -3432,12 +3462,12 @@ def _money_word(pnl):
 
 
 def _test_label(n, days, pnl, back=False):
-    """Dec 16: one meaning for every label, the same as the key. Your call when it meets its rule;
-    Too new to judge under 100 finished picks or under 3 weeks; then Ahead or Behind after fees."""
+    """Dec 16: one meaning for every label, the same as the key. Can come back when it meets its rule;
+    Still collecting under 100 finished picks or under 3 weeks; then Ahead or Behind after fees."""
     if back:
-        return "Your call"
+        return BACK
     if (n or 0) < 100 or (days or 0) < 21:
-        return "Too new to judge"
+        return STILL
     return "Ahead" if (pnl or 0) > 0 else "Behind"
 
 
@@ -3446,7 +3476,7 @@ def _verdict_words(name):
     due = VERDICT_DAYS.get(name)
     if not due:
         return ""
-    return f"Verdict due {due}. Under 100 finished picks by then, it stays Too new to judge."
+    return f"Verdict due {due}. Under 100 finished picks by then, it keeps collecting."
 
 
 def _practice_headline(name, g):
@@ -3499,6 +3529,13 @@ def _practice_headline(name, g):
         if not n:
             return (f"Saving · {_pl(d['logged'], 'pick')} saved, none settled yet" if d.get("logged")
                     else "Starts with the next live game")
+        return f"{n} finished · won {d['won']} · {_money_word(pnl)} at 1 share"
+    elif name == "rebyes":
+        d = g.get("reb_yes") or {}
+        n, pnl = d.get("n") or 0, d.get("pnl") or 0
+        if not n:
+            return (f"Counting · {_pl(d['logged'], 'pick')} counted, none settled yet" if d.get("logged")
+                    else "Starts with the next pick in that price band")
         return f"{n} finished · won {d['won']} · {_money_word(pnl)} at 1 share"
     elif name == "polymarket":
         d = g.get("poly") or {}
@@ -3625,12 +3662,13 @@ def _cents_word(c):
 
 LABEL_KEY = [("Ahead", "ahead", "100+ finished picks in its span (most kinds: 3 weeks) and up after fees"),
              ("Behind", "behind", "100+ finished picks in its span (most kinds: 3 weeks) and down after fees"),
-             ("Too new to judge", "new", "under 100 finished picks, or tracked under 3 weeks (3 game weeks for football)"),
-             ("Your call", "call", "meets your rule to move on or off Bet now; waits for you")]
+             (STILL, "new", "under 100 finished picks, or tracked under 3 weeks (3 game weeks for football)"),
+             (BACK, "call", "practice only, but meets all three parts of your rule; waits for your word to go on Bet now"),
+             (MOVE, "call", "on Bet now with 100+ picks and 3 weeks, but not ahead after fees; waits for your word")]
 
 # Dec 15 (her plan v3): each idea being tested ends on a date with a verdict.
 VERDICT_DAYS = {"cut": "Dec 21", "safer": "Dec 23", "waiting": "Dec 28", "hourly": "Dec 28", "wx": "Jan 5",
-                "sure5": "Dec 19", "pinnacle": "Dec 21", "polymarket": "Dec 25", "ingame": "Dec 28", "ingamefav": "Jan 8",
+                "sure5": "Dec 19", "pinnacle": "Dec 21", "polymarket": "Dec 25", "ingame": "Dec 28", "ingamefav": "Jan 8", "rebyes": "Jan 8",
                 "newsrc": "Jan 5", "kindt": "Jan 7"}
 
 
@@ -3740,8 +3778,8 @@ def _kind_group(st):
     call, ahead, behind (judged under her rule), close (enough picks coming in to reach 100 at
     last week's pace, or already there and waiting on days) or short (not enough coming in)."""
     from .learning import RULE_PICKS
-    lab = st.get("label") or "Too new to judge"
-    if lab == "Your call":
+    lab = st.get("label") or STILL
+    if lab in (BACK, MOVE):
         return "call"
     if lab == "Ahead":
         return "ahead"
@@ -3768,9 +3806,9 @@ def _verdict2(st, grp, live, today, sw=""):
     elif grp == "ahead":
         txt = f"Ahead by {by or 'a little'}, so it stays on Bet now."
         if int(st.get("next") or 0) < RULE_PICKS:
-            txt += (" If the next game week is like the last, it drops under 100 and reads Too new to judge again."
+            txt += (" If the next game week is like the last, it drops under 100 and reads Still collecting again."
                     if weekly else
-                    " If next week is like last week, it drops under 100 and reads Too new to judge again.")
+                    " If next week is like last week, it drops under 100 and reads Still collecting again.")
         txt, cls = txt, "prsub won"
     elif grp == "behind":
         txt, cls = (f"Behind by {by}, so it stays practice." if by
@@ -3828,19 +3866,20 @@ def _krow2(st, grp, live, today, sw="", extra=""):
     body = _two_bars(st) + _pace_line(st, level=(grp == "short")) + _verdict2(st, grp, live, today, sw) + extra
     # The label sits on the name line so the bars get the row's whole width on a phone.
     return (f"<div class='vrow kbar'><span class='prm'><span class='khead'><span class='prt'>{E(name)}</span>"
-            f"{_label_pill(st.get('label') or 'Too new to judge')}</span>"
+            f"{_label_pill(st.get('label') or STILL)}</span>"
             f"<span class='prsub'>{E(sub)}</span>{body}</span></div>")
 
 
 # Dec 16 (her ask: why are some folded?): every kind shows, under a heading that says why it's there.
 _GROUP_HEADS = {
-    "call": ("Waiting for your call", "Meets all three parts of your rule."),
-    "call_live": ("Waiting for your call", "Has 100+ picks and 3 weeks of tracking but isn't ahead after fees."),
+    "call": (BACK, "Practice only, but meets all three parts of your rule. It waits for your word to go on Bet now."),
+    "call_live": (MOVE, "On Bet now with 100+ picks and 3 weeks of tracking, but not ahead after fees. Your rule "
+                  "says practice; it waits for your word."),
     "ahead": ("Judged: ahead, stays on Bet now", "Has 100+ picks and 3 weeks of tracking and is ahead after fees."),
     "close": ("On pace for a verdict", "Has 100 picks, or gets there at last week's pace, and is still waiting on "
               "picks or days. Nearest first."),
     "short": ("Not enough coming in to reach 100", "At last week's pace these stay under 100 picks in the "
-              "span each row names, so they stay Too new to judge unless more come in. A kind that counts every "
+              "span each row names, so they stay Still collecting unless more come in. A kind that counts every "
               "pick says when it reaches 100. Most picks first."),
     "behind": ("Judged: behind, stays practice", "Has 100+ picks and 3 weeks of tracking but isn't ahead after fees. "
                "Closest to even first."),
@@ -3904,7 +3943,7 @@ def _live_kinds(g, cfg):
         if closing.practice_only(p, cfg) or is_hidden(p, cfg):
             continue
         out[k] = {"name": kind_name(k), "n": 0, "won": 0, "pnl": 0.0, "avg_cents": 0.0, "live": True,
-                  "label": "Too new to judge", "behind": False, "kept_off": None}
+                  "label": STILL, "behind": False, "kept_off": None}
     return out
 
 
@@ -3929,7 +3968,7 @@ def render_kinds_on_bet_now(g, cfg, today=None):
             today = datetime.now(EASTERN).date()
     sws = {}
     for k, st in kinds.items():
-        lab = st.get("label") or "Too new to judge"
+        lab = st.get("label") or STILL
         sws[k] = _kind_share_words(k, st, cfg)
         audit[k] = f"{lab}, {sws[k]}" if sws[k] else lab
 
@@ -3952,7 +3991,7 @@ def render_come_back(g, cfg, today):
     there, each with two bars (picks, days), a mark for after fees, and its pace."""
     ps = g.get("practice_sum") or {}
     groups = list((ps.get("groups") or {}).values())
-    h = ["<div class='lbl'>Could a practice kind come back?</div>"
+    h = ["<div class='lbl'>Could a practice-only kind come back?</div>"
          f"<p class='sub'>{E(_RULE_SUB)} Nothing goes back to Bet now until you say so.</p>"]
     if groups:
         h.append(_LEGEND)
@@ -4040,7 +4079,7 @@ def render_lately(g, cfg, today):
         n_wait = len(g.get("waiting") or [])
         wait = _re.sub(r"^<h3>.*?</h3>", "", wait)
         ws = waiting_split(g, cfg, today)
-        bits = [f"{len(ws['practice'])} practice-only still to play", f"{len(ws['live'])} Bet now kinds still to play",
+        bits = [f"{len(ws['practice'])} practice-only still to play", f"{len(ws['live'])} on Bet now still to play",
                 f"{len(ws['over'])} over, waiting for Kalshi to settle"]
         h.append(f"<details class='fold2'><summary><b>Still waiting · {n_wait}</b><span class='wsplit'>"
                  f"{E(' · '.join(bits))}</span></summary><div class='card'>{wait}</div></details>")
@@ -4148,17 +4187,17 @@ def _reflect_kinds(g, cfg):
     out = []
     bk = rb.get("kinds") or {}
     for k, st in _live_kinds(g, cfg).items():
-        out.append((k, st["name"], "Bet now kind", st, bk.get(k)))
+        out.append((k, st["name"], ON_BET_NOW, st, bk.get(k)))
     bg = rb.get("groups") or {}
     for name, st in ((g.get("practice_sum") or {}).get("groups") or {}).items():
-        out.append((name, name, "practice kind", st, bg.get(name)))
+        out.append((name, name, PRACTICE_ONLY, st, bg.get(name)))
     return out
 
 
 def _reflect_flag(head, why, name, tag, st, before):
     return (f"<div class='vrow kbar rflag'><span class='prm'><span class='rwhy'>{E(head)}</span>"
             f"<span class='khead'><span class='prt'>{E(name)} · {E(tag)}</span>"
-            f"{_label_pill(st.get('label') or 'Too new to judge')}</span>"
+            f"{_label_pill(st.get('label') or STILL)}</span>"
             f"<span class='prsub'>{E(why)}</span>{_two_bars(st)}"
             f"<span class='prsub'>{E(_picks_move(st, before))}</span>"
             f"<span class='prsub'>{E(_cents_move(st, before))}</span></span></div>")
@@ -4170,7 +4209,7 @@ def _test_cards():
             ("waiting", render_waiting_practice), ("hourly", render_hourly_practice), ("wx", render_wx_practice),
             ("sure5", render_sure5_practice), ("pinnacle", render_pinnacle_practice),
             ("polymarket", render_polymarket_practice), ("ingame", render_ingame_practice),
-            ("ingamefav", render_ingame_fav_practice), ("newsrc", render_new_sources_practice),
+            ("ingamefav", render_ingame_fav_practice), ("rebyes", render_reb_yes_practice), ("newsrc", render_new_sources_practice),
             ("kindt", render_kind_tests_practice))
 
 
@@ -4217,18 +4256,18 @@ def render_reflect(g, cfg, today):
                    + " Your totals are on <a href='#record'>Record</a>.</p></div>")
     # 2. What changed for each kind.
     out.append("<div class='lbl'>What last night's games changed for your kinds</div>"
-               "<p class='sub'>Bet now kinds and practice kinds. Every kind's full row is on "
+               "<p class='sub'>Kinds on Bet now and practice-only kinds. Every kind's full row is on "
                "<a href='#record'>Record</a>. Practice, 1 share each, after the fee"
                + (f"; last night means games on {E(nice_day(day))}" if day else "") + ".</p>")
     kinds = _reflect_kinds(g, cfg) if day else []
     flags, moved, waiting = [], [], []
     for k, name, tag, st, bf in kinds:
         bf = bf or {}
-        lab, was = st.get("label") or "Too new to judge", bf.get("label") or "Too new to judge"
+        lab, was = st.get("label") or STILL, bf.get("label") or STILL
         came = int(st.get("n") or 0) - int(bf.get("n") or 0)
         if came <= 0:
-            if lab == "Your call":
-                waiting.append((name, tag))
+            if lab in (BACK, MOVE):
+                waiting.append((name, lab))
             continue
         grp, wasg = _kind_group(st), (_kind_group(bf) if bf else "short")
         up, wasup = float(st.get("pnl") or 0) > 0, float(bf.get("pnl") or 0) > 0
@@ -4243,8 +4282,8 @@ def render_reflect(g, cfg, today):
                           f"Was {_sc_even(bf.get('avg_cents'), 'a share')}.", name, tag, st, bf))
         else:
             moved.append((name, tag, st, bf))
-            if lab == "Your call":
-                waiting.append((name, tag))
+            if lab in (BACK, MOVE):
+                waiting.append((name, lab))
     if not kinds:
         out.append("<div class='card'><p class='muted'>Nothing to compare yet: no game day has finished picks.</p></div>")
     else:
@@ -4265,9 +4304,9 @@ def render_reflect(g, cfg, today):
                        "<p class='sub'>Biggest change a share first. Same label as before.</p>"
                        f"<div class='card list'>{items}</div>")
         if waiting:
-            out.append("<p class='plain'>Still waiting for your call: "
+            out.append("<p class='plain'>Still waiting for your word: "
                        + ", ".join(f"{E(n)} ({E(t)})" for n, t in waiting)
-                       + ". Each one's row is under Waiting for your call on <a href='#record'>Record</a>.</p>")
+                       + ". Each one's row is on <a href='#record'>Record</a> under the same name.</p>")
     # 3. Tests whose verdict is this week: one line each, by the name Record gives it.
     soon = []
     for k, fn in _test_cards():
@@ -4981,7 +5020,8 @@ def render_picks(g, cfg, today):
              f"<b>How many</b>: regular picks always show. When a day has fewer than "
              f"{int(((cfg.get('picks') or {}).get('smaller') or {}).get('aim', 12))}, thin-day picks the app "
              "expects to make under 8¢ fill it up to that many, and ones you already bet count. Each day has its "
-             "own count.</p>")
+             "own count. <b>Phone alert</b>: each new Bet now pick you don't have yet sends one alert to the ntfy "
+             "app, once the private topic is set up; a tap opens this page.</p>")
     if g.get("paused"):
         ps = sorted(g["paused"].values(), key=lambda d: d["name"])
         names = " and ".join(f"{d['name']} No" for d in ps)
@@ -5305,13 +5345,13 @@ def _edge_words(ev):
 
 def kind_bar(rec, weak=False):
     """The pick card's color bar, from the same label as its tag (Dec 15): Ahead green, Behind or
-    Your call amber, Too new to judge light gray."""
+    Can come back or Losing: move to practice? amber, Still collecting light gray."""
     if weak:
         return "behind"
     lab = (rec or {}).get("label")
     if lab == "Ahead":
         return "ahead"
-    if lab in ("Behind", "Your call"):
+    if lab in ("Behind", BACK, MOVE):
         return "behind"
     if lab or not rec:
         return "few"
@@ -5414,19 +5454,19 @@ def _span_words(st):
 
 
 def _your_call_lines(g, cfg):
-    """One line per kind labeled Your call on Record (Dec 16, text audit #8): a practice kind ahead
-    after fees with 100+ picks waits for her to move it back; a Bet now kind behind waits for her
-    to move it off."""
+    """(label, line) per kind waiting on her word on Record (Dec 16, text audit #8): a practice kind
+    ahead after fees with 100+ picks (Can come back) waits for her to move it back; a Bet now kind
+    behind (Losing: move to practice?) waits for her to move it off."""
     out = []
     ps = (g.get("practice_sum") or {}).get("groups") or {}
     for st in sorted(ps.values(), key=lambda st: -st["n"]):
-        if st.get("label") == "Your call":
-            out.append(f"{st['name']} is ahead after fees over the {_span_words(st)} ({_stat_words(st)}). "
-                       "It stays practice only until you say.")
+        if st.get("label") == BACK:
+            out.append((BACK, f"{st['name']} is ahead after fees over the {_span_words(st)} ({_stat_words(st)}). "
+                        "It stays practice only until you say."))
     for k, st in sorted(_live_kinds(g, cfg).items(), key=lambda kv: -kv[1]["n"]):
-        if st.get("label") == "Your call":
-            out.append(f"{st['name']} is behind after fees over the {_span_words(st)} ({_stat_words(st)}). "
-                       "Your rule says practice; it stays on Bet now at 1 share until you decide.")
+        if st.get("label") == MOVE:
+            out.append((MOVE, f"{st['name']} is behind after fees over the {_span_words(st)} ({_stat_words(st)}). "
+                        "Your rule says practice; it stays on Bet now at 1 share until you decide."))
     return out
 
 
@@ -5446,7 +5486,7 @@ def _picks_explainer(g, cfg, cut, weak, hide_weak, rules=()):
         ("Bet now", "picks not in your Kalshi account yet, soonest game first. The right side says what "
                     "to buy, how many shares and the most to pay for one."),
         ("You have", "already in your Kalshi account. The right side says whether to add more, hold, or not "
-                     "buy more; keeping or selling is your call."),
+                     "buy more; keeping or selling is up to you."),
         ("Skipped", "dropped off before you bet it, or the price moved so it isn't worth it. Don't buy it now."),
         ("Started", "its game is under way. A pick stays for the first few minutes if the price hasn't "
                     "moved much, then becomes Game on (watch only)."),
@@ -5456,7 +5496,7 @@ def _picks_explainer(g, cfg, cut, weak, hide_weak, rules=()):
         ("New", "you haven't seen it on this phone yet."),
     ]
     # Dec 16 (text audit #11): the same four definitions as Record's label key, word for word.
-    colors = {"Ahead": "var(--good)", "Behind": "var(--warn)", "Your call": "var(--warn)", "Too new to judge": "var(--line)"}
+    colors = {"Ahead": "var(--good)", "Behind": "var(--warn)", BACK: "var(--warn)", MOVE: "var(--warn)", STILL: "var(--line)"}
     bar = ". ".join(f"<span class='kbkey' style='background:{colors[lab]}'></span>{lab}: {why}"
                     for lab, _, why in LABEL_KEY)
     bits.append("<dl class='gloss'>" + "".join(f"<dt>{E(t)}</dt><dd>{E(d)}</dd>" for t, d in terms)
@@ -5469,8 +5509,8 @@ def _picks_explainer(g, cfg, cut, weak, hide_weak, rules=()):
     # practice only, then the kinds waiting on her word, named from Record's own numbers.
     bits.append(f"<p class='muted'><b>Practice only</b>: logged and graded, nothing to buy. {E(_practice_list(cfg))} "
                 "All on <a href='#record'>Record</a> › Practice.</p>")
-    for line in _your_call_lines(g, cfg):
-        bits.append(f"<p class='warnline'><b>Your call</b>: {E(line)}</p>")
+    for lab, line in _your_call_lines(g, cfg):
+        bits.append(f"<p class='warnline'><b>{E(lab)}</b>: {E(line)}</p>")
     sp = ((g.get("notes") or {}).get("counts") or {}).get("_sports") or {}
     if (cfg.get("sports") or {}).get("enabled") and g.get("notes") is not None and not sp.get("key"):
         bits.append("<p class='muted'>Sports picks are off: they need a free sportsbook-odds key "

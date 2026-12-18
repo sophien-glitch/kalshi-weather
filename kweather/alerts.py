@@ -1,0 +1,104 @@
+"""Phone alert for new Bet now picks (Dec 18, her yes).
+
+Each update, after the page is written, `queue` finds the picks on Bet now that she hasn't been
+told about yet: regular, thin-day and likely picks that aren't practice only, that she doesn't
+hold, and whose game hasn't started. It marks them told in the database (so each pick alerts once)
+and saves them to data/pending_alerts.json. After the page is published, `send` posts one
+message to the free ntfy app, to the private topic name in the repository secret NTFY_TOPIC, so a
+tap opens a page that already shows them. With no NTFY_TOPIC it sends nothing and says so.
+
+The log never shows a count, the topic or her account data (which picks she holds decides
+what's new, so even the count stays out of the public log). Read-only: an
+alert tells her about a pick; nothing is ordered.
+"""
+import json
+import os
+import urllib.parse
+import urllib.request
+from datetime import datetime, timezone
+
+try:
+    from zoneinfo import ZoneInfo
+    EASTERN = ZoneInfo("America/New_York")
+except Exception:  # pragma: no cover
+    from datetime import timedelta
+    EASTERN = timezone(timedelta(hours=-5))
+
+SCHEMA = "CREATE TABLE IF NOT EXISTS alert_sent (ticker TEXT, side TEXT, sent_at TEXT, PRIMARY KEY (ticker, side))"
+CARDS = ("pick", "small", "likely")
+PAGE = "https://kalshi-weather.pages.dev/"
+
+
+def _line(c, now_ms):
+    n = int(c.get("n_now") or 1)
+    s = (f"Buy {str(c['side']).capitalize()} · {c.get('title') or c.get('tk')} · "
+         f"{n} share{'' if n == 1 else 's'}, pay up to {c.get('limit')}¢")
+    until = c.get("until") or 0
+    if until and until > now_ms:
+        at = datetime.fromtimestamp(until / 1000, timezone.utc).astimezone(EASTERN)
+        s += f" · place after {at.strftime('%I:%M %p').lstrip('0')}"
+    return s
+
+
+def queue(db, g, path, now=None):
+    """Marks this update's new Bet now picks as told and writes them to `path`. Returns the count."""
+    now = now or datetime.now(timezone.utc)
+    now_ms = now.timestamp() * 1000
+    db.x(SCHEMA)
+    told = {(r["ticker"], r["side"]) for r in db.q("SELECT ticker, side FROM alert_sent")}
+    new, seen = [], set()
+    for c in ((g or {}).get("_audit") or {}).get("cards") or []:
+        key = (c.get("tk"), c.get("side"))
+        if (c.get("pane") != "now" or c.get("card") not in CARDS or c.get("practice") or c.get("held")
+                or not key[0] or key in told or key in seen):
+            continue
+        if c.get("start") and c["start"] <= now_ms:
+            continue
+        seen.add(key)
+        new.append(c)
+    stamp = now.isoformat(timespec="seconds")
+    for c in new:
+        db.x("INSERT OR IGNORE INTO alert_sent (ticker, side, sent_at) VALUES (?,?,?)", (c["tk"], c["side"], stamp))
+    db.commit()
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    with open(path, "w") as f:
+        json.dump({"lines": [_line(c, now_ms) for c in new]}, f)
+    return len(new)
+
+
+def message(lines):
+    """(title, body) for one ntfy message."""
+    n = len(lines)
+    title = f"{n} new Bet now pick{'' if n == 1 else 's'}"
+    shown = lines[:8]
+    body = "\n".join(shown) + (f"\n...and {n - len(shown)} more on the page" if n > len(shown) else "")
+    return title, body
+
+
+def send(path, topic=None, post=None):
+    """Posts the saved picks to ntfy. Returns the run-log line (no count, never the topic)."""
+    topic = topic if topic is not None else os.environ.get("NTFY_TOPIC", "")
+    try:
+        with open(path) as f:
+            lines = json.load(f).get("lines") or []
+    except (OSError, ValueError):
+        lines = []
+    if os.path.exists(path):
+        os.remove(path)
+    if not lines:
+        return "Bet now alerts: nothing new"
+    if not topic.strip():
+        return "Bet now alerts: off (no NTFY_TOPIC secret yet)"
+    title, body = message(lines)
+    try:
+        status = (post or _post)(topic.strip(), title, body)
+    except Exception as e:
+        return f"Bet now alerts: not sent ({type(e).__name__})"
+    return "Bet now alerts: sent" if 200 <= int(status) < 300 else f"Bet now alerts: ntfy answered {status}"
+
+
+def _post(topic, title, body):
+    req = urllib.request.Request(f"https://ntfy.sh/{urllib.parse.quote(topic, safe='')}", data=body.encode("utf-8"),
+                                 method="POST", headers={"Title": title, "Click": PAGE, "Tags": "moneybag"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return r.status

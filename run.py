@@ -25,6 +25,7 @@ from kweather.storage import DB
 
 DB_PATH = os.path.join(ROOT, "data", "weather.db")
 PAGE_PATH = os.path.join(ROOT, "output", "today.html")
+ALERTS_PATH = os.path.join(ROOT, "data", "pending_alerts.json")
 
 
 def _held(g, p):
@@ -59,6 +60,12 @@ def cmd_update(cfg, open_page):
             print(line)
     except Exception as e:
         print(f"  note: words check failed: {e}")
+    try:  # Dec 18 (her yes): new Bet now picks wait here for the phone alert sent after publishing.
+        from kweather.alerts import queue
+        queue(db, g, ALERTS_PATH)
+        print("Bet now alerts: saved to send after publishing")
+    except Exception as e:
+        print(f"  note: Bet now alerts skipped: {type(e).__name__}")
     summarize(up, g)
     print(send_email(cfg, g, open(path).read(), os.path.join(ROOT, "data", "email_sent.txt")))
     print(f"Page: {path}")
@@ -260,7 +267,7 @@ def cmd_test():
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("command", nargs="?", default="update",
-                    choices=["update", "check", "demo", "report", "review", "bets", "test", "pagesecrets"])
+                    choices=["update", "check", "demo", "report", "review", "bets", "test", "pagesecrets", "alert"])
     ap.add_argument("file", nargs="?", help="pagesecrets: where to write the secrets file")
     ap.add_argument("--open", action="store_true", help="open the page in your browser afterwards")
     args = ap.parse_args()
@@ -272,6 +279,10 @@ def main():
         if not args.file:
             sys.exit("pagesecrets needs a file to write")
         print(write(args.file))
+        return
+    if args.command == "alert":
+        from kweather.alerts import send
+        print(send(ALERTS_PATH))
         return
     cfg = load_config()
     if args.command == "check":

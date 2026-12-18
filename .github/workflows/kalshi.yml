@@ -219,3 +219,13 @@ jobs:
             rm -f "$RUNNER_TEMP/pagesecrets.json"
           fi
           $WRANGLER pages deploy output --project-name "$PROJECT" --branch main --commit-dirty=true
+
+      # Dec 18 (her yes): one phone alert for the Bet now picks this update added, sent after the
+      # page is live so a tap shows them. It posts to the free ntfy app at the private topic name
+      # in the NTFY_TOPIC repository secret. No secret: nothing is sent. The log never shows a count or the topic.
+      - name: Phone alert for new Bet now picks
+        if: ${{ success() && !inputs.scorecard_only }}
+        continue-on-error: true
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        run: python run.py alert

@@ -21,7 +21,7 @@ class Labels(unittest.TestCase):
         # Dec 16: under 3 weeks it's too new to judge, whatever the count (the label key's meaning).
         short = render_cut_practice({"cut": {("NBA rebounds", "no"): dict(d, first="2026-12-01")},
                                      "cut_back": set()}, CFG)
-        self.assertIn(">Too new to judge<", short)
+        self.assertIn(">Still collecting<", short)
         self.assertNotIn("Beating its price", html)
         self.assertIn("<b class='lost'>−$0.35</b> total", html)   # Dec 16: red like the rest of Record
         self.assertNotIn("a share in all", html)

@@ -108,17 +108,17 @@ class Reflect(unittest.TestCase):
 
     def test_flags_a_kind_whose_label_changed(self):
         before = {"name": "NBA No props shown 12+ hours before tip-off", "n": 99, "won": 80, "pnl": 0.5,
-                  "avg_cents": 0.7, "days": 21, "need_days": 21, "label": "Too new to judge"}
-        after = dict(before, n=106, avg_cents=1.8, pnl=1.9, label="Your call")
+                  "avg_cents": 0.7, "days": 21, "need_days": 21, "label": "Still collecting"}
+        after = dict(before, n=106, avg_cents=1.8, pnl=1.9, label="Can come back")
         g = {"run": {"started_at": "2026-12-17T11:40:00+00:00"},
              "practice_sum": {"last_day": "2026-12-16", "groups": {before["name"]: after}},
              "reflect_before": {"day": "2026-12-16", "kinds": {}, "groups": {before["name"]: before}},
              "kind_health": {}, "picks": [], "likely": [], "bets": {"rows": []}}
         html = render_reflect(g, {"picks": {}}, date(2026, 12, 17))
         self.assertIn("What last night's games changed for your kinds", html)
-        self.assertIn("Bet now kinds and practice kinds. Every kind's full row is on", html)
-        self.assertIn("NBA No props shown 12+ hours before tip-off · practice kind", html)
-        self.assertIn("Was Too new to judge, now Your call.", html)
+        self.assertIn("Kinds on Bet now and practice-only kinds. Every kind's full row is on", html)
+        self.assertIn("NBA No props shown 12+ hours before tip-off · Practice only", html)
+        self.assertIn("Was Still collecting, now Can come back.", html)
         self.assertIn("+7 picks last night, now 106. Past the 100 it needs.", html)
         self.assertIn("class='pbar'", html)      # bars on the flag
         self.assertNotIn("Ideas being tested</div>", html)   # tests stay on Record

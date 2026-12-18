@@ -74,7 +74,7 @@ class RecordOrder(unittest.TestCase):
         r = self.rec
         # Dec 15, her plan v3: your money, then Practice: come back, lately, kinds, ideas, checks.
         order = ["<div class='lbl'>Your money</div>", "You vs the app", "<div class='lbl'>Practice</div>",
-                 "Could a practice kind come back?", "How it went lately", "Latest results",
+                 "Could a practice-only kind come back?", "How it went lately", "Latest results",
                  "<div class='lbl'>Kinds on Bet now</div>", "<div class='lbl'>Ideas being tested</div>",
                  "<div class='lbl'>How the app checks itself</div>", "Is the math honest?"]
         idx = [r.index(x) for x in order]

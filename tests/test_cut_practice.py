@@ -93,7 +93,7 @@ class Cut(unittest.TestCase):
         self.assertIn("needs 86% to break even", html)
         self.assertIn("4 days", html)
         self.assertIn("1 waiting", html)
-        self.assertIn("Too new to judge", html)   # Dec 15, her rule: 100+ picks before a label
+        self.assertIn("Still collecting", html)   # Dec 15, her rule: 100+ picks before a label
         self.assertEqual(render_cut_practice({"cut": {}}, dict(self.cfg, picks={})), "")
         self.assertIn("Nothing logged yet", render_cut_practice({"cut": {}}, self.cfg))
 

@@ -64,10 +64,10 @@ class Words(unittest.TestCase):
         self.assertEqual(_pl(1200, "time"), "1,200 times")
 
     def test_labels_follow_her_rule(self):
-        self.assertEqual(rule_label({"n": 99, "pnl": 5}, True), "Too new to judge")
+        self.assertEqual(rule_label({"n": 99, "pnl": 5}, True), "Still collecting")
         self.assertEqual(rule_label({"n": 100, "pnl": 5}, True), "Ahead")
-        self.assertEqual(rule_label({"n": 100, "pnl": -1}, True), "Your call")
-        self.assertEqual(rule_label({"n": 100, "pnl": 5}, False), "Your call")
+        self.assertEqual(rule_label({"n": 100, "pnl": -1}, True), "Losing: move to practice?")
+        self.assertEqual(rule_label({"n": 100, "pnl": 5}, False), "Can come back")
         self.assertEqual(rule_label({"n": 100, "pnl": -1}, False), "Behind")
 
 

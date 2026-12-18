@@ -92,7 +92,7 @@ class TabCleanup(unittest.TestCase):
         r = section(self.page, "record")
         # Dec 15 (her plan v3): your money, then Practice in five numbered parts. Nothing removed.
         order = ["<div class='lbl'>Your money</div>", "<div class='lbl'>Practice</div>",
-                 "Could a practice kind come back?", "How it went lately", "<b>Latest results · newest ",
+                 "Could a practice-only kind come back?", "How it went lately", "<b>Latest results · newest ",
                  "<b>Still waiting · ", "<div class='lbl'>Kinds on Bet now</div>",
                  "<div class='lbl'>Ideas being tested</div>", "<b>Experiments</b>",
                  "<div class='lbl'>How the app checks itself</div>", "<b>Is the math honest?</b>"]
