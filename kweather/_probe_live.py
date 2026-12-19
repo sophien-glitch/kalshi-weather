@@ -16,133 +16,55 @@ Yj6cxTcdfZJgRtSPLykQWcNCkz3d5JJLjs+RLsiLKEX4mW7XPXlBchJ3Q0a7BgIT
 
 
 def _summary(db, cfg):
-    import json, re
-    from collections import Counter, defaultdict
-    from datetime import datetime, timedelta, timezone
-    from . import learning as L
+    import json
+    from collections import Counter
+    from datetime import timedelta
+    from . import started_keep as sk
+    from .digest import earlier_picks
     out = []
-    def P(*a):
-        out.append(" ".join(str(x) for x in a))
-    def gd(t):
-        m = re.search(r"-(\d\d)([A-Z]{3})(\d\d)", str(t or ""))
-        return m.group(0) if m else "?"
-    rows = db.q("SELECT * FROM bet_results")
-    fin = [r for r in rows if r["status"] in ("won", "lost", "sold")]
-    for f, nm in ((1, "APP"), (0, "OWN")):
-        ss = [r for r in fin if gd(r["ticker"]) == "-26DEC18" and (r["followed_pick"] or 0) == f]
-        for band, cond in (("all", lambda r: True), ("<70", lambda r: (r["price"] or 0) < 0.7), ("70+", lambda r: (r["price"] or 0) >= 0.7)):
-            t = [r for r in ss if cond(r)]
-            P("G18", nm, band, "n=%d won=%d lost=%d sold=%d pnl=%.2f paid=%.2f" % (len(t), sum(r["status"]=="won" for r in t), sum(r["status"]=="lost" for r in t), sum(r["status"]=="sold" for r in t), sum(r["pnl"] or 0 for r in t), sum((r["price"] or 0)*(r["contracts"] or 0)+(r["fees"] or 0) for r in t)))
-        P("G18", nm, "kinds", json.dumps(Counter(str(r["ticker"]).split("-")[0] for r in ss)))
-        for r in ss:
-            if r["status"] != "won":
-                P("G18LOSS", nm, r["ticker"], r["label"], r["side"], r["price"], r["contracts"], r["fees"], r["status"], r["pnl"], r["settled_value"], r["sold_price"])
-        if f == 1:
-            for r in ss:
-                if r["status"] == "won":
-                    P("G18WIN", nm, r["ticker"], r["side"], r["price"], r["contracts"], r["pnl"])
-    op = [r for r in rows if r["status"] not in ("won", "lost", "sold")]
-    P("OPEN", json.dumps(Counter((gd(r["ticker"]), r["status"], r["followed_pick"]) for r in op).most_common(12)))
-    new = [r for r in fin if str(r["graded_at"] or "") >= "2026-12-18T11:20"]
-    P("NEWGRADED n=%d pnl=%.2f days=%s" % (len(new), sum(r["pnl"] or 0 for r in new), json.dumps(Counter(gd(r["ticker"]) for r in new))))
-    P("ALLNOW n=%d pnl=%.2f" % (len(fin), sum(r["pnl"] or 0 for r in fin)))
-    app = [r for r in fin if r["followed_pick"]]
-    P("APPALL n=%d pnl=%.2f" % (len(app), sum(r["pnl"] or 0 for r in app)))
-    # practice picks, Dec 18 game day
-    pk = db.q("SELECT * FROM picks WHERE market_date = '2026-12-18'")
-    g = defaultdict(list)
-    for r in pk:
-        pr = L.practice_reason(r, cfg)
-        t = r["tier"] if "tier" in r.keys() else None
-        side = "BETNOW" if pr is None else "PRACTICE"
-        try:
-            kn = L.kind_name(L.health_kind(r))
-        except Exception:
-            kn = r["category"]
-        g[(side, "all")].append(r)
-        g[(side, kn)].append(r)
-        if t == "smaller":
-            g[(side, "thin-day")].append(r)
-    for k in sorted(g):
-        rs = g[k]
-        done = [r for r in rs if r["result"] in ("won", "lost", "void")]
-        pnl = sum((r["pnl_dollars"] or 0) / (r["stake"] or 1) for r in done)
-        exp = sum(r["prob"] or 0 for r in done if r["result"] != "void")
-        P("PK18", k[0], k[1], "n=%d won=%d exp=%.1f pnl=%.2f open=%d" % (len(done), sum(r["result"]=="won" for r in done), exp, pnl, len(rs)-len(done)))
-    for r in pk:
-        if L.practice_reason(r, cfg) is None and r["result"] == "lost":
-            oa = r["odds_at"] if "odds_at" in r.keys() else None
-            P("BNLOSS", r["ticker"], r["label"][:70], r["side"], "price", r["price"], "prob", round(r["prob"] or 0, 3), "ev", round(r["ev_cents"] or 0, 1), "tier", r["tier"], "created", r["created_at"], "odds", oa, "sv", r["settled_value"])
-    # 3 weeks Bet now by kind
-    pk3 = db.q("SELECT * FROM picks WHERE result IN ('won','lost') AND market_date >= '2026-11-28'")
-    k3 = defaultdict(list)
-    for r in pk3:
-        if L.practice_reason(r, cfg) is None:
-            k3[L.kind_name(L.health_kind(r))].append(r)
-            t = r["tier"] if "tier" in r.keys() else None
-            if t == "smaller":
-                ev = float(r["ev_cents"] or 0)
-                k3["thin|ev" + ("<2" if ev < 2 else "2-4" if ev < 4 else "4+")].append(r)
-                k3["thin|all"].append(r)
-    for k in sorted(k3):
-        st = L.stats(k3[k])
-        P("K3W", k, "n=%d won=%d exp=%.1f pnl=%.2f avg=%.2f" % (st["n"], st["won"], sum(float(r["prob"] or 0) for r in k3[k]), st["pnl"], st["avg_cents"]))
-    # started keep
-    try:
-        sk = db.q("SELECT * FROM started_keep")
-        P("SK n=%d" % len(sk))
-        for r in sk:
-            P("SKROW", r["ticker"], r["side"], r["mins_in"], r["tip_price"], r["price"], round(r["prob"] or 0, 3), r["result"], r["pnl_dollars"], r["logged_at"])
-    except Exception as e:
-        P("SKERR", e)
-    # in-game snaps since fix
-    try:
-        sn = db.q("SELECT source, kind, COUNT(*) n, COUNT(DISTINCT ticker) m, SUM(yes_ask IS NOT NULL) priced FROM ingame_snaps WHERE snapped_at >= '2026-12-18T12:30' GROUP BY 1,2")
-        P("SNAPS", json.dumps([dict(r) for r in sn]))
-    except Exception as e:
-        P("SNAPERR", e)
-    # alerts
-    try:
-        al = db.q("SELECT ticker, side, sent_at FROM alert_sent WHERE sent_at >= '2026-12-18' ORDER BY sent_at")
-        P("ALERTS n=%d hours=%s" % (len(al), json.dumps(Counter(str(r["sent_at"])[:13] for r in al))))
-        P("ALERTKINDS", json.dumps(Counter(str(r["ticker"]).split("-")[0]+"|"+r["side"] for r in al)))
-    except Exception as e:
-        P("ALERTERR", e)
-    # flagged picks after start / stale odds in runs since Dec 18 11Z
-    runs = db.q("SELECT id, started_at FROM runs WHERE started_at >= '2026-12-18T11:00' AND kind='update'")
+    pick_sql = """SELECT e.*, p.price AS logged_price, p.prob AS logged_prob, p.created_at AS logged_at,
+                    p.run_id AS logged_run, p.tier AS tier FROM evaluations e JOIN picks p ON p.ticker=e.ticker AND p.side=e.side
+                    WHERE e.run_id=? AND """
     starts = {r["ticker"]: r["start"] for r in db.q("SELECT ticker, start FROM market_starts")}
-    from .started_keep import start_of
-    bad_start, bad_odds, nflag = [], [], 0
-    for ru in runs:
-        now = datetime.fromisoformat(ru["started_at"].replace("Z", "+00:00"))
-        for e in db.q("SELECT * FROM evaluations WHERE run_id=? AND flagged=1 AND category IN ('sports','props')", (ru["id"],)):
-            nflag += 1
-            st = start_of(e["ticker"], starts)
-            if st and st <= now:
-                bad_start.append((ru["started_at"], e["ticker"]))
-            if e["odds_at"] and str(e["ticker"]).startswith("KXNBA"):
-                try:
-                    oa = datetime.fromisoformat(str(e["odds_at"]).replace("Z", "+00:00"))
-                    if oa.tzinfo is None:
-                        oa = oa.replace(tzinfo=timezone.utc)
-                    if (now - oa).total_seconds() > 3 * 3600 and L.practice_reason(e, cfg) is None:
-                        bad_odds.append((ru["started_at"], e["ticker"]))
-                except Exception:
-                    pass
-    P("FLAGCHECK runs=%d flagged=%d after_start=%d stale_odds_betnow=%d" % (len(runs), nflag, len(bad_start), len(bad_odds)), bad_start[:5], bad_odds[:5])
-    # combos due Dec 19
-    from . import sure5, combo_log
-    s5 = sure5.stats(db)
-    s5.pop("today", None)
-    P("SURE5", json.dumps(s5, default=str))
-    for r in db.q("SELECT day, result, price, fee, pnl_dollars, singles_won, singles_pnl, singles_cost FROM sure5_practice ORDER BY day"):
-        P("S5ROW", json.dumps(dict(r)))
-    P("BUILT", json.dumps(combo_log.stats(db), default=str))
-    cp = db.q("SELECT result, COUNT(*) n, SUM(pnl_dollars) p, SUM(stake) s FROM picks WHERE category='combo' GROUP BY 1")
-    P("COMBOPICKS", json.dumps([dict(r) for r in cp]))
-    # other tests
-    from . import reb_yes, threes_one, ingame_fav
-    P("REBYES", json.dumps(reb_yes.stats(db)), "THREES1", json.dumps(threes_one.stats(db)), "FAV", json.dumps(ingame_fav.stats(db), default=str)[:600])
+    runs = db.q("SELECT * FROM runs WHERE started_at >= '2026-12-18T22:30' AND started_at <= '2026-12-19T05:00' ORDER BY id")
+    s = sk.settings(cfg)
+    for run in runs:
+        rid = run["id"]
+        picks = db.q(pick_sql + "e.flagged=1", (rid,))
+        earlier = earlier_picks(db, rid, picks, pick_sql)
+        kept = sk.kept(db, cfg, run, earlier, starts)
+        now = sk._when(run["started_at"])
+        why = Counter()
+        allstarted = db.q("SELECT COUNT(*) n FROM evaluations WHERE run_id=? AND skip_reason=?", (rid, sk.STARTED))[0]["n"]
+        for r in earlier:
+            if r.get("skip_reason") != sk.STARTED:
+                why["not started reason"] += 1
+                continue
+            st = sk.start_of(r["ticker"], starts)
+            if not st:
+                why["no start"] += 1; continue
+            if not (st - timedelta(minutes=10) <= now < st + timedelta(minutes=s["minutes"])):
+                why["outside window"] += 1; continue
+            evs = db.q("SELECT evaluated_at, prob, price, flagged, skip_reason FROM evaluations WHERE ticker=? AND side=? ORDER BY evaluated_at DESC LIMIT 40", (r["ticker"], r["side"]))
+            before = [e for e in evs if (sk._when(e["evaluated_at"]) or now) <= st and e["price"] is not None]
+            pre = next((e for e in before if e["skip_reason"] != sk.STARTED), None)
+            if not pre:
+                why["no pre eval"] += 1; continue
+            if pre["flagged"] != 1:
+                why["pre flagged=%s" % pre["flagged"]] += 1; continue
+            mv = abs(r["price"] - before[0]["price"]) * 100
+            if mv > s["cents"] + 1e-6:
+                why["moved>3"] += 1; continue
+            why["ok-or-ev"] += 1
+        out.append("RUN %s %s picks=%d earlier=%d started_evals=%d kept=%d mins=%s why=%s" % (rid, run["started_at"], len(picks), len(earlier), allstarted, len(kept), [k["mins_in"] for k in kept], json.dumps(why)))
+    # started evaluations not in earlier at all? check one late run
+    if runs:
+        rid = runs[-3]["id"] if len(runs) >= 3 else runs[-1]["id"]
+        n_join = db.q("""SELECT COUNT(*) n FROM evaluations e JOIN picks p ON p.ticker=e.ticker AND p.side=e.side
+                         WHERE e.run_id=? AND e.skip_reason=?""", (rid, sk.STARTED))[0]["n"]
+        n_res = db.q("""SELECT COUNT(*) n FROM evaluations e JOIN picks p ON p.ticker=e.ticker AND p.side=e.side
+                         WHERE e.run_id=? AND e.skip_reason=? AND p.result IS NULL AND e.ev_cents IS NOT NULL AND e.price>0""", (rid, sk.STARTED))[0]["n"]
+        out.append("JOIN run %s started&pick=%d open&priced=%d" % (rid, n_join, n_res))
     return "\n".join(out)
 
 
