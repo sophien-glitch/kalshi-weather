@@ -220,6 +220,16 @@ def gather(db, cfg):
     except Exception:
         ingame_fav = {}
     try:
+        from . import ingame_half as _half
+        ingame_half = _half.stats(db)
+    except Exception:
+        ingame_half = {}
+    try:
+        from . import college_form as _cf
+        college_form = _cf.practice_stats(db)
+    except Exception:
+        college_form = {}
+    try:
         from . import reb_yes as _reb
         reb_yes = _reb.stats(db)
     except Exception:
@@ -283,7 +293,7 @@ def gather(db, cfg):
         kindt = kt_stats(db, cfg) if kt_enabled(cfg) else {}
     except Exception:
         kindt = {}
-    return {"kindt": kindt, "closing": closing_grade, "waitp": waitp, "hourlyp": hourlyp, "wxp": wxp, "newsrc": newsrc, "safer": safer, "sure5": sure5, "paused": paused, "proven": proven, "cut": cut, "cut_back": cut_back, "pinnacle": pin, "poly": poly, "ingame": ingame, "ingame_fav": ingame_fav, "reb_yes": reb_yes, "threes_one": threes_one, "startk": startk, "close": close, "closek": closek, "homeaway": homeaway, "likely_winners": lwin, "sure_things": sure, "orders": orders, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
+    return {"kindt": kindt, "closing": closing_grade, "waitp": waitp, "hourlyp": hourlyp, "wxp": wxp, "newsrc": newsrc, "safer": safer, "sure5": sure5, "paused": paused, "proven": proven, "cut": cut, "cut_back": cut_back, "pinnacle": pin, "poly": poly, "ingame": ingame, "ingame_fav": ingame_fav, "ingame_half": ingame_half, "college_form": college_form, "reb_yes": reb_yes, "threes_one": threes_one, "startk": startk, "close": close, "closek": closek, "homeaway": homeaway, "likely_winners": lwin, "sure_things": sure, "orders": orders, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
             "results": results, "totals": totals, "open": open_n, "calibration": calibration(db),
             "bets": bets, "by_cat": by_cat, "by_kind": by_kind, "yes_props": yes_props, "kind_rows": kind_rows, "by_band": by_band, "my_combos": my_combos, "odds_meta": odds_meta,
             "closest": closest, "mine": mine, "waiting": waiting, "earlier": earlier, "starts": starts,
@@ -3290,6 +3300,66 @@ def render_ingame_practice(g, cfg):
     return "".join(out)
 
 
+_LEAGUES = {"KXNBAGAME": "NBA", "KXNCAAMBGAME": "Men's college", "KXNCAAWBGAME": "Women's college"}
+
+
+def _league_nums(d):
+    """NBA / men's / women's college rows and an All row, 1 share after the fee."""
+    out = ["<div class='nums'>"]
+    for k, x in sorted((d.get("by") or {}).items()):
+        if x["n"]:
+            out.append(f"<div><span>{E(_LEAGUES.get(k, k))}<small>won {x['won']:,} of {x['n']:,} at 1 share</small></span>"
+                       f"{_prac_money(x['pnl'])}</div>")
+    out.append(f"<div><span><b>All</b><small>won {d['won']:,} of {d['n']:,} at 1 share</small></span>"
+               f"{_prac_money(d['pnl'])}</div></div>")
+    return "".join(out)
+
+
+def render_ingame_half_practice(g, cfg):
+    """Record (Dec 19, her yes to the mockup): basketball second halves when ESPN's live chance is
+    5+ points above Kalshi's price after the fee. Practice only, 1 share, every live game."""
+    from .ingame_half import NAME, settings
+    if settings(cfg).get("enabled") is False:
+        return ""
+    d = g.get("ingame_half") or {}
+    how = ("<h3>How it's measured</h3><p class='plain'>During every live NBA, men's and women's college basketball "
+           "game, once the second half starts (3rd quarter for the NBA and women's college, 2nd half for men's "
+           "college, overtime too), each update reads ESPN's chance that a team wins, then Kalshi's price for that "
+           "team right after. The first time ESPN's chance is at least 5 points above the cost of a share, fee "
+           "included, the app saves a pretend 1-share bet at that price. It's graded after Kalshi's fee once the "
+           "game settles. A look back over Nov 25 to Dec 19 found second halves +$3.90 on 112 games, but that slice "
+           "was found after the fact, so this tests it fresh. It doesn't change Bet now.</p>")
+    out = [f"<div class='lbl'>{E(NAME)}, practice only</div><div class='card'>"]
+    if d.get("logged"):
+        out.append(f"<p class='muted'>{_pl(d['logged'], 'pick')} saved since Dec 19. {d['open']:,} not settled yet.</p>")
+        if d.get("n"):
+            out.append(_league_nums(d))
+    out.append(how + "</div>")
+    return "".join(out)
+
+
+def render_college_form_practice(g, cfg):
+    """Record (Dec 19, her yes to the mockup): college teams whose last-10 average margin is 5+
+    points better than their opponent's, at Kalshi's first price of game day. Practice only."""
+    from .college_form import FORM_NAME
+    if (((cfg or {}).get("picks") or {}).get("college_form") or {}).get("enabled") is False:
+        return ""
+    d = g.get("college_form") or {}
+    how = ("<h3>How it's measured</h3><p class='plain'>Before each men's and women's college basketball game, the "
+           "app compares the two teams' last 10 games: how many points each won or lost by, on average. When a "
+           "team's average is at least 5 points better than its opponent's, the app saves a pretend 1-share bet on "
+           "that team at Kalshi's first price of game day, graded after Kalshi's fee. A look back over this season "
+           "through Dec 19 found these +$13.43 on 494 games, while buying every college team at the price lost $9.03 "
+           "on 1,423. It doesn't change Bet now.</p>")
+    out = [f"<div class='lbl'>{E(FORM_NAME)}, practice only</div><div class='card'>"]
+    if d.get("logged"):
+        out.append(f"<p class='muted'>{_pl(d['logged'], 'pick')} saved since Dec 20. {d['open']:,} not settled yet.</p>")
+        if d.get("n"):
+            out.append(_league_nums(d))
+    out.append(how + "</div>")
+    return "".join(out)
+
+
 def render_ingame_fav_practice(g, cfg):
     """Record (Dec 17, on her yes): basketball favorites during the game at 86 to 93 cents, the
     kind that did best in her own bets. Practice only, 1 share, every live game."""
@@ -3610,6 +3680,13 @@ def _practice_headline(name, g):
             return (f"Saving · {_pl(d['logged'], 'pick')} saved, none settled yet" if d.get("logged")
                     else "Starts with the next live game")
         return f"{n} finished · won {d['won']} · {_money_word(pnl)} at 1 share"
+    elif name in ("halves", "form"):
+        d = g.get("ingame_half" if name == "halves" else "college_form") or {}
+        n, pnl = d.get("n") or 0, d.get("pnl") or 0
+        if not n:
+            return (f"Saving · {_pl(d['logged'], 'pick')} saved, none settled yet" if d.get("logged")
+                    else ("Starts with the next live game" if name == "halves" else "Starts tomorrow morning"))
+        return f"{n:,} finished · won {d['won']:,} · {_money_word(pnl)} at 1 share"
     elif name == "rebyes":
         d = g.get("reb_yes") or {}
         n, pnl = d.get("n") or 0, d.get("pnl") or 0
@@ -3755,7 +3832,7 @@ LABEL_KEY = [("Ahead", "ahead", "100+ finished picks in its span (most kinds: 3 
 
 # Dec 15 (her plan v3): each idea being tested ends on a date with a verdict.
 VERDICT_DAYS = {"cut": "Dec 21", "safer": "Dec 23", "waiting": "Dec 28", "hourly": "Dec 28", "wx": "Jan 5",
-                "sure5": "Dec 19", "pinnacle": "Dec 21", "polymarket": "Dec 25", "ingame": "Jan 8", "ingamefav": "Jan 8", "rebyes": "Jan 8", "threes1": "Jan 8",
+                "sure5": "Dec 19", "pinnacle": "Dec 21", "polymarket": "Dec 25", "ingame": "Jan 8", "ingamefav": "Jan 8", "rebyes": "Jan 8", "threes1": "Jan 8", "halves": "Jan 9", "form": "Jan 9",
                 "newsrc": "Jan 5", "kindt": "Jan 7"}
 
 
@@ -4384,7 +4461,8 @@ def _test_cards():
             ("waiting", render_waiting_practice), ("hourly", render_hourly_practice), ("wx", render_wx_practice),
             ("sure5", render_sure5_practice), ("pinnacle", render_pinnacle_practice),
             ("polymarket", render_polymarket_practice), ("ingame", render_ingame_practice),
-            ("ingamefav", render_ingame_fav_practice), ("rebyes", render_reb_yes_practice), ("threes1", render_threes_one_practice), ("newsrc", render_new_sources_practice),
+            ("ingamefav", render_ingame_fav_practice), ("rebyes", render_reb_yes_practice), ("threes1", render_threes_one_practice),
+            ("halves", render_ingame_half_practice), ("form", render_college_form_practice), ("newsrc", render_new_sources_practice),
             ("kindt", render_kind_tests_practice))
 
 

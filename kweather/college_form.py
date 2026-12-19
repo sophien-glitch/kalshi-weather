@@ -94,3 +94,92 @@ def form(db, series, team_id, before, n=10):
         wins += mine > theirs
         margin += mine - theirs
     return {"games": len(rows), "wins": wins, "margin": round(margin / len(rows), 1)}
+
+
+# ---- Practice only (Dec 19, her yes to the mockup): college teams in better recent form ----
+# A look back over this season through Dec 19 (prices saved before 11 AM ET on game day) found
+# teams whose average margin over their last 10 games was at least 5 points better than their
+# opponent's came out +$13.43 on 494 games at 1 share after fees, while buying every college team
+# at the price lost $9.03 on 1,423. Measured by last-10 wins instead, it pointed the other way, so
+# this tests the margin version going forward. Nothing goes on Bet now; the app stays read-only.
+PRACTICE_SCHEMA = """CREATE TABLE IF NOT EXISTS college_form_practice (
+  id INTEGER PRIMARY KEY, ticker TEXT UNIQUE, side TEXT, series TEXT, label TEXT, game_id TEXT,
+  market_date TEXT, logged_at TEXT, my_margin REAL, their_margin REAL, price REAL, fee REAL,
+  result TEXT, settled_at TEXT, pnl_dollars REAL)"""
+
+FORM_EDGE = 5.0              # points of average margin, last 10 games
+FORM_MIN_GAMES = 5
+LOG_BEFORE_HOUR = 11         # Eastern: the first price of game day, like the look back
+FORM_NAME = "College basketball teams in better recent form"
+FORM_VERDICT = "Jan 9"
+
+
+def record_practice(up):
+    """On game-day mornings, log 1 share on each college team whose last-10 average margin is 5+
+    points better than its opponent's, at Kalshi's price then. Returns counts for the run log."""
+    from .fees import taker_fee_total
+    from .gameday import find_game, parse_bet
+    from .ingame_fav import _boards
+    from .sports import EASTERN
+    db = up.db
+    db.x(PRACTICE_SCHEMA)
+    if (((getattr(up, "cfg", None) or {}).get("picks") or {}).get("college_form") or {}).get("enabled") is False:
+        return {"off": 1}
+    local = up.now.astimezone(EASTERN)
+    if local.hour >= LOG_BEFORE_HOUR:
+        return {"later": 1}
+    today = local.date()
+    since = (up.now - timedelta(minutes=30)).isoformat(timespec="seconds")
+    marks = ",".join("?" * len(LEAGUES))
+    rows = db.q(f"""SELECT ticker, label, yes_ask, market_date, MAX(fetched_at) AS at FROM market_snapshots
+                    WHERE category='sports' AND series IN ({marks}) AND fetched_at >= ?
+                    GROUP BY ticker""", tuple(LEAGUES) + (since,))
+    have = {r["ticker"] for r in db.q("SELECT ticker FROM college_form_practice")}
+    cache, logged = {}, 0
+    stamp = up.now.isoformat(timespec="seconds")
+    for r in rows:
+        ask = r["yes_ask"]
+        if r["ticker"] in have or ask is None or not (0.03 <= float(ask) <= 0.97):
+            continue
+        series = r["ticker"].split("-")[0]
+        info = parse_bet(r["ticker"], r["label"])
+        if not info or info.get("kind") != "winner" or info.get("date") != today:
+            continue
+        games, live, _ = _boards(up, info["sport"], info["date"], cache)
+        g, mine = find_game(info, games)
+        if not g or mine is None or g["id"] in live:
+            continue
+        other = "away" if mine == "home" else "home"
+        a = form(db, series, g[mine]["id"], today)
+        b = form(db, series, g[other]["id"], today)
+        if min(a["games"], b["games"]) < FORM_MIN_GAMES or a["margin"] - b["margin"] < FORM_EDGE:
+            continue
+        price = round(float(ask), 2)
+        db.x("""INSERT OR IGNORE INTO college_form_practice (ticker, side, series, label, game_id, market_date,
+                logged_at, my_margin, their_margin, price, fee) VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+             (r["ticker"], "yes", series, r["label"], g["id"], str(r["market_date"])[:10], stamp,
+              a["margin"], b["margin"], price, round(taker_fee_total(price, 1), 4)))
+        logged += 1
+    db.commit()
+    return {"logged": logged}
+
+
+def practice_stats(db):
+    """1 share each, after Kalshi's fee: finished, won, money, still waiting, by league too."""
+    try:
+        db.x(PRACTICE_SCHEMA)
+        rows = db.q("SELECT * FROM college_form_practice")
+    except Exception:
+        return {}
+    out = {"n": 0, "won": 0, "pnl": 0.0, "open": 0, "logged": len(rows), "by": {}}
+    for r in rows:
+        d = out["by"].setdefault(r["series"], {"n": 0, "won": 0, "pnl": 0.0, "open": 0})
+        if r["result"] in ("won", "lost"):
+            for x in (out, d):
+                x["n"] += 1
+                x["won"] += r["result"] == "won"
+                x["pnl"] += r["pnl_dollars"] or 0
+        elif r["result"] is None:
+            out["open"] += 1
+            d["open"] += 1
+    return out
