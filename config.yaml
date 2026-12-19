@@ -575,11 +575,14 @@ props:
       game_series: KXNBAGAME   # the league's game series under sports: (must be on there)
       sgo_league: NBA
       enabled: true
-      odds_at_et: ["12:00", "16:00", "18:30", "21:00"]  # read prop odds at the first update after each (Eastern),
+      odds_at_et: ["12:00", "15:00", "18:00", "21:00"]  # read prop odds at the first update after each (Eastern),
       odds_every_hours: 18     # and otherwise at most this often: about 4 reads a day
       # Dec 14, on her yes: 9 PM read added so 10 and 10:30 PM tip-offs have odds under 3 hours old
       # (max_odds_age_hours). Dec 1-14 used 41 NBA and 22 NFL reads; the extra read adds roughly
       # 300 games a month, still well inside the free plan's 2,500.
+      # Dec 19, on her yes: noon, 3, 6 and 9 PM (was noon, 4, 6:30, 9). Noon odds pass 3 hours old
+      # at about 3:15 PM, so with a 4 PM read NBA props left Bet now for about an hour each afternoon.
+      # Same 4 reads a day, so no more of the free plan.
       kalshi_series:           # Kalshi series -> stat
         KXNBAPTS: points
         KXNBAREB: rebounds

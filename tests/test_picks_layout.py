@@ -48,7 +48,7 @@ class PicksFirst(unittest.TestCase):
 class WhenPicksCome(unittest.TestCase):
     def test_names_the_odds_checks_and_game_day(self):
         msg = _when_picks_come(load_config(os.path.join(ROOT, "config.yaml")))
-        self.assertIn("noon, 4 PM, 6:30 PM and 9 PM", msg)
+        self.assertIn("noon, 3 PM, 6 PM and 9 PM", msg)   # Dec 19: read times moved
         self.assertIn("NFL picks on game day", msg)
 
     def test_no_leagues_still_reads(self):

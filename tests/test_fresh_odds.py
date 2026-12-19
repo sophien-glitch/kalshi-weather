@@ -55,7 +55,8 @@ class ReadTimes(unittest.TestCase):
 
     def test_nba_reads_before_games_and_nfl_unchanged(self):
         lgs = {lg["name"]: lg for lg in load_config()["props"]["leagues"]}
-        self.assertEqual(lgs["NBA"]["odds_at_et"], TIMES + ["21:00"])   # Dec 14: 9 PM read for late games
+        # Dec 14: 9 PM read for late games; Dec 19: noon, 3, 6, 9 so noon odds don't age out an hour before the next read
+        self.assertEqual(lgs["NBA"]["odds_at_et"], ["12:00", "15:00", "18:00", "21:00"])
         self.assertNotIn("odds_at_et", lgs.get("NFL", {}))
 
 
