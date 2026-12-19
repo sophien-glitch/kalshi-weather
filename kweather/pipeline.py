@@ -627,6 +627,18 @@ class Updater:
             self.problems.append(f"Couldn't log basketball favorites during games ({e})")
         self.tick("Basketball favorites practice")
         try:
+            from .ingame_half import record as half_record
+            self.counts["_second_halves"] = half_record(self)
+        except Exception as e:
+            self.problems.append(f"Couldn't log basketball second halves ({e})")
+        self.tick("Second-half practice")
+        try:
+            from .college_form import record as form_record
+            self.counts["_college_games"] = form_record(self)
+        except Exception as e:
+            self.problems.append(f"Couldn't save finished college games ({e})")
+        self.tick("College results")
+        try:
             from .longshot import grade_longshots
             self.counts["_long_shots"] = grade_longshots(self.db, self.cfg, self.now_iso)
         except Exception as e:
