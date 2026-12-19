@@ -117,3 +117,70 @@ class CollegeForm(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FormPractice(unittest.TestCase):
+    def setUp(self):
+        self.db = DB(":memory:")
+        self.db.x(college_form.SCHEMA)
+        # Duke (5) won its last 6 by 10; UNC (7) lost its last 6 by 10.
+        for i in range(6):
+            self.db.x("INSERT INTO college_games VALUES (?,?,?,?,?,?,?,?,?,?)",
+                      ("KXNCAAMBGAME", f"g{i}", f"2026-12-0{i + 1}", "5", "Duke", 80, "7", "UNC", 70, "x"))
+        self.db.commit()
+
+    def up(self, hour_utc=14, state="pre"):
+        def get_json(url, params=None, headers=None):
+            return {"events": [{"id": "77", "date": "2026-12-20T00:00Z", "status": {"type": {"state": state}},
+                                "competitions": [{"competitors": [
+                                    {"homeAway": "home", "team": {"id": "5", "abbreviation": "DUKE", "displayName": "Duke Blue Devils",
+                                                                  "shortDisplayName": "Duke", "location": "Duke"}},
+                                    {"homeAway": "away", "team": {"id": "7", "abbreviation": "UNC", "displayName": "North Carolina Tar Heels",
+                                                                  "shortDisplayName": "North Carolina", "location": "North Carolina"}}]}]}]}
+        now = datetime(2026, 12, 19, hour_utc, 0, tzinfo=timezone.utc)
+        return SimpleNamespace(db=self.db, cfg={}, http=SimpleNamespace(get_json=get_json), problems=[], now=now)
+
+    def snap(self, ticker, label, ask, at="2026-12-19T13:50:00+00:00"):
+        self.db.x("""INSERT INTO market_snapshots (fetched_at, category, series, ticker, market_date, label, yes_ask)
+                     VALUES (?,?,?,?,?,?,?)""", (at, "sports", "KXNCAAMBGAME", ticker, "2026-12-19", label, ask))
+        self.db.commit()
+
+    def test_logs_the_better_form_side_on_game_day_mornings(self):
+        self.snap("KXNCAAMBGAME-26DEC19UNCDUKE-DUKE", "Duke", 0.60)
+        self.snap("KXNCAAMBGAME-26DEC19UNCDUKE-UNC", "North Carolina", 0.42)
+        up = self.up()
+        self.assertEqual(college_form.record_practice(up)["logged"], 1, up.problems)
+        r = self.db.q("SELECT * FROM college_form_practice")[0]
+        self.assertEqual((r["ticker"].rsplit("-", 1)[1], r["price"], r["my_margin"], r["their_margin"]),
+                         ("DUKE", 0.6, 10.0, -10.0))
+        self.assertEqual(college_form.record_practice(up)["logged"], 0)   # once per market
+
+    def test_waits_for_mornings_and_skips_started_games(self):
+        self.snap("KXNCAAMBGAME-26DEC19UNCDUKE-DUKE", "Duke", 0.60)
+        self.assertEqual(college_form.record_practice(self.up(hour_utc=17)), {"later": 1})   # noon ET
+        self.assertEqual(college_form.record_practice(self.up(state="in"))["logged"], 0)
+
+
+class RecordRows(unittest.TestCase):
+    def test_rows_fold_last_with_their_verdict_and_plain_words(self):
+        from kweather.digest import (VERDICT_DAYS, _fold_practice, _practice_headline, _test_cards,
+                                     render_college_form_practice, render_ingame_half_practice)
+        g = {"ingame_half": {}, "college_form": {}}
+        keys = [k for k, _ in _test_cards()]
+        self.assertLess(keys.index("threes1"), keys.index("halves"))
+        self.assertEqual((VERDICT_DAYS["halves"], VERDICT_DAYS["form"]), ("Jan 9", "Jan 9"))
+        half = render_ingame_half_practice(g, {})
+        self.assertIn("Basketball second halves when ESPN&#x27;s chance beats the price, practice only", half)
+        self.assertIn("<h3>How it's measured</h3>", half)
+        self.assertEqual(_practice_headline("halves", g), "Starts with the next live game")
+        self.assertEqual(_practice_headline("form", g), "Starts tomorrow morning")
+        folded = _fold_practice(render_college_form_practice(g, {}), _practice_headline("form", g), "Jan 9")
+        self.assertIn("College basketball teams in better recent form <i class='vdue'>Verdict Jan 9</i>", folded)
+        for bad in ("BPI", "EV", "Elo", "—"):
+            self.assertNotIn(bad, half + folded)
+        g = {"ingame_half": {"logged": 3, "open": 1, "n": 2, "won": 1, "pnl": 0.25,
+                             "by": {"KXNBAGAME": {"n": 2, "won": 1, "pnl": 0.25, "open": 1}}}}
+        html = render_ingame_half_practice(g, {})
+        self.assertIn("3 picks saved since Dec 19. 1 not settled yet.", html)
+        self.assertIn("NBA<small>won 1 of 2 at 1 share</small>", html)
+        self.assertEqual(_practice_headline("halves", g), "2 finished · won 1 · +$0.25 total after fees at 1 share")

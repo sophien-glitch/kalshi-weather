@@ -635,6 +635,8 @@ class Updater:
         try:
             from .college_form import record as form_record
             self.counts["_college_games"] = form_record(self)
+            from .college_form import record_practice as form_practice
+            self.counts["_college_form_practice"] = form_practice(self)
         except Exception as e:
             self.problems.append(f"Couldn't save finished college games ({e})")
         self.tick("College results")
