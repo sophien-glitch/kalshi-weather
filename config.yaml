@@ -197,6 +197,10 @@ picks:
   min_contracts_available: 20  # skip prices with too little behind them
   started_keep_minutes: 30     # Dec 18 (her yes): a pick stays on Bet now this long after its game starts (study: 30 min); judged on its own Record row at 100 picks
   started_keep_cents: 3        # ...while Kalshi's price stays within this many cents of tip-off
+  close_line:                  # Dec 19 (her yes): NBA points Yes where the player's last 10 games average under
+    ratio: 1.3                 # 1.3x the line: 58 picks since Nov 20 won 28 vs 36 expected, -$4.44. 1 share + own Record row
+    games: 10
+    series: [KXNBAPTS]
   min_price_cents: 10          # skip cheap long shots: a study of 300,000+ Kalshi contracts found ones at 10c or less lose most of their stake on average
   weather_min_price_cents: 20  # weather only (Nov 28): the app's weather bets under 20c won 8% and lost money in the backtest
   max_price_cents: 97
