@@ -8,6 +8,8 @@ practice test), Fix (something that was wrong), Look (how the page shows things)
 """
 
 CHANGES = [
+    ("2026-12-19", "Test", "Record tracks NBA points No with the player's team at home vs away, every pick since "
+                           "Nov 20, 1 share. Judged at 100 each."),
     ("2026-12-19", "Rule", "NBA points Yes picks where the player's last 10 games average under 1.3 times the line "
                            "get 1 share and a Close to average flag. Their own row on Record."),
     ("2026-12-19", "Fix", "Thin-day and likely picks stay after the start under the same 30-minute, 3¢ rule, and "
