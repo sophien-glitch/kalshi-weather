@@ -8,6 +8,10 @@ practice test), Fix (something that was wrong), Look (how the page shows things)
 """
 
 CHANGES = [
+    ("2026-12-19", "Fix", "Thin-day and likely picks stay after the start under the same 30-minute, 3¢ rule, and "
+                          "count on its Record row."),
+    ("2026-12-19", "Fix", "In-game practice saves Kalshi's price for your player bets on Kalshi's twin listing."),
+    ("2026-12-19", "Test", "Five sure things ended at its verdict date: 6 finished, 4 won, −$0.93 at 1 share."),
     ("2026-12-18", "Rule", "A Bet now pick stays on Bet now for the first 30 minutes of its game while Kalshi's "
                            "price is within 3¢ of its last price before the game. Its own row on Record."),
     ("2026-12-18", "Fix", "In-game practice now saves app player picks and Kalshi's price for player stats. "

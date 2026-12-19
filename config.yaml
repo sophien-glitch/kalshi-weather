@@ -634,7 +634,8 @@ combos:
   # one combo of the five bets it rates likeliest (app chance >= min_prob, Kalshi price in range),
   # each from a different game that hasn't started, priced at the legs' prices multiplied
   # together, and grades it next to the same legs as single bets on the Record tab. Not on Bet now.
-  sure5: {enabled: true, legs: 5, min_prob: 0.90, min_price_cents: 85, max_price_cents: 97, after_et: "16:00"}
+  # Dec 19 (her yes): test ended at its verdict date: 6 finished, 4 won, -$0.93 at 1 share (singles -$0.87). Open ones still settle.
+  sure5: {enabled: false, legs: 5, min_prob: 0.90, min_price_cents: 85, max_price_cents: 97, after_et: "16:00"}
 
 # Your real bets. You place bets yourself on Kalshi; the app only grades them.
 bets:

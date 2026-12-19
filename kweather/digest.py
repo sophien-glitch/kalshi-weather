@@ -106,10 +106,12 @@ def gather(db, cfg):
     if keep:
         back = {(p["ticker"], p["side"]) for p in keep}
         earlier = [p for p in earlier if (p["ticker"], p["side"]) not in back]
-        picks = list(picks) + keep
+        picks = list(picks) + [p for p in keep if p["flagged"] == 1]
     lk = cfg["picks"].get("likely") or {}
     likely = db.q("""SELECT * FROM evaluations WHERE run_id=? AND flagged=2
                      ORDER BY prob DESC, ev_cents DESC LIMIT ?""", (rid, int(lk.get("show", 8))))
+    # Dec 19 fix: a likely pick kept after its start goes back with the likely picks.
+    likely = list(likely) + [p for p in keep if p["flagged"] == 2]
     near = db.q("""SELECT * FROM evaluations WHERE run_id=? AND flagged=0 AND ev_cents IS NOT NULL
                    AND category='weather' ORDER BY ev_cents DESC LIMIT ?""",
                 (rid, int(cfg["picks"]["near_misses_to_show"])))
