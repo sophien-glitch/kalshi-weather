@@ -238,6 +238,11 @@ def gather(db, cfg):
     except Exception:
         closek = {}
     try:
+        from . import home_away as _ha
+        homeaway = _ha.stats(db)
+    except Exception:
+        homeaway = {}
+    try:
         tennis = db.q("SELECT * FROM tennis_trials ORDER BY logged_at DESC")
     except Exception:
         tennis = []
@@ -278,7 +283,7 @@ def gather(db, cfg):
         kindt = kt_stats(db, cfg) if kt_enabled(cfg) else {}
     except Exception:
         kindt = {}
-    return {"kindt": kindt, "closing": closing_grade, "waitp": waitp, "hourlyp": hourlyp, "wxp": wxp, "newsrc": newsrc, "safer": safer, "sure5": sure5, "paused": paused, "proven": proven, "cut": cut, "cut_back": cut_back, "pinnacle": pin, "poly": poly, "ingame": ingame, "ingame_fav": ingame_fav, "reb_yes": reb_yes, "threes_one": threes_one, "startk": startk, "close": close, "closek": closek, "likely_winners": lwin, "sure_things": sure, "orders": orders, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
+    return {"kindt": kindt, "closing": closing_grade, "waitp": waitp, "hourlyp": hourlyp, "wxp": wxp, "newsrc": newsrc, "safer": safer, "sure5": sure5, "paused": paused, "proven": proven, "cut": cut, "cut_back": cut_back, "pinnacle": pin, "poly": poly, "ingame": ingame, "ingame_fav": ingame_fav, "reb_yes": reb_yes, "threes_one": threes_one, "startk": startk, "close": close, "closek": closek, "homeaway": homeaway, "likely_winners": lwin, "sure_things": sure, "orders": orders, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
             "results": results, "totals": totals, "open": open_n, "calibration": calibration(db),
             "bets": bets, "by_cat": by_cat, "by_kind": by_kind, "yes_props": yes_props, "kind_rows": kind_rows, "by_band": by_band, "my_combos": my_combos, "odds_meta": odds_meta,
             "closest": closest, "mine": mine, "waiting": waiting, "earlier": earlier, "starts": starts,
@@ -4129,6 +4134,32 @@ def render_close_line(g, cfg):
     return "".join(out)
 
 
+def render_home_away(g, cfg):
+    """Record (Dec 19, her yes): NBA points No split by whether the player's team is at home
+    (home_away.py), every logged pick since Nov 20, 1 share after the fee, judged at 100 each."""
+    from .learning import RULE_PICKS
+    from .home_away import NAME
+    d = g.get("homeaway") or {}
+    out = [f"<div class='lbl'>{E(NAME)}</div><div class='card'>"]
+    for k, title in (("home", "Player's team at home"), ("away", "Player's team away")):
+        x = d.get(k) or {}
+        n = int(x.get("n") or 0)
+        out.append(f"<div class='vrow'><span class='prm'><span class='prt'>{title}</span>")
+        if n:
+            out.append(f"<span class='prsub'>{n} of {RULE_PICKS} finished · won {x['won']} where the app expected "
+                       f"{x['exp']:.0f} · {_money(x['pnl'])} at 1 share after fees</span>")
+        else:
+            out.append("<span class='prsub'>None finished yet</span>")
+        if x.get("open"):
+            out.append(f"<span class='prsub'>{x['open']} not finished yet</span>")
+        out.append(f"</span>{_label_pill(_test_label(n, 21, x.get('pnl')))}</div>")
+    out.append("<p class='muted'>Every NBA points No pick the app has logged since Nov 20, Bet now or practice, split "
+               "by whether the player's team plays at home, 1 share after the fee. Across all player picks home or "
+               "away made no steady difference, so nothing on Bet now changes; this row checks whether the points No "
+               f"split holds. Each side is judged at {RULE_PICKS} finished picks.</p></div>")
+    return "".join(out)
+
+
 def render_come_back(g, cfg, today):
     """Practice section 1 (Dec 15): every group of picks kept off Bet now, with today's
     practice-only picks. Dec 16 (her ask): every kind shows, under a heading that says why it's
@@ -4548,6 +4579,10 @@ def render_practice(g, cfg):
         out.append(render_close_line(g, cfg))
     except Exception as e:
         print(f"  note: close-line row skipped: {type(e).__name__}")
+    try:
+        out.append(render_home_away(g, cfg))
+    except Exception as e:
+        print(f"  note: home and away row skipped: {type(e).__name__}")
     # 4. Ideas being tested, soonest verdict first; the experiments fold keeps its cards.
     tests = []
     for name, fn in _test_cards():
