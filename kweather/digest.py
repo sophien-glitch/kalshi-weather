@@ -1039,10 +1039,10 @@ def render_bets(b, cfg, part="all"):
     else:
         rate = f"{a['ahead'] / a['n']:.0%}" if a["n"] else "–"
         f, o = b["followed"], b["own"]
-        h.append(f"<div class='card'><p class='plain'><b>{a['ahead']} of {a['n']}</b> came out ahead ({rate}), "
+        h.append(f"<div class='card'><p class='plain'><b>{a['ahead']:,} of {a['n']:,}</b> came out ahead ({rate}), "
                  f"<b class='{'won' if a['pnl'] >= 0 else 'lost'}'>{_money(a['pnl'])}</b> after fees.</p>")
-        sides = [(f"App picks you bet ({f['ahead']} of {f['n']} came out ahead)", f["pnl"]) if f["n"] else None,
-                 (f"Your own bets ({o['ahead']} of {o['n']} came out ahead)", o["pnl"]) if o["n"] else None]
+        sides = [(f"App picks you bet ({f['ahead']:,} of {f['n']:,} came out ahead)", f["pnl"]) if f["n"] else None,
+                 (f"Your own bets ({o['ahead']:,} of {o['n']:,} came out ahead)", o["pnl"]) if o["n"] else None]
         sides = [s for s in sides if s]
         top = max([abs(v) for _, v in sides] + [0.01])
         if sides:
@@ -1445,7 +1445,7 @@ def render_by_kind(kinds):
         cls = _gl(k["pnl"])
         won = "–" if k["win_rate"] is None else f"{k['win_rate']:.0%}"
         paid = "–" if k["avg_price"] is None else _c(k["avg_price"])
-        h.append(f"<tr><td>{name}</td><td class='r'>{k['n']}</td>"
+        h.append(f"<tr><td>{name}</td><td class='r'>{k['n']:,}</td>"
                  f"<td class='r'>{won} / {paid}</td>"
                  f"<td class='r'><b class='{cls}'>{_money(k['pnl'])}</b></td></tr>")
     h.append("</table><p class='muted'>Won / price compares how often a type's shares paid out with "
@@ -2184,7 +2184,7 @@ def kind_record_words(st):
         tail = RULE_WORDS.get(lab, "")
     # Dec 16: football kinds count their last 6 game weeks; a share that rounds to zero reads "even so far".
     span = _span_words(st)
-    return (f"Its kind so far ({st['name']}, {span}): won {st['won']} of {st['n']}, "
+    return (f"Its kind so far ({st['name']}, {span}): won {st['won']:,} of {st['n']:,}, "
             f"{_sc_even(st['avg_cents'], 'a share')}. {tail}").strip()
 
 
@@ -2594,7 +2594,7 @@ def _own_by_price(b):
         return ""
     h = ["<h3>Your own bets by price paid</h3><div class='split'>"]
     for name, t in rows:
-        h.append(f"<div><span>{name} ({t['ahead']} of {t['n']} came out ahead)</span>"
+        h.append(f"<div><span>{name} ({t['ahead']:,} of {t['n']:,} came out ahead)</span>"
                  f"<b class='{'won' if t['pnl'] >= 0 else 'lost'}'>{_money(t['pnl'])}</b></div>")
     h.append("</div><p class='muted'>Kalshi's fee takes a bigger share of cheaper bets: about 4¢ of "
              "every dollar at 50¢, and about 1¢ at 90¢.</p>")
@@ -2667,15 +2667,15 @@ def _record_mine(g, cfg):
         return ""
     out = ["<div class='card'>"
            f"<p class='plain'>You bet <b>{len(took)}</b> of the app's <b>{len(fin)}</b> finished picks."
-           + (f" Some you bet more than once, so that's <b>{f['n']}</b> bets." if f.get("n", 0) > len(took)
+           + (f" Some you bet more than once, so that's <b>{f['n']:,}</b> bets." if f.get("n", 0) > len(took)
               else "") + "</p>"]
     if f.get("n") or o.get("n"):
         out.append("<div class='split'>")
         if f.get("n"):
-            out.append(f"<div><span>App picks you bet ({f['ahead']} of {f['n']} came out ahead)</span>"
+            out.append(f"<div><span>App picks you bet ({f['ahead']:,} of {f['n']:,} came out ahead)</span>"
                        f"<b class='{'won' if f['pnl'] >= 0 else 'lost'}'>{_money(f['pnl'])}</b></div>")
         if o.get("n"):
-            out.append(f"<div><span>Your own bets ({o['ahead']} of {o['n']} came out ahead)</span>"
+            out.append(f"<div><span>Your own bets ({o['ahead']:,} of {o['n']:,} came out ahead)</span>"
                        f"<b class='{'won' if o['pnl'] >= 0 else 'lost'}'>{_money(o['pnl'])}</b></div>")
         out.append("</div>")
         out.append(_own_by_price(b))
@@ -2740,7 +2740,7 @@ def render_open_practice(g, cfg, today):
         # Dec 16 (her ask: no fold inside a fold): each kind is a heading inside the one section.
         parts.append(f"<div class='lbl2'>{E(k)} · {len(by[k])}</div><div class='card list'>"
                      + "".join(rows) + "</div>")
-    return (f"<details class='more openp' id='openprac'><summary>Open practice picks · {len(op)}</summary>"
+    return (f"<details class='more openp' id='openprac'><summary>Open practice picks · {len(op):,}</summary>"
             "<p class='muted'>Practice-only picks still to play, by kind. Logged and graded at 1 share; nothing to "
             "buy. Up or down is how far Kalshi's price has moved since the pick was logged.</p>"
             + "".join(parts) + "</details>")
@@ -2827,7 +2827,7 @@ def render_vs_kalshi(g):
         d = vm[cat]
         bits = []
         if d.get("n"):
-            bits.append(f"won {d['win_rate']:.0%} of {d['n']} when Kalshi's price said {d['kalshi_said']:.0%}")
+            bits.append(f"won {d['win_rate']:.0%} of {d['n']:,} when Kalshi's price said {d['kalshi_said']:.0%}")
         if d.get("moves_n"):
             mv = d["move_cents"]
             bits.append("price hasn't moved after picks so far" if round(mv or 0, 1) == 0
@@ -2870,7 +2870,7 @@ def render_closing(g):
         d = cg[k]
         verdict, cls = closing_verdict(d)
         h.append(f"<div><span><b>{E(d['name'])}</b><br><span class='muted'>beat the close {d['beat']} of "
-                 f"{d['n']}, {_move_words(d['cents'])}</span></span><b class='{cls}'>{E(verdict)}</b></div>")
+                 f"{d['n']:,}, {_move_words(d['cents'])}</span></span><b class='{cls}'>{E(verdict)}</b></div>")
     h.append("</div><p class='muted'>The app checks at each update (hourly, every half hour 7 to 11 PM ET), so its last look can be up to an hour "
              "before the start. About 25 picks of a kind before this means much.</p>")
     return "".join(h)
@@ -2912,7 +2912,7 @@ def shares_words(n, exact):
 
 
 def _record_row(name, w, n, pnl, verdict, pill_cls, rec=None):
-    recent = (f" · last 3 weeks {_sc(rec['avg_cents'])} a share over {rec['n']}"
+    recent = (f" · last 3 weeks {_sc(rec['avg_cents'])} a share over {rec['n']:,}"
               if rec and rec.get("n") else "")
     return (f"<div class='vrow'><span class='prm'><span class='prt'>{E(name)}</span>"
             f"<span class='prsub'>won {w} of {n}, practice {_money(pnl or 0)}{E(recent)}</span></span>"
@@ -3002,7 +3002,7 @@ def render_cut_practice(g, cfg):
         span = _day_span(d)
         tag = _label_pill(_test_label(d["n"], span, d["pnl"], back=k in back))
         out.append(f"<div class='vrow'><span class='prm'><span class='prt'>{E(d['name'])} {E(k[1].title())}</span>"
-                   f"<span class='prsub'>Won {d['won']} of {d['n']} ({d['win_rate'] * 100:.0f}%) · needs "
+                   f"<span class='prsub'>Won {d['won']:,} of {d['n']:,} ({d['win_rate'] * 100:.0f}%) · needs "
                    f"{d['break_even'] * 100:.0f}% to break even · {span} day{'s' if span != 1 else ''}"
                    + (f" · {d['open']} waiting" if d["open"] else "") + "</span></span>"
                    f"<span class='prr'>{tag}<span class='prsub'><b class='{_gl(d['pnl'])}'>{_money(d['pnl'])}</b> total</span></span></div>")
@@ -3042,20 +3042,20 @@ def render_waiting_practice(g, cfg):
         return "".join(out)
     out.append("<div class='list'>")
     out.append(f"<div class='vrow'><span class='prm'><span class='prt'>Buy at the price</span>"
-               f"<span class='prsub'>All {n}: won {d['now_won']}</span></span>"
+               f"<span class='prsub'>All {n:,}: won {d['now_won']:,}</span></span>"
                f"<span class='prr'><b class='{'won' if d['now_pnl'] >= 0 else 'lost'}'>{_money(d['now_pnl'])}</b>"
                "<span class='prsub'>total</span></span></div>")
     for key, name in (("any", "Any trade"), ("through", "Traded through")):
         x = d[key]
         f = x["filled"]
-        sub = (f"Filled {f} of {n}, won {x['won']}. Same picks bought at the price: {_money(x['now_pnl'])}"
-               if f else f"Filled 0 of {n}")
+        sub = (f"Filled {f} of {n}, won {x['won']:,}. Same picks bought at the price: {_money(x['now_pnl'])}"
+               if f else f"Filled 0 of {n:,}")
         out.append(f"<div class='vrow'><span class='prm'><span class='prt'>Waiting order, {name.lower()}</span>"
                    f"<span class='prsub'>{E(sub)}</span></span>"
                    f"<span class='prr'><b class='{'won' if x['pnl'] >= 0 else 'lost'}'>{_money(x['pnl'])}</b>"
                    "<span class='prsub'>total</span></span></div>")
     span = _day_span(d)
-    out.append(f"</div><p class='muted'>{n} finished pick{'s' if n != 1 else ''} over {span} "
+    out.append(f"</div><p class='muted'>{n:,} finished pick{'s' if n != 1 else ''} over {span} "
                f"day{'s' if span != 1 else ''}" + (f" · {d['open']} waiting" if d.get("open") else "")
                + ".</p></div>")
     return "".join(out)
@@ -3086,7 +3086,7 @@ def render_hourly_practice(g, cfg):
         name = f"Yes {round(lo * 100)} to {round(min(hi, 1) * 100)}¢"
         fav = "buy Yes" if lo >= 0.5 else ("buy No" if hi <= 0.5 else "buy the side over 50¢")
         out.append(f"<div class='vrow'><span class='prm'><span class='prt'>{E(name)}, {E(fav)}</span>"
-                   f"<span class='prsub'>Won {b['won']} of {b['n']} · {_sc_even(b['pnl'] / b['n'] * 100, 'a share')}</span></span>"
+                   f"<span class='prsub'>Won {b['won']:,} of {b['n']:,} · {_sc_even(b['pnl'] / b['n'] * 100, 'a share')}</span></span>"
                    f"<span class='prr'><b class='{'won' if b['pnl'] >= 0 else 'lost'}'>{_money(b['pnl'])}</b>"
                    "<span class='prsub'>total</span></span></div>")
     span = _day_span(d)
@@ -3123,7 +3123,7 @@ def render_wx_practice(g, cfg):
     for (label, hour), b in sorted(groups.items(), key=lambda kv: (kv[0][0].startswith("Kalshi"), kv[0])):
         when = "8 AM" if hour == 8 else ("noon" if hour == 12 else f"{hour}:00")
         out.append(f"<div class='vrow'><span class='prm'><span class='prt'>{E(label)} · {when}</span>"
-                   f"<span class='prsub'>Won {b['won']} of {b['n']} · {_sc_even(b['pnl'] / b['n'] * 100, 'a share')}</span></span>"
+                   f"<span class='prsub'>Won {b['won']:,} of {b['n']:,} · {_sc_even(b['pnl'] / b['n'] * 100, 'a share')}</span></span>"
                    f"<span class='prr'><b class='{'won' if b['pnl'] >= 0 else 'lost'}'>{_money(b['pnl'])}</b>"
                    "<span class='prsub'>total</span></span></div>")
     out.append(f"</div><p class='muted'>Over {d.get('days') or 0} day{'s' if d.get('days') != 1 else ''}"
@@ -3154,7 +3154,7 @@ def render_safer_practice(g, cfg):
     for name, won, pnl in (("App's line", d["pick_won"], d["pick_pnl"]),
                            ("Next safer line", d["safer_won"], d["safer_pnl"])):
         out.append(f"<div class='vrow'><span class='prm'><span class='prt'>{name}</span>"
-                   f"<span class='prsub'>Won {won} of {n} ({won / n * 100:.0f}%)</span></span>"
+                   f"<span class='prsub'>Won {won:,} of {n:,} ({won / n * 100:.0f}%)</span></span>"
                    f"<span class='prr'><b class='{'won' if pnl >= 0 else 'lost'}'>{_money(pnl)}</b>"
                    "<span class='prsub'>total</span></span></div>")
     out.append(f"</div><p class='muted'>{n} finished pair{'s' if n != 1 else ''} over {span} "
@@ -3213,7 +3213,7 @@ def render_sure5_practice(g, cfg):
     sn, spnl = d.get("singles_n") or 0, d.get("singles_pnl") or 0
     out.append("<div class='list'>")
     out.append(f"<div class='vrow'><span class='prm'><span class='prt'>As one combo</span>"
-               f"<span class='prsub'>All five won on {won} of {n} day{'s' if n != 1 else ''}</span></span>"
+               f"<span class='prsub'>All five won on {won:,} of {n:,} day{'s' if n != 1 else ''}</span></span>"
                f"<span class='prr'><b class='{'won' if pnl >= 0 else 'lost'}'>{_money(pnl)}</b>"
                f"<span class='prsub'>{_per_dollar(pnl, d.get('cost') or 0)}</span></span></div>")
     if sn:
@@ -3252,7 +3252,7 @@ def render_pinnacle_practice(g, cfg):
         span = days_tracked(d)
         tag = _label_pill(_test_label(d["n"], span, d["pnl"]))
         out.append(f"<div class='vrow'><span class='prm'><span class='prt'>{E(lg)}</span>"
-                   f"<span class='prsub'>Won {d['won']} of {d['n']} ({d['win_rate'] * 100:.0f}%) · needs "
+                   f"<span class='prsub'>Won {d['won']:,} of {d['n']:,} ({d['win_rate'] * 100:.0f}%) · needs "
                    f"{d['break_even'] * 100:.0f}% to break even · {span} day{'s' if span != 1 else ''}"
                    + (f" · {d['open']} waiting" if d["open"] else "") + "</span></span>"
                    f"<span class='prr'>{tag}<span class='prsub'><b class='{_gl(d['pnl'])}'>{_money(d['pnl'])}</b> total</span></span></div>")
@@ -3283,9 +3283,9 @@ def render_ingame_practice(g, cfg):
         names = {"prop": "Player stats", "winner": "Game winners"}
         for k, x in sorted((d.get("by_kind") or {}).items()):
             if x["n"]:
-                out.append(f"<div><span>{E(names.get(k, k))}<small>won {x['w']} of {x['n']} graded at 1 share</small></span>"
+                out.append(f"<div><span>{E(names.get(k, k))}<small>won {x['w']:,} of {x['n']:,} graded at 1 share</small></span>"
                            f"{_prac_money(x['pnl'])}</div>")
-        out.append(f"<div><span><b>All</b><small>won {d['w']} of {d['n']} graded</small></span>"
+        out.append(f"<div><span><b>All</b><small>won {d['w']:,} of {d['n']:,} graded</small></span>"
                    f"{_prac_money(d['pnl'])}</div></div>")
     if d.get("waiting"):
         out.append(f"<p class='muted'>{d['waiting']} more would have been bought and are waiting to settle.</p>")
@@ -3382,9 +3382,9 @@ def render_ingame_fav_practice(g, cfg):
         out.append("<div class='nums'>")
         for k, x in sorted((d.get("by") or {}).items()):
             if x["n"]:
-                out.append(f"<div><span>{E(names.get(k, k))}<small>won {x['won']} of {x['n']} at 1 share</small></span>"
+                out.append(f"<div><span>{E(names.get(k, k))}<small>won {x['won']:,} of {x['n']:,} at 1 share</small></span>"
                            f"{_prac_money(x['pnl'])}</div>")
-        out.append(f"<div><span><b>All</b><small>won {d['won']} of {d['n']} at 1 share</small></span>"
+        out.append(f"<div><span><b>All</b><small>won {d['won']:,} of {d['n']:,} at 1 share</small></span>"
                    f"{_prac_money(d['pnl'])}</div></div>")
     out.append("</div>")
     return "".join(out)
@@ -3399,7 +3399,7 @@ def _count_card(name, intro, d, empty):
         return "".join(out)
     out.append(f"<p class='muted'>{_pl(d['logged'], 'pick')} counted so far. {d['open']} not settled yet.</p>")
     if d.get("n"):
-        out.append(f"<div class='nums'><div><span><b>All</b><small>won {d['won']} of {d['n']} at 1 share</small></span>"
+        out.append(f"<div class='nums'><div><span><b>All</b><small>won {d['won']:,} of {d['n']:,} at 1 share</small></span>"
                    f"{_prac_money(d['pnl'])}</div></div>")
     out.append("</div>")
     return "".join(out)
@@ -3468,7 +3468,7 @@ def render_polymarket_practice(g, cfg):
                 continue
             pnl = x.get("pnl") or 0
             out.append(f"<div class='vrow'><span class='prm'><span class='prt'>{E(label)}</span>"
-                       f"<span class='prsub'>Won {x.get('won') or 0} of {x.get('n') or 0}"
+                       f"<span class='prsub'>Won {(x.get('won') or 0):,} of {(x.get('n') or 0):,}"
                        + (f" · {x['open']} waiting" if x.get("open") else "") + "</span></span>"
                        f"<span class='prr'><b class='{'won' if pnl >= 0 else 'lost'}'>{_money(pnl)}</b></span></div>")
         out.append("</div>")
@@ -3523,7 +3523,7 @@ def render_new_sources_practice(g, cfg):
             shown += 1
             pnl = x.get("pnl") or 0
             out.append(f"<div class='vrow'><span class='prm'><span class='prt'>{E(label)}</span>"
-                       f"<span class='prsub'>Won {x.get('won') or 0} of {x.get('n') or 0}"
+                       f"<span class='prsub'>Won {(x.get('won') or 0):,} of {(x.get('n') or 0):,}"
                        + (f" · {x['open']} waiting" if x.get("open") else "") + "</span></span>"
                        f"<span class='prr'><b class='{'won' if pnl >= 0 else 'lost'}'>{_money(pnl)}</b></span></div>")
         if not shown:
@@ -3545,7 +3545,7 @@ def render_new_sources_practice(g, cfg):
     lean = a.get("lean") or {}
     if lean.get("n"):
         out.append(f"<p class='plain'>When the note leaned warmer or cooler than the computers and the favorite "
-                   f"missed, the lean pointed the right way {lean.get('right') or 0} of {lean['n']} times.</p>")
+                   f"missed, the lean pointed the right way {lean.get('right') or 0} of {lean['n']:,} times.</p>")
     out.append("</div>")
     return "".join(out)
 
@@ -3597,7 +3597,7 @@ def render_kind_tests_practice(g, cfg):
                 continue
             shown += 1
             out.append(f"<div class='vrow'><span class='prm'><span class='prt'>{E(label)}</span>"
-                       f"<span class='prsub'>Won {x.get('won') or 0} of {x.get('n') or 0}"
+                       f"<span class='prsub'>Won {(x.get('won') or 0):,} of {(x.get('n') or 0):,}"
                        + (f" · {x['open']} waiting" if x.get("open") else "") + "</span></span>"
                        f"<span class='prr'>{_prac_money(x.get('pnl'))}</span></div>")
         if not shown:
@@ -3641,7 +3641,7 @@ def _practice_headline(name, g):
         d = g.get("safer") or {}
         n = d.get("n") or 0
         if n:
-            return (f"{n} finished pairs · safer line {_money(d.get('safer_pnl'))}, "
+            return (f"{n:,} finished pairs · safer line {_money(d.get('safer_pnl'))}, "
                     f"app's line {_money(d.get('pick_pnl'))} total")
         pnl = 0
     elif name == "waiting":
@@ -3649,7 +3649,7 @@ def _practice_headline(name, g):
         n = d.get("n") or 0
         if n:
             x = d.get("through") or {}
-            return (f"{n} finished · waiting order (traded-through count) {_money(x.get('pnl'))}, "
+            return (f"{n:,} finished · waiting order (traded-through count) {_money(x.get('pnl'))}, "
                     f"buying at the price {_money(d.get('now_pnl'))} total")
         pnl = 0
     elif name == "hourly":
@@ -3671,7 +3671,7 @@ def _practice_headline(name, g):
         if not n and d.get("snaps"):
             return f"Watching · {_pl(d['markets'], 'market')} checked {_pl(d['snaps'], 'time')}, none graded yet"
         if n:
-            return (f"{n} graded · {_money_word(pnl)} at 1 share · {_pl(d.get('markets') or 0, 'market')} checked "
+            return (f"{n:,} graded · {_money_word(pnl)} at 1 share · {_pl(d.get('markets') or 0, 'market')} checked "
                     f"{_pl(d.get('snaps') or 0, 'time')}")
     elif name == "ingamefav":
         d = g.get("ingame_fav") or {}
@@ -3679,7 +3679,7 @@ def _practice_headline(name, g):
         if not n:
             return (f"Saving · {_pl(d['logged'], 'pick')} saved, none settled yet" if d.get("logged")
                     else "Starts with the next live game")
-        return f"{n} finished · won {d['won']} · {_money_word(pnl)} at 1 share"
+        return f"{n:,} finished · won {d['won']:,} · {_money_word(pnl)} at 1 share"
     elif name in ("halves", "form"):
         d = g.get("ingame_half" if name == "halves" else "college_form") or {}
         n, pnl = d.get("n") or 0, d.get("pnl") or 0
@@ -3693,20 +3693,20 @@ def _practice_headline(name, g):
         if not n:
             return (f"Counting · {_pl(d['logged'], 'pick')} counted, none settled yet" if d.get("logged")
                     else "Starts with the next pick in that price band")
-        return f"{n} finished · won {d['won']} · {_money_word(pnl)} at 1 share"
+        return f"{n:,} finished · won {d['won']:,} · {_money_word(pnl)} at 1 share"
     elif name == "threes1":
         d = g.get("threes_one") or {}
         n, pnl = d.get("n") or 0, d.get("pnl") or 0
         if not n:
             return (f"Counting · {_pl(d['logged'], 'pick')} counted, none settled yet" if d.get("logged")
                     else "Starts with the next threes Yes pick on the 1+ line")
-        return f"{n} finished · won {d['won']} · {_money_word(pnl)} at 1 share"
+        return f"{n:,} finished · won {d['won']:,} · {_money_word(pnl)} at 1 share"
     elif name == "polymarket":
         d = g.get("poly") or {}
         hi, rest = d.get("higher") or {}, [d.get(k) or {} for k in ("lower", "thin", "none")]
         n = (hi.get("n") or 0) + sum(x.get("n") or 0 for x in rest)
         if n:
-            return (f"{n} finished · Polymarket higher {_money(hi.get('pnl'))}, "
+            return (f"{n:,} finished · Polymarket higher {_money(hi.get('pnl'))}, "
                     f"the rest {_money(sum(x.get('pnl') or 0 for x in rest))}")
         pnl = 0
     elif name == "newsrc":
@@ -3727,7 +3727,7 @@ def _practice_headline(name, g):
         return ""
     if not n:
         return "Nothing finished yet"
-    return f"{n} finished · {_money_word(pnl)}"
+    return f"{n:,} finished · {_money_word(pnl)}"
 
 
 def _fold_practice(html, line, due=None):
@@ -3788,7 +3788,7 @@ def render_learning(g):
         else:
             badge, what = "Would add", "back to Bet now"
         rows.append(f"<div class='vrow'><span class='prm'><span class='prt'>{E(m['name'])} {what}</span>"
-                    f"<span class='prsub'>Won {m['won']} of {m['n']} in {v['window']} days, "
+                    f"<span class='prsub'>Won {m['won']:,} of {m['n']:,} in {v['window']:,} days, "
                     f"{_cents_word(m['avg_cents'])} a share after fees</span></span>"
                     f"<span class='prr'><span class='{'lost' if m['action'] == 'off' else 'won'}'>{badge}</span>"
                     "</span></div>")
@@ -3798,7 +3798,7 @@ def render_learning(g):
         rows.append(f"<div class='vrow'><span class='prm'><span class='prt'>{E(b['name'])}: wants "
                     f"{b['bar_cents']:.0f}¢ more edge</span><span class='prsub'>Its picks said "
                     f"{_cents_word(b['ev_cents'])} a share, made {_cents_word(b['avg_cents'])} "
-                    f"({b['n']} picks)</span></span><span class='prr'><span class='muted'>Would raise bar · watching</span></span></div>")
+                    f"({b['n']:,} picks)</span></span><span class='prr'><span class='muted'>Would raise bar · watching</span></span></div>")
     hide = would_hide(v, g.get("picks"))
     if hide:
         rows.append(f"<p class='plain'>Right now the higher bar would hide {hide} of the picks on Bet now. "
@@ -3811,8 +3811,8 @@ def render_learning(g):
         for x in graded_rows:
             verb = "move" if x["action"] == "off" else "bring back"
             rows.append(f"<div class='vrow'><span class='prm'><span class='prt'>{E(x['name'])} "
-                        f"(said {verb} {E(nice_day(x['first']))})</span><span class='prsub'>Won {x['won']} of "
-                        f"{x['n']} since</span></span><span class='prr'><span class='{'won' if x['pnl'] >= 0 else 'lost'}'>"
+                        f"(said {verb} {E(nice_day(x['first']))})</span><span class='prsub'>Won {x['won']:,} of "
+                        f"{x['n']:,} since</span></span><span class='prr'><span class='{'won' if x['pnl'] >= 0 else 'lost'}'>"
                         f"{_cents_word(x['avg_cents'])} a share</span></span></div>")
     return ("<details class='fold2'><summary><b>What the app learned · watching</b><span>What it would change "
             "from its own practice picks. Bet now stays as it is for now.</span></summary><div class='card list'>"
@@ -4139,7 +4139,7 @@ def render_kinds_on_bet_now(g, cfg, today=None):
     def extra(k, st):
         ko = st.get("kept_off")
         if ko and ko.get("n"):
-            return (f"<span class='prsub'>Not counted here: {ko['n']} of its picks kept off Bet now by a "
+            return (f"<span class='prsub'>Not counted here: {ko['n']:,} of its picks kept off Bet now by a "
                     f"practice rule ({_stat_words(ko)}).</span>")
         return ""
     body = _grouped(list(kinds.items()), ("call", "ahead", "close", "short"), True, today,
@@ -4161,7 +4161,7 @@ def render_started_keep(g, cfg):
     out = [f"<div class='lbl'>{E(NAME)}</div><div class='card'>"
            f"<div class='vrow'><span class='prm'><span class='prt'>Kept up to {mins} minutes in</span>"]
     if n:
-        out.append(f"<span class='prsub'>{n} of {RULE_PICKS} finished · won {d['won']} where the app expected "
+        out.append(f"<span class='prsub'>{n:,} of {RULE_PICKS} finished · won {d['won']:,} where the app expected "
                    f"{d['exp']:.0f} · {_money(d['pnl'])} at 1 share after fees</span>")
     elif d.get("logged"):
         out.append(f"<span class='prsub'>{_pl(d['logged'], 'pick')} shown after the start, none finished yet</span>")
@@ -4196,7 +4196,7 @@ def render_close_line(g, cfg):
     out = [f"<div class='lbl'>{E(NAME)}</div><div class='card'>"
            f"<div class='vrow'><span class='prm'><span class='prt'>Average under {_close_ratio(cfg):g} times the line</span>"]
     if n:
-        out.append(f"<span class='prsub'>{n} of {RULE_PICKS} finished · won {d['won']} where the app expected "
+        out.append(f"<span class='prsub'>{n:,} of {RULE_PICKS} finished · won {d['won']:,} where the app expected "
                    f"{d['exp']:.0f} · {_money(d['pnl'])} at 1 share after fees</span>")
     else:
         out.append("<span class='prsub'>None finished yet</span>")
@@ -4223,7 +4223,7 @@ def render_home_away(g, cfg):
         n = int(x.get("n") or 0)
         out.append(f"<div class='vrow'><span class='prm'><span class='prt'>{title}</span>")
         if n:
-            out.append(f"<span class='prsub'>{n} of {RULE_PICKS} finished · won {x['won']} where the app expected "
+            out.append(f"<span class='prsub'>{n:,} of {RULE_PICKS} finished · won {x['won']:,} where the app expected "
                        f"{x['exp']:.0f} · {_money(x['pnl'])} at 1 share after fees</span>")
         else:
             out.append("<span class='prsub'>None finished yet</span>")
@@ -4270,7 +4270,7 @@ def render_lately(g, cfg, today):
             # Dec 16 (her screenshot): "won 4 of 5", and the amount in green or red like the rest of Record.
             if not st or not st.get("n"):
                 return "<td class='muted'>–</td>"
-            return f"<td><small>won {st['won']} of {st['n']}</small>{_prac_money(st['pnl'])}</td>"
+            return f"<td><small>won {st['won']:,} of {st['n']:,}</small>{_prac_money(st['pnl'])}</td>"
 
         def tr(name, d, cls=""):
             return f"<tr{cls}><th>{E(name)}</th>{cell(d['last'])}{cell(d['week'])}</tr>"
@@ -4296,7 +4296,7 @@ def render_lately(g, cfg, today):
             pc = round(w["price_cents"])
             lost = w["n"] - w["won"]
             why = (f"<p class='plain'><b>Why winning most can still lose</b><br><span class='muted'>{E(k)} won "
-                   f"{w['won']} of {w['n']} in the last 7 days but lost {E(_money(w['pnl'])[1:])}. Those picks cost "
+                   f"{w['won']:,} of {w['n']:,} in the last 7 days but lost {E(_money(w['pnl'])[1:])}. Those picks cost "
                    f"about {pc}¢ a share, so each win made about {100 - pc}¢ and each loss cost about {pc}¢, "
                    f"before the fee. The {_pl(lost, 'loss', 'losses')} outweighed the {_pl(w['won'], 'win')}."
                    "</span></p>")
@@ -4693,7 +4693,7 @@ def render_practice(g, cfg):
     math = [render_closing(g)]
     if t["n"]:
         pnl = (t["pnl"] or 0) / stake if stake else 0
-        math.append(f"<p class='plain'>Of <b>{t['n']}</b> finished picks, <b>{t['w']}</b> won. At 1 share "
+        math.append(f"<p class='plain'>Of <b>{t['n']:,}</b> finished picks, <b>{t['w']:,}</b> won. At 1 share "
                     f"each, the app would be <b class='{_gl(pnl)}'>{'up' if pnl >= 0 else 'down'} ${abs(pnl):.2f}</b> "
                     "after fees, all-time.</p>")
         if len(g["by_cat"]) > 1:
@@ -4701,7 +4701,7 @@ def render_practice(g, cfg):
             for c in g["by_cat"]:
                 v = (c["pnl"] or 0) / stake if stake else 0
                 math.append(f"<div><span>{E(CATEGORY_NAMES.get(c['category'], c['category'] or ''))}: "
-                            f"won {c['w']} of {c['n']}</span>{_prac_money(v)}</div>")
+                            f"won {c['w']:,} of {c['n']:,}</span>{_prac_money(v)}</div>")
             math.append("</div><p class='muted'>Likely, small gain picks have their own row, so a sport's row "
                         "here leaves them out.</p>")
         if g.get("by_band"):
@@ -4709,7 +4709,7 @@ def render_practice(g, cfg):
             for bb in g["by_band"]:
                 v = (bb["pnl"] or 0) / stake if stake else 0
                 rate = bb["w"] / bb["n"] if bb["n"] else 0
-                math.append(f"<div><span>App said {BANDS[bb['band']].lower()}: won {bb['w']} of {bb['n']} "
+                math.append(f"<div><span>App said {BANDS[bb['band']].lower()}: won {bb['w']:,} of {bb['n']:,} "
                             f"({rate:.0%})</span>{_prac_money(v)}</div>")
             math.append("</div><p class='muted'>If the app is honest, picks it gives 80% or more should win "
                         "about 8 or 9 times in 10.</p>")
@@ -4750,7 +4750,7 @@ def render_closing_games(g):
     else:
         verdict = "No clear edge"
     return (f"<h3>Game picks: closing price check</h3><p class='plain'>Kalshi's price moved toward the "
-            f"app's game picks before the start in <b>{d['beat']} of {d['n']}</b>, "
+            f"app's game picks before the start in <b>{d['beat']:,} of {d['n']:,}</b>, "
             f"{_move_words(d['cents'])}: <b>{E(verdict)}</b>.</p><p class='muted'>About 25 game picks before this means much. "
             "It shows up long before wins and losses settle down.</p>")
 
@@ -4824,7 +4824,7 @@ def render_longshot(g):
     if s["done"]:
         pnl = s["pnl"]
         word = "up" if pnl >= 0 else "down"
-        out.append(f"<p class='plain'>Won <b>{s['won']} of {s['done']}</b>, {word} "
+        out.append(f"<p class='plain'>Won <b>{s['won']:,} of {s['done']:,}</b>, {word} "
                    f"<b class='{'won' if pnl >= 0 else 'lost'}'>${abs(pnl):.2f}</b> after fees"
                    + (f". Worst single loss {_money(s['worst'])}" if s["worst"] < 0 else "")
                    + f". {s['logged'] - s['done']} still waiting.</p>")
@@ -4847,7 +4847,7 @@ def render_tennis(g):
         w = sum(1 for r in done if r["result"] == "won")
         pnl = sum(r["pnl_dollars"] or 0 for r in done)
         word = "up" if pnl >= 0 else "down"
-        out.append(f"<p class='plain'>Won <b>{w} of {len(done)}</b>, {word} "
+        out.append(f"<p class='plain'>Won <b>{w:,} of {len(done):,}</b>, {word} "
                    f"<b class='{'won' if pnl >= 0 else 'lost'}'>${abs(pnl):.2f}</b> after fees. "
                    "It takes dozens of these before the record means much.</p>")
     out.append("<table>")
@@ -4877,7 +4877,7 @@ def render_tennis_gaps(g):
         w = sum(1 for r in done if r["result"] == "won")
         pnl = sum(r["pnl_dollars"] or 0 for r in done)
         word = "up" if pnl >= 0 else "down"
-        out.append(f"<p class='plain'>Won <b>{w} of {len(done)}</b>, {word} "
+        out.append(f"<p class='plain'>Won <b>{w:,} of {len(done):,}</b>, {word} "
                    f"<b class='{'won' if pnl >= 0 else 'lost'}'>${abs(pnl):.2f}</b> after fees.</p>")
     out.append("<table>")
     for r in rows[:6]:
@@ -5291,7 +5291,7 @@ def render_picks(g, cfg, today):
     if g.get("paused"):
         ps = sorted(g["paused"].values(), key=lambda d: d["name"])
         names = " and ".join(f"{d['name']} No" for d in ps)
-        stats = "; ".join(f"{d['name']}: {d['n']} bets, {'no price move on average so far' if round(d['cents'] or 0, 1) == 0 else 'price moved ' + _move_words(d['cents'])}, "
+        stats = "; ".join(f"{d['name']}: {d['n']:,} bets, {'no price move on average so far' if round(d['cents'] or 0, 1) == 0 else 'price moved ' + _move_words(d['cents'])}, "
                           f"{_money(d['pnl'])} at 1 share" for d in ps)
         # Dec 8: this used to be a big warning above the picks, but it needs nothing from her.
         rules.append(f"<p class='muted'><b>Paused for now</b>: thin-day picks on {E(names)} are practice only. "
@@ -5906,7 +5906,7 @@ def render_text(g, cfg):
         lines.append("No picks right now.")
     t = g["totals"]
     if t["n"]:
-        lines.append(f"Practice tracker: {t['w']} of {t['n']} won, ${t['pnl'] or 0:+.2f} after fees.")
+        lines.append(f"Practice tracker: {t['w']:,} of {t['n']:,} won, ${t['pnl'] or 0:+.2f} after fees.")
     b = g.get("bets")
     if b and b["all"]["n"]:
         lines.append(f"Your bets: {b['all']['ahead']} of {b['all']['n']} came out ahead, "

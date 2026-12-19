@@ -8,6 +8,9 @@ practice test), Fix (something that was wrong), Look (how the page shows things)
 """
 
 CHANGES = [
+    ("2026-12-19", "Fix", "NBA odds are read at noon, 3, 6 and 9 PM, so noon picks no longer leave Bet now for an "
+                          "hour before the next read."),
+    ("2026-12-19", "Look", "Big counts on Record get commas, like 1,483."),
     ("2026-12-19", "Test", "Basketball second halves when ESPN's chance beats Kalshi's price by 5+ points after the "
                            "fee: every live game, 1 share. Verdict Jan 9."),
     ("2026-12-19", "Test", "College basketball teams in better recent form (last 10 games' average margin 5+ points "
