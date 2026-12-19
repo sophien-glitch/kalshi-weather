@@ -65,7 +65,7 @@ def _summary(db, cfg):
             skip["no game"] += 1; continue
         gid = g["id"]
         if gid not in sums:
-            if calls >= 320:
+            if calls >= 1100:
                 skip["cap"] += 1; continue
             calls += 1
             try:
