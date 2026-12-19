@@ -18,26 +18,58 @@ Yj6cxTcdfZJgRtSPLykQWcNCkz3d5JJLjs+RLsiLKEX4mW7XPXlBchJ3Q0a7BgIT
 def _summary(db, cfg):
     import json
     from collections import Counter
+    from datetime import timedelta
     from . import started_keep as sk
-    from . import learning as L
+    from . import closing
+    from .digest import is_hidden
     out = []
     starts = {r["ticker"]: r["start"] for r in db.q("SELECT ticker, start FROM market_starts")}
-    pk = [r for r in db.q("SELECT * FROM picks WHERE market_date='2026-12-18' AND category IN ('props','sports')") if L.practice_reason(r, cfg) is None]
-    out.append("BETNOW picks %d" % len(pk))
-    agg = Counter()
-    for r in pk[:60]:
-        st = sk.start_of(r["ticker"], starts)
-        evs = db.q("SELECT run_id, evaluated_at, flagged, skip_reason, price, ev_cents FROM evaluations WHERE ticker=? AND side=? ORDER BY evaluated_at", (r["ticker"], r["side"]))
-        after = [e for e in evs if st and sk._when(e["evaluated_at"]) >= st]
-        near = [e for e in evs if st and sk._when(e["evaluated_at"]) >= st - __import__("datetime").timedelta(minutes=12)]
-        for e in near:
-            agg[(e["skip_reason"] or "flagged/none")[:40], e["price"] is None, e["ev_cents"] is None] += 1
-        if len(out) < 25:
-            out.append("PK %s %s start=%s evs=%d near=%s" % (r["ticker"][-30:], r["side"], st.isoformat() if st else None, len(evs),
-                       [(e["evaluated_at"][11:16], e["flagged"], (e["skip_reason"] or "")[:25], e["price"], None if e["ev_cents"] is None else round(e["ev_cents"], 1)) for e in near[:4]]))
-    out.append("AGG " + json.dumps([[list(k), v] for k, v in agg.most_common(15)]))
-    rs = db.q("SELECT skip_reason IS NULL a, price IS NULL b, ev_cents IS NULL c, category, COUNT(*) n FROM evaluations WHERE run_id=604 AND skip_reason=? GROUP BY 1,2,3,4", (sk.STARTED,))
-    out.append("R604 " + json.dumps([dict(x) for x in rs]))
+    runs = db.q("SELECT * FROM runs WHERE started_at >= '2026-12-18T22:30' AND started_at <= '2026-12-19T05:00' ORDER BY id")
+    s = sk.settings(cfg)
+    allk = {}
+    for run in runs:
+        rid = run["id"]
+        rows = [dict(r) for r in db.q("""SELECT e.*, p.tier AS tier, p.price AS logged_price, p.prob AS logged_prob FROM evaluations e
+                    JOIN picks p ON p.ticker=e.ticker AND p.side=e.side
+                    WHERE e.run_id=? AND e.flagged=0 AND e.ev_cents IS NOT NULL AND e.price > 0 AND e.skip_reason=?""", (rid, sk.STARTED))]
+        kept = sk.kept(db, cfg, run, rows, starts)
+        now = sk._when(run["started_at"])
+        why = Counter()
+        for r in rows:
+            st = sk.start_of(r["ticker"], starts)
+            if not st:
+                why["no start"] += 1; continue
+            if not (st - timedelta(minutes=10) <= now < st + timedelta(minutes=s["minutes"])):
+                why["outside window"] += 1; continue
+            evs = db.q("SELECT evaluated_at, prob, price, flagged, skip_reason FROM evaluations WHERE ticker=? AND side=? ORDER BY evaluated_at DESC LIMIT 40", (r["ticker"], r["side"]))
+            before = [e for e in evs if (sk._when(e["evaluated_at"]) or now) <= st and e["price"] is not None]
+            pre = next((e for e in before if e["skip_reason"] != sk.STARTED), None)
+            if not pre:
+                why["no pre eval"] += 1; continue
+            if pre["flagged"] != 1:
+                why["pre flagged=%s" % pre["flagged"]] += 1; continue
+            if abs(r["price"] - before[0]["price"]) * 100 > s["cents"] + 1e-6:
+                why["moved>3"] += 1; continue
+            why["in"] += 1
+        vis = []
+        for k in kept:
+            pr = bool(closing.practice_only(k, cfg)) or is_hidden(k, cfg)
+            vis.append((k["ticker"][-28:], k["side"], k["mins_in"], round(k["tip_price"], 2), round(k["price"], 2), round(k["ev_cents"], 1), k.get("tier"), "PRAC" if pr else "BETNOW"))
+            if not pr and k["mins_in"] >= 0:
+                allk.setdefault((k["ticker"], k["side"]), (k["mins_in"], k["price"], k["prob"]))
+        out.append("RUN %s %s started_pick_rows=%d kept=%d why=%s" % (rid, run["started_at"][11:16], len(rows), len(kept), json.dumps(why)))
+        for v in vis:
+            out.append("   K %s" % (v,))
+    # results of the ones that would have been logged
+    n = w = 0; pnl = exp = 0.0
+    from .fees import taker_fee_total
+    for (tk, side), (m, price, prob) in allk.items():
+        res = db.q("SELECT result FROM settlements WHERE ticker=?", (tk,))
+        if res and res[0]["result"] in ("yes", "no"):
+            won = res[0]["result"] == side
+            n += 1; w += won; exp += prob
+            pnl += (1 - price if won else -price) - taker_fee_total(price, 1, 0.07)
+    out.append("WOULDLOG n=%d won=%d exp=%.1f pnl=%.2f of %d" % (n, w, exp, pnl, len(allk)))
     return "\n".join(out)
 
 
