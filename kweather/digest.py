@@ -112,6 +112,13 @@ def gather(db, cfg):
                      ORDER BY prob DESC, ev_cents DESC LIMIT ?""", (rid, int(lk.get("show", 8))))
     # Dec 19 fix: a likely pick kept after its start goes back with the likely picks.
     likely = list(likely) + [p for p in keep if p["flagged"] == 2]
+    # Dec 19 (her yes): points Yes lines close to the player's recent average get 1 share.
+    try:
+        from . import close_line as _cl
+        close = _cl.close_keys(db, list(picks) + list(likely), cfg)
+    except Exception as e:
+        print(f"  note: close-line check skipped: {type(e).__name__}")
+        close = set()
     near = db.q("""SELECT * FROM evaluations WHERE run_id=? AND flagged=0 AND ev_cents IS NOT NULL
                    AND category='weather' ORDER BY ev_cents DESC LIMIT ?""",
                 (rid, int(cfg["picks"]["near_misses_to_show"])))
@@ -227,6 +234,10 @@ def gather(db, cfg):
     except Exception:
         startk = {}
     try:
+        closek = _cl.stats(db, cfg)
+    except Exception:
+        closek = {}
+    try:
         tennis = db.q("SELECT * FROM tennis_trials ORDER BY logged_at DESC")
     except Exception:
         tennis = []
@@ -267,7 +278,7 @@ def gather(db, cfg):
         kindt = kt_stats(db, cfg) if kt_enabled(cfg) else {}
     except Exception:
         kindt = {}
-    return {"kindt": kindt, "closing": closing_grade, "waitp": waitp, "hourlyp": hourlyp, "wxp": wxp, "newsrc": newsrc, "safer": safer, "sure5": sure5, "paused": paused, "proven": proven, "cut": cut, "cut_back": cut_back, "pinnacle": pin, "poly": poly, "ingame": ingame, "ingame_fav": ingame_fav, "reb_yes": reb_yes, "threes_one": threes_one, "startk": startk, "likely_winners": lwin, "sure_things": sure, "orders": orders, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
+    return {"kindt": kindt, "closing": closing_grade, "waitp": waitp, "hourlyp": hourlyp, "wxp": wxp, "newsrc": newsrc, "safer": safer, "sure5": sure5, "paused": paused, "proven": proven, "cut": cut, "cut_back": cut_back, "pinnacle": pin, "poly": poly, "ingame": ingame, "ingame_fav": ingame_fav, "reb_yes": reb_yes, "threes_one": threes_one, "startk": startk, "close": close, "closek": closek, "likely_winners": lwin, "sure_things": sure, "orders": orders, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
             "results": results, "totals": totals, "open": open_n, "calibration": calibration(db),
             "bets": bets, "by_cat": by_cat, "by_kind": by_kind, "yes_props": yes_props, "kind_rows": kind_rows, "by_band": by_band, "my_combos": my_combos, "odds_meta": odds_meta,
             "closest": closest, "mine": mine, "waiting": waiting, "earlier": earlier, "starts": starts,
@@ -722,7 +733,7 @@ details.prow[data-kb=ahead]::before{background:var(--good)}details.prow[data-kb=
 .flags{display:flex;gap:4px;flex-wrap:wrap;margin-top:3px}.prl3 .flags{display:inline-flex;margin:0 0 0 6px;vertical-align:1px}
 .flag{display:inline-block;font-size:12px;font-weight:750;border-radius:999px;padding:1px 8px}
 .flag-small,.flag-have,.flag-early,.flag-add{background:var(--accentbg);color:var(--accent)}.flag-have{background:var(--goodbg);color:var(--good)}
-.flag-ls,.flag-weak,.flag-stop,.flag-drop{background:var(--warnbg);color:var(--warn)}
+.flag-ls,.flag-weak,.flag-stop,.flag-drop,.flag-close{background:var(--warnbg);color:var(--warn)}
 .prk .newb{margin-left:6px;padding:0 7px;font-size:12px}
 .tgrp{font-size:12px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.04em;padding:12px 0 2px;border-bottom:1px solid var(--line)}
 .tgrp.tgame{color:var(--mute);text-transform:none;letter-spacing:0;font-size:12px;font-weight:650;padding:10px 0 2px}
@@ -808,8 +819,8 @@ small{font-size:12px}
 body.kwn .prs .flag:not(.top){display:none}
 .prs .flag::before{margin-right:4px}
 .prs .flag-early{color:var(--accent)}.prs .flag-early::before{content:'\\23F2\\FE0E'}
-.prs .flag-drop,.prs .flag-ls,.prs .flag-weak,.prs .flag-stop{color:var(--warn)}
-.prs .flag-drop::before{content:'\\2193'}.prs .flag-ls::before,.prs .flag-weak::before,.prs .flag-stop::before{content:'!'}
+.prs .flag-drop,.prs .flag-ls,.prs .flag-weak,.prs .flag-stop,.prs .flag-close{color:var(--warn)}
+.prs .flag-drop::before{content:'\\2193'}.prs .flag-ls::before,.prs .flag-weak::before,.prs .flag-stop::before,.prs .flag-close::before{content:'!'}
 .prs .flag-add,.prs .flag-have{color:var(--good)}.prs .flag-add::before,.prs .flag-have::before{content:'\\2713'}
 .prs .flag-small{color:var(--accent)}.prs .flag-small::before{content:'\\2022'}
 .prl3 .fstart{display:inline-flex;margin:0}.sortable.bet .prs .flag-add,.sortable.bet .prs .flag-have{display:none!important}dl.gloss{margin:6px 0;font-size:15px}dl.gloss dt{font-weight:600;margin-top:6px}dl.gloss dd{margin:0 0 0 0;color:var(--mute)}.addrow .prsub{color:var(--good);font-weight:600}.prs .flag-started{color:var(--accent)}.prs .flag-started::before{content:'\\25B6\\FE0E'}
@@ -2299,6 +2310,10 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
         flags.append(("have", "You have this at another line"))
     if long_shot:
         flags.append(("ls", "Long shot"))
+    close = (kind in ("pick", "small", "likely")
+             and (p["ticker"], side) in ((((cfg.get("picks") or {}).get("order") or {}).get("_close")) or ()))
+    if close:
+        flags.append(("close", "Close to average"))
     flag_html = "".join(f"<span class='flag flag-{c}'>{E(t)}</span>" for c, t in flags)
     until = early_until(p, cfg, start_ms) if kind in ("pick", "small") and not held else None
     if until and datetime.now(timezone.utc).timestamp() * 1000 < until:
@@ -2312,7 +2327,7 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
     fell = price_fall_cents(p, cfg) if kind in ("pick", "small", "likely") else 0
     drop_html = ""
     if kind in ("pick", "small", "likely"):
-        warn = bool(long_shot or weak or big_gap(p, cfg))
+        warn = bool(long_shot or weak or big_gap(p, cfg) or close)
         thin = bool(thin_market(p, cfg))
         # data-n is the shares before any price-drop warning, so the live prices can put the
         # 1-share rule on or take it off as Kalshi's price moves between updates.
@@ -2322,7 +2337,7 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
             # Dec 15 (her audit): the Small gain flag only where the pick asks for 1 share.
             flag_html += "<span class='flag flag-small'>Small gain</span>"
         if audit is not None:
-            audit.update(n=n_base, weak=bool(weak), other_warn=bool(long_shot or big_gap(p, cfg)), thin=thin)
+            audit.update(n=n_base, weak=bool(weak), other_warn=bool(long_shot or big_gap(p, cfg) or close), thin=thin)
         have_n = _held_count(mine, p)
         if audit is not None:
             audit.update(tk=p["ticker"], n_now=n, limit=limit, held=have_n, start=start_ms or 0,
@@ -4081,6 +4096,39 @@ def render_started_keep(g, cfg):
     return "".join(out)
 
 
+def _close_ratio(cfg):
+    from .close_line import settings
+    return settings(cfg)["ratio"]
+
+
+def render_close_line(g, cfg):
+    """Record (Dec 19, her yes): NBA points Yes picks whose line is close to the player's recent
+    average (close_line.py), every logged one since Nov 20, 1 share after the fee, judged at 100."""
+    from .learning import RULE_PICKS
+    from .close_line import NAME, settings
+    if not settings(cfg)["enabled"]:
+        return ""
+    d = g.get("closek") or {}
+    n = int(d.get("n") or 0)
+    lab = _test_label(n, 21, d.get("pnl"))
+    out = [f"<div class='lbl'>{E(NAME)}</div><div class='card'>"
+           f"<div class='vrow'><span class='prm'><span class='prt'>Average under {_close_ratio(cfg):g} times the line</span>"]
+    if n:
+        out.append(f"<span class='prsub'>{n} of {RULE_PICKS} finished · won {d['won']} where the app expected "
+                   f"{d['exp']:.0f} · {_money(d['pnl'])} at 1 share after fees</span>")
+    else:
+        out.append("<span class='prsub'>None finished yet</span>")
+    if d.get("open"):
+        out.append(f"<span class='prsub'>{d['open']} not finished yet</span>")
+    out.append(f"</span>{_label_pill(lab)}</div>"
+               "<p class='muted'>NBA points Yes picks where the player's average over the last 10 games is under "
+               f"{_close_ratio(cfg):g} times the line, like averaging 12 points for a 10+ line. Every one the app has "
+               "logged since Nov 20 counts here, Bet now or practice, 1 share after the fee. Since Dec 19 these "
+               f"picks get 1 share and a Close to average flag. At {RULE_PICKS} finished picks you decide what "
+               "happens to them.</p></div>")
+    return "".join(out)
+
+
 def render_come_back(g, cfg, today):
     """Practice section 1 (Dec 15): every group of picks kept off Bet now, with today's
     practice-only picks. Dec 16 (her ask): every kind shows, under a heading that says why it's
@@ -4496,6 +4544,10 @@ def render_practice(g, cfg):
         out.append(render_started_keep(g, cfg))
     except Exception as e:
         print(f"  note: kept-after-start row skipped: {type(e).__name__}")
+    try:
+        out.append(render_close_line(g, cfg))
+    except Exception as e:
+        print(f"  note: close-line row skipped: {type(e).__name__}")
     # 4. Ideas being tested, soonest verdict first; the experiments fold keeps its cards.
     tests = []
     for name, fn in _test_cards():
@@ -5000,7 +5052,7 @@ NOTES_JS = r"""<script>(function(){
 /* Dec 14 redesign, on her yes: a pick row shows one note, the one that matters most for what to do
    now (wait, then a price drop, then a warning, then what you already have). The rest are listed
    when you open the pick, and the row says "+1 more". Wait dims the order box: it isn't time yet. */
-var PRI=['flag-started','flag-early','flag-drop','flag-stop','flag-ls','flag-weak','flag-add','flag-have','flag-small'];
+var PRI=['flag-started','flag-early','flag-drop','flag-stop','flag-ls','flag-close','flag-weak','flag-add','flag-have','flag-small'];
 function rank(f){for(var i=0;i<PRI.length;i++)if(f.classList.contains(PRI[i]))return i;return 99;}
 function vis(f){if(f.hidden||f.style.display==='none')return false;
  if((f.classList.contains('flag-add')||f.classList.contains('flag-have'))&&f.closest('.sortable.bet'))return false;
@@ -5104,7 +5156,8 @@ def render_picks(g, cfg, today):
              f"Thin-day picks get 1, or {int(((cfg.get('picks') or {}).get('step_up') or {}).get('shares', 2))} "
              "when their kind is Ahead. "
              + f"Any pick with a warning gets {int(oc.get('shares', 1))}, including a price that "
-             f"fell {int(oc.get('price_drop_cents', 3))}¢ or more since the app first showed it. "
+             f"fell {int(oc.get('price_drop_cents', 3))}¢ or more since the app first showed it, and an NBA "
+             "points Yes line close to the player's average (Close to average). "
              + _coin_flip_note(cfg)
              + ("<b>Limit</b>: Kalshi's price, so the order fills right away. " if int(oc.get('under_cents', 1)) <= 0 else
                 f"<b>Limit</b>: Kalshi's price, or {int(oc.get('under_cents', 1))}¢ under it when the edge is under "
@@ -5593,6 +5646,8 @@ def _picks_explainer(g, cfg, cut, weak, hide_weak, rules=()):
                     "then leaves Bet now. One you have becomes Game on (watch only)."),
         ("You'd gain about N¢ a share", "what the app expects you to gain a share after Kalshi's fee."),
         ("Small gain", "ahead after the fee by less than a regular pick needs, so 1 share."),
+        ("Close to average", "an NBA points Yes pick where the player's last 10 games average under "
+                             f"{_close_ratio(cfg):g} times the line, so 1 share. Its own row on Record."),
         ("Long shot", f"under {cut:.0%} to win."),
         ("New", "you haven't seen it on this phone yet."),
     ]
@@ -5821,6 +5876,11 @@ def _write_digest(db, cfg, out_path, demo, tick):
         pk = cfg.get("picks") or {}
         okk = {k for k, st in g["kind_health"].items() if st.get("live") and st.get("label") == "Ahead"}
         cfg = dict(cfg, picks=dict(pk, order=dict(pk.get("order") or {}, _kind_ok=okk)))
+    if g.get("close"):
+        # Dec 19 (her yes): points Yes lines close to the player's average (close_line.py) count as
+        # a warning, so 1 share. _pick_card reads this.
+        pk = cfg.get("picks") or {}
+        cfg = dict(cfg, picks=dict(pk, order=dict(pk.get("order") or {}, _close=set(g["close"]))))
     try:  # Dec 14: every combo Build your own shows is logged once as practice and graded.
         from . import combo_log
         if ((cfg.get("combos") or {}).get("build") or {}).get("enabled") and g.get("run"):
