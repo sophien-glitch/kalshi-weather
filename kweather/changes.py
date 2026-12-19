@@ -11,6 +11,10 @@ CHANGES = [
     ("2026-12-19", "Fix", "NBA odds are read at noon, 3, 6 and 9 PM, so noon picks no longer leave Bet now for an "
                           "hour before the next read."),
     ("2026-12-19", "Look", "Big counts on Record get commas, like 1,483."),
+    ("2026-12-19", "Test", "Basketball second halves when ESPN's chance beats Kalshi's price by 5+ points after the "
+                           "fee: every live game, 1 share. Verdict Jan 9."),
+    ("2026-12-19", "Test", "College basketball teams in better recent form (last 10 games' average margin 5+ points "
+                           "better than the opponent's), 1 share from game-day mornings. Verdict Jan 9."),
     ("2026-12-19", "Test", "Record tracks NBA points No with the player's team at home vs away, every pick since "
                            "Nov 20, 1 share. Judged at 100 each."),
     ("2026-12-19", "Rule", "NBA points Yes picks where the player's last 10 games average under 1.3 times the line "
