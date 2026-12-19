@@ -217,6 +217,7 @@ class Pipeline(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             cfg = load_config()
             cfg = dict(cfg, props=dict(cfg["props"], stats={"enabled": False}), game_day={"new_bets_live": False},
+                       picks=dict(cfg["picks"], college_form={"enabled": False}),   # Dec 19: saves college results
                        cities=[dict(c, enabled=c["name"] == "New York") for c in cfg["cities"]])
             db = DB(os.path.join(d, "t.db"))
             up = Updater(cfg, FakeHttp(NOW, cfg["cities"]), db, now_utc=NOW, environ=KEYS)
