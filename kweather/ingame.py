@@ -20,7 +20,7 @@ import math
 from datetime import datetime, timedelta, timezone
 
 from .fees import fee_per_contract
-from .kinds import is_combo_ticker
+from .kinds import is_combo_ticker, same_market
 from .sports import EASTERN
 
 SCHEMA = """CREATE TABLE IF NOT EXISTS ingame_snaps (
@@ -192,6 +192,16 @@ def _price(db, ticker, now):
     latest check of that market (evaluations: Yes at its ask, and the No ask gives the Yes bid).
     Dec 18 fix: player markets are only in the last two, so prop snaps used to have no price."""
     since = now - timedelta(minutes=90)
+    own = _price_one(db, ticker, since)
+    twin = same_market(ticker)
+    if own == (None, None) and twin != ticker:
+        # Dec 19 fix: her bets on Kalshi's twin listing (KXNBAPTSPROT-...) had no price saved.
+        # The twin is the same player, stat and line, so the main market's price stands in for it.
+        return _price_one(db, twin, since)
+    return own
+
+
+def _price_one(db, ticker, since):
     for sql in ("""SELECT fetched_at AS at, yes_bid, yes_ask FROM market_snapshots WHERE ticker=?
                    ORDER BY fetched_at DESC LIMIT 1""",
                 """SELECT fetched_at AS at, yes_bid, yes_ask FROM pick_marks WHERE ticker=?"""):

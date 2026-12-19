@@ -12,7 +12,7 @@ expected, -$0.07), while picks that still looked good only because the price had
 than 3 cents lost badly (732 picks, 406 won against 557 expected, -$31.40). A price that stays
 put says the game hasn't changed the odds much yet.
 
-So a pick that was on Bet now before its game stays there for picks.started_keep_minutes (30)
+So a pick that was on Bet now before its game (a regular, thin-day or likely pick) stays there for picks.started_keep_minutes (30)
 after the listed start, while Kalshi's price is within picks.started_keep_cents (3) of the last
 price before the game and the pre-game chance still beats the price after the fee. The app's
 chance stays its pre-game number. The page's live prices take the pick off sooner if the price
@@ -38,7 +38,8 @@ EARLY_MIN = 10                     # ...which they give from 10 minutes before t
 def settings(cfg):
     pc = (cfg or {}).get("picks") or {}
     return {"minutes": int(pc.get("started_keep_minutes", 30)), "cents": int(pc.get("started_keep_cents", 3)),
-            "rate": float(pc.get("fee_rate", 0.07))}
+            "rate": float(pc.get("fee_rate", 0.07)),
+            "likely_cap": float((pc.get("likely") or {}).get("max_trusted_prob", 0.97))}
 
 
 def _when(s):
@@ -87,18 +88,20 @@ def kept(db, cfg, run, earlier, starts):
                       WHERE ticker=? AND side=? ORDER BY evaluated_at DESC LIMIT 40""", (r["ticker"], r["side"]))
         before = [e for e in evs if (_when(e["evaluated_at"]) or now) <= st and e["price"] is not None]
         pre = next((e for e in before if e["skip_reason"] != STARTED), None)
-        if not pre or pre["flagged"] != 1 or not before:
-            continue
+        if not pre or pre["flagged"] not in (1, 2) or not before:
+            continue   # Dec 19 fix: likely picks (flagged 2) are on Bet now too
         tip = before[0]["price"]
         price = r["price"]
         if abs(price - tip) * 100 > s["cents"] + 1e-6:
             continue
         fee = fee_per_contract(price, 10, s["rate"])
-        ev = (pre["prob"] - price - fee) * 100
+        # A likely pick's gain counts its chance as no more than the cautious cap, as flag.py does.
+        prob = min(pre["prob"], s["likely_cap"]) if pre["flagged"] == 2 else pre["prob"]
+        ev = (prob - price - fee) * 100
         if ev <= 0:
             continue
         d = dict(r)
-        d.update(prob=pre["prob"], fee=fee, ev_cents=ev, flagged=1, skip_reason=None,
+        d.update(prob=pre["prob"], fee=fee, ev_cents=ev, flagged=pre["flagged"], skip_reason=None,
                  reason=pre["reason"] or r.get("reason"), tip_price=tip,
                  mins_in=int((now - st).total_seconds() // 60), started_keep=True)
         out.append(d)
@@ -110,12 +113,14 @@ def record(db, g, now=None):
     at Kalshi's price then. Returns how many were new."""
     now = now or datetime.now(timezone.utc)
     db.x(SCHEMA)
-    rows = {(p["ticker"], p["side"]): p for p in (g or {}).get("picks") or []
+    rows = {(p["ticker"], p["side"]): p for p in list((g or {}).get("picks") or []) + list((g or {}).get("likely") or [])
             if isinstance(p, dict) and p.get("started_keep")}
     n0 = db.q("SELECT COUNT(*) AS n FROM started_keep")[0]["n"]
     for c in ((g or {}).get("_audit") or {}).get("cards") or []:
         p = rows.get((c.get("tk"), c.get("side")))
-        if not p or c.get("pane") != "now" or c.get("card") != "pick" or c.get("practice"):
+        # Dec 19 fix: thin-day ("small") and likely cards are on Bet now too; the first version
+        # logged regular picks only, so the two kept on Dec 18 (both thin-day) were missed.
+        if not p or c.get("pane") != "now" or c.get("card") not in ("pick", "small", "likely") or c.get("practice"):
             continue
         if p["mins_in"] < 0:
             continue   # the game hasn't reached its listed start yet: an ordinary pick still
