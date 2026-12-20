@@ -110,7 +110,8 @@ def kept(db, cfg, run, earlier, starts):
 
 def record(db, g, now=None):
     """Logs each kept pick that showed on Bet now (not practice only) after its listed start, once,
-    at Kalshi's price then. Returns how many were new."""
+    at Kalshi's price then. A kept pick she already holds sits under You have instead of Bet now,
+    and counts the same. Returns how many were new."""
     now = now or datetime.now(timezone.utc)
     db.x(SCHEMA)
     rows = {(p["ticker"], p["side"]): p for p in list((g or {}).get("picks") or []) + list((g or {}).get("likely") or [])
@@ -120,7 +121,9 @@ def record(db, g, now=None):
         p = rows.get((c.get("tk"), c.get("side")))
         # Dec 19 fix: thin-day ("small") and likely cards are on Bet now too; the first version
         # logged regular picks only, so the two kept on Dec 18 (both thin-day) were missed.
-        if not p or c.get("pane") != "now" or c.get("card") not in ("pick", "small", "likely") or c.get("practice"):
+        # Dec 20 fix: a kept pick she already holds shows under You have, not Bet now; the row
+        # skipped those, so the four kept on Dec 19 (all held) were missed.
+        if not p or c.get("pane") not in ("now", "have") or c.get("card") not in ("pick", "small", "likely") or c.get("practice"):
             continue
         if p["mins_in"] < 0:
             continue   # the game hasn't reached its listed start yet: an ordinary pick still

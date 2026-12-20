@@ -8,6 +8,8 @@ practice test), Fix (something that was wrong), Look (how the page shows things)
 """
 
 CHANGES = [
+    ("2026-12-20", "Fix", "The Record row for Bet now picks kept after the game starts also counts kept picks you "
+                          "already hold, which show under You have."),
     ("2026-12-20", "Look", "Game day: a player bet's Looking good, Close call or Looking bad follows Kalshi's price to "
                            "buy your side, and its pace and practice chance use the player's last 10 games."),
     ("2026-12-20", "Fix", "A pick whose sportsbook odds pass 3 hours old moves to Skipped with the reason and the next "
