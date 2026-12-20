@@ -125,7 +125,9 @@ RETIRED = ("Your call", "Too new to judge", "Bet now kind", "practice kind", "Cl
            # Dec 17 (her yes): thin-day picks count under their own kind; no rows or step-up of their own.
            "Thin-day picks, app expects", "Stepped up to", "level off under 100 picks in 3",
            # Dec 20 (her yes): Reflect's overnight lines say what moved, not what last night earned.
-           "a share last night, now", "picks last night, now")
+           "a share last night, now", "picks last night, now",
+           # Dec 20 (her "Build it"): cards lead with what a win makes; the average says "on average".
+           "You'd gain about", "You\u2019d gain about", "Expected gain a share", "expected gain a share")
 # Dec 16 (her ask): no "See all" / "Show older" style folds; a list shows in full or says why it's capped.
 _SEE_ALL = re.compile(r"<summary[^>]*>\s*(See all|See more|Show (?:\d+ )?older|\d+ more\b|All \d+ kinds)", re.I)
 _MONTHS = {m: i for i, m in enumerate(("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct",

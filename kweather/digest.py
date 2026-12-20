@@ -802,7 +802,7 @@ details.prow[data-kb=ahead]::before{background:var(--good)}details.prow[data-kb=
 .prkr{font-size:12px;color:var(--mute)}.prkr.behind{color:var(--warn)}.sortable.bet .prkr,.sortable.skip .prkr{display:none}.prmine{margin-top:3px}.prmine .mine{font-size:12px;padding:1px 8px}
 .prr{display:flex;flex-direction:column;align-items:flex-end;gap:4px;text-align:right;font-weight:400}
 .prr .side{white-space:nowrap}
-.edge{font-size:12px;font-weight:700;color:var(--good);white-space:nowrap}
+.edge{font-size:12px;font-weight:700;color:var(--good);white-space:nowrap}.leavg{flex-basis:100%;font-size:12px;font-weight:400;color:var(--mute)}.lexp{font-size:12px;color:var(--mute);margin:6px 0 0}
 .pick.stale .edge{color:var(--warn)}.pick.stale .lc{text-decoration:line-through}
 .pbody{padding:2px 0 14px}.pbody .stats{margin-top:10px}
 .flags{display:flex;gap:4px;flex-wrap:wrap;margin-top:3px}.prl3 .flags{display:inline-flex;margin:0 0 0 6px;vertical-align:1px}
@@ -1766,7 +1766,8 @@ function apply(prices){
       if(ss&&!ss.hold){
         el.classList.add('inplay');el.classList.remove('stale');if(bb)bb.hidden=true;
         set(el,'.le','Game on · Kalshi now '+pct(ask));
-        el.querySelectorAll('.lg').forEach(function(g){g.textContent='—';g.className='lg';});
+        var la0=q(el,'.leavg');if(la0)la0.hidden=true;
+        el.querySelectorAll('.lg,.lw').forEach(function(g){g.textContent='—';g.className=g.classList.contains('lw')?'lw':'lg';});
         var ad0=q(el,'.flag-add');if(ad0)ad0.style.display='none';
         var fd0=q(el,'.fdrop');if(fd0)fd0.hidden=true;
         var dw0=q(el,'.dropwhy');if(dw0){dw0.hidden=false;dw0.textContent='The game is under way. The app’s '+pct(prob)+
@@ -1783,7 +1784,11 @@ function apply(prices){
       set(el,'.lg',(ec>=0?'+':'')+ecw);
       el.querySelectorAll('.lg').forEach(function(g){g.className='lg '+(ec>=0?'won':'lost');});
       var av=el.dataset.avail?Number(el.dataset.avail):null,nd=Number(el.dataset.need||0);
-      set(el,'.le',isWas?(ev>0?(av!=null&&nd&&av<nd?'Dropped off: only '+av+' shares for sale at this price; the app wants '+nd:'Dropped off: now about '+ecw+' a share, less than a pick needs'):'Dropped off: no edge now'):ev>0?'You’d gain about '+ecw+' a share':'no edge now');
+      var pcc=Math.round(ask*100),fc=Math.max(1,Math.floor(fee(ask,10)*100+0.5)),wcw=(100-pcc-fc)+'¢';
+      set(el,'.lw','+'+wcw);
+      set(el,'.lexp','Pays $1 a share if it wins. You pay '+pcc+'¢ and about '+fc+'¢ fee, so a win makes '+wcw+'. A loss costs '+(pcc+fc)+'¢. At a '+pct(prob)+' chance that’s about '+ecw+' a share on average.');
+      set(el,'.le',isWas?(ev>0?(av!=null&&nd&&av<nd?'Dropped off: only '+av+' shares for sale at this price; the app wants '+nd:'Dropped off: now about '+ecw+' a share on average, less than a pick needs'):'Dropped off: no edge now'):ev>0?'Wins '+wcw+' a share · '+pct(prob)+' chance':'no edge now');
+      var la=q(el,'.leavg');if(la){la.hidden=isWas||ev<=0||el.dataset.act==='1';la.textContent=ev>0?'About '+ecw+' a share on average':'';}
       if(isWas){wasLine(el,ask,ev,prob);return;}
       var od=q(el,'.prord'),limc=null,shn=null;
       if(od){var lc=Math.round(ask*100)-(ec<Number(od.dataset.thin)?Number(od.dataset.under):0);
@@ -1793,6 +1798,7 @@ function apply(prices){
       /* Dec 15 (on her yes): a pick you hold leads with what to do. */
       var adh=q(el,'.flag-add');
       if(box&&box.classList.contains('bet')&&adh&&shn){var hn=Number(adh.dataset.held||0),mo2=shn-hn;
+        var la1=q(el,'.leavg');if(la1)la1.hidden=true;
         set(el,'.le',ev<=0?'Don’t buy more · you have '+hn:mo2>0?'Add '+mo2+' more at '+limc+'¢ or less · you have '+hn+' of '+shn:'Hold · you have '+hn+' of '+shn);}
       if(ev<=0){el.classList.add('stale');note(el,'At '+c(ask)+' it’s no longer worth it (it was a pick at '+c(was)+').',true);park(el,true);}
       else{el.classList.remove('stale');park(el,false);
@@ -2505,6 +2511,7 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
     h = [f"<details class='pick prow{' was' if dropped else ''}'{_live_attrs(p, 'pick')} data-new='{new}'"
          f" data-kb='{kind_bar(kind_rec, weak)}'"
          + (" data-keepwhy='1'" if why else "")
+         + (" data-act='1'" if action else "")
          + (f" data-avail='{_avail_need(p, cfg)[0]:.0f}' data-need='{_avail_need(p, cfg)[1]}'"
             if dropped and _avail_need(p, cfg)[0] is not None else "")
          + f" data-start='{start_ms or ''}' data-oddsby='{odds_deadline_ms(p, cfg) or ''}'"
@@ -2515,7 +2522,9 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
          # Dec 14 redesign, on her yes: the row is the pick, the gain and one note. The sport and
          # time sit in the game's header, the app vs Kalshi chances and the kind's record in the open card.
          f"<span class='prk'>{_kind_short(p, when)}{_kind_tag(kind_rec) if not dropped else ''}</span>"
-         f"<span class='prl3'><span class='edge le'>{E(action) if action else (why[1] if why else _dropped_words(p['ev_cents'], *_avail_need(p, cfg)) if dropped else _edge_words(p['ev_cents']))}</span>"
+         f"<span class='prl3'><span class='edge le'>{E(action) if action else (why[1] if why else _dropped_words(p['ev_cents'], *_avail_need(p, cfg)) if dropped else _edge_words(p['ev_cents'], p))}</span>"
+         + (f"<span class='leavg'>{_avg_words(p['ev_cents'])}</span>" if not (action or dropped) and (p['ev_cents'] or 0) > 0
+            else "<span class='leavg' hidden></span>")
          + (f"<span class='flags'>{flag_html}</span>" if flag_html else "")
          + drop_html + "<span class='flags fstart' hidden><span class='flag flag-started'></span></span>"
          "<span class='nmore' hidden></span></span>"
@@ -2555,8 +2564,12 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
                  if ev >= 1 else f"<p class='prkr'>This pick: the app expects about {ev:.1f}¢ a share after the fee.</p>")
     if kind_record_words(kind_rec) and not dropped:
         h.append(f"<p class='prkr{' behind' if weak else ''}'>{E(kind_record_words(kind_rec))}</p>")
-    more = [f"<div class='stats two'><div class='gain'><b class='lg {'won' if evc >= 0 else 'lost'}'>{_sc(evc) if round(evc, 1) else '0¢'}</b>"
-            "<span>Expected gain a share, after the fee</span></div></div>",
+    winc = _win_cents(p["price"])
+    more = [f"<div class='stats two'><div class='gain'><b class='lw won'>+{winc}¢</b>"
+            "<span>If it wins, a share after the fee</span></div>"
+            f"<div class='gain'><b class='lg {'won' if evc >= 0 else 'lost'}'>{_sc(evc) if round(evc, 1) else '0¢'}</b>"
+            "<span>On average a share, after the fee</span></div></div>"
+            f"<p class='lexp'>{E(_money_explain(p))}</p>",
             f"<div class='vs'><span class='app' style='width:{p['prob'] * 100:.0f}%'></span>"
             f"<span class='k' style='left:{min(p['price'], 0.99) * 100:.0f}%'></span></div>"
             "<div class='vslegend'><span>Bar: the app</span><span>Line: Kalshi</span></div>"]
@@ -2615,7 +2628,9 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
 # Dec 16 (her ask: what is a "full pick"?): reasons saved before the rename read in today's words.
 _OLD_REASON = (("Smaller bet. ", "Thin-day pick. "), ("Paused smaller bet ", "Paused thin-day pick "),
                ("That's less than a full pick needs, so it's only here because the day is thin. Keep it small.",
-                "That's under what a regular pick needs, so it's only here because the day is thin."))
+                "That's under what a regular pick needs, so it's only here because the day is thin."),
+               # Dec 20 (her "Build it"): one term for the average everywhere.
+               ("¢ expected gain a share.", "¢ a share on average."))
 
 
 def _reason_words(reason):
@@ -5566,9 +5581,9 @@ def _build_row(c, cfg, mine, safer=False, day=""):
         tail = (f"Steadier, not an edge: at {_c(c['break_even'])} you'd come out about even over time. "
                 f"Legs on Kalshi: {_c(c['kalshi'])}.")
     else:
-        pay, sub = c["max_price"], f"{_edge_txt(c['edge'])} edge"
+        pay, sub = c["max_price"], f"about {_cents_words(c['edge'])} a share on average"
         tail = (f"Above {_c(be)} it loses money over time. Legs on Kalshi: {_c(c['kalshi'])}, "
-                f"edge there {_edge_txt(c['edge'])}.")
+                f"about {_cents_words(c['edge'])} a share on average there.")
     return (f"<div class='card slip cbuild' data-legs='{tks}'><div class='sliph'>"
             f"<span class='slipl'><b>{len(c['legs'])} legs{(' · ' + E(day)) if day else ''}</b>"
             f"<span class='mini'>App thinks all {len(c['legs'])} win {_pct(c['chance'])} of the time</span></span>"
@@ -5610,7 +5625,7 @@ def render_builds(g, cfg, today, why="", empty=True):
                "skip it; Kalshi usually quotes a combo higher than its legs bought one by one. A combo leaves when "
                "one of its markets closes.</p><ul class='muted lims'>"
                "<li><b>Legs on Kalshi</b>: each leg's price multiplied.</li>"
-               "<li><b>Edge there</b>: what you'd expect to gain a share at that price after the fee.</li>"
+               "<li><b>On average there</b>: what each share makes on average at that price after the fee, counting the chance it loses.</li>"
                f"<li><b>Pay up to</b>: the most that still leaves {bar:.0f}¢ a share ({bar3:.0f}¢ for 3 legs). "
                "<b>Break-even</b>: the most to pay and still come out even.</li>"
                f"<li><b>With an edge</b>: up to {int(bc.get('show', 3))} a day, 2 or 3 legs, each leg at least "
@@ -5736,7 +5751,7 @@ def _dropped_words(ev, avail=None, need=None):
     if avail is not None and need and avail < need:
         return f"Dropped off: only {avail:.0f} shares for sale at this price; the app wants {need}"
     w = f"{ev:.0f}¢" if ev >= 1 else f"{ev:.1f}¢"
-    return f"Dropped off: now about {w} a share, less than a pick needs"
+    return f"Dropped off: now about {w} a share on average, less than a pick needs"
 
 
 def _avail_need(p, cfg):
@@ -5746,13 +5761,46 @@ def _avail_need(p, cfg):
     return a, int(cfg["picks"].get("min_contracts_available", 20))
 
 
-def _edge_words(ev):
-    """"You'd gain about 8¢ a share" from the expected gain a contract after the fee, in cents.
-    Dec 14: plain words, so it reads apart from the kind's record line under it."""
+def _fee_whole(price, rate=0.07):
+    """Kalshi's fee a share on a 10-share order, to the whole cent (half up, at least 1¢), so the
+    win, the loss and the price add up on the card."""
+    import math
+    return max(1, math.floor(fee_per_contract(float(price or 0), 10, rate) * 100 + 0.5))
+
+
+def _win_cents(price, rate=0.07):
+    """Dec 20 (her "Build it"): what one share makes if the bet wins, in whole cents after Kalshi's
+    fee (_fee_whole): $1 less the price and the fee."""
+    return 100 - round(float(price or 0) * 100) - _fee_whole(price, rate)
+
+
+def _cents_words(c):
+    return f"{c:.0f}¢" if abs(c) >= 1 else f"{c:.1f}¢"
+
+
+def _edge_words(ev, p=None):
+    """Dec 20 (her "Build it"): the card's green line leads with what a win makes after the fee and
+    the app's chance ("Wins 11¢ a share · 90% chance"); the average sits under it (_avg_words). She
+    read "You'd gain about 1¢ a share" as the payout. Without the pick, the average alone."""
     ev = ev or 0
     if ev <= 0:
         return "no edge now"
-    return f"You'd gain about {ev:.0f}¢ a share" if ev >= 1 else f"You'd gain about {ev:.1f}¢ a share"
+    if p is None:
+        return _avg_words(ev)
+    return f"Wins {_win_cents(p['price'])}¢ a share · {_pct(p['prob'])} chance"
+
+
+def _avg_words(ev):
+    """The small line under the card's green line: the average a share, counting the chance it loses."""
+    return f"About {_cents_words(ev or 0)} a share on average"
+
+
+def _money_explain(p):
+    """Dec 20 (her "Build it"): three plain sentences in the opened card tying the two numbers together."""
+    pc, fee = round(float(p["price"] or 0) * 100), _fee_whole(p["price"])
+    return (f"Pays $1 a share if it wins. You pay {pc}¢ and about {fee}¢ fee, so a win makes {100 - pc - fee}¢. "
+            f"A loss costs {pc + fee}¢. At a {_pct(p['prob'])} chance that's about "
+            f"{_cents_words(float(p['ev_cents'] or 0))} a share on average.")
 
 
 def kind_bar(rec, weak=False):
@@ -5903,7 +5951,10 @@ def _picks_explainer(g, cfg, cut, weak, hide_weak, rules=()):
         ("Started", f"its game is under way. A Bet now pick stays for the first {started_hold(cfg)[0]} minutes "
                     f"while Kalshi's price is within {started_hold(cfg)[1]}¢ of its last price before the game, "
                     "then leaves Bet now. One you have becomes Game on (watch only)."),
-        ("You'd gain about N¢ a share", "what the app expects you to gain a share after Kalshi's fee."),
+        ("Wins N¢ a share", "what each share makes if the bet wins, after Kalshi's fee, with the app's chance "
+                            "that it wins."),
+        ("About N¢ a share on average", "what each share makes on average over many bets like it, counting the "
+                                        "chance it loses. The app uses this to choose picks."),
         ("Small gain", "ahead after the fee by less than a regular pick needs, so 1 share."),
         ("Close to average", "an NBA points Yes pick where the player's last 10 games average under "
                              f"{_close_ratio(cfg):g} times the line, so 1 share. Its own row on Record."),

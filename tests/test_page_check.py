@@ -117,7 +117,7 @@ def test_card_shows_this_picks_edge_and_its_kinds_record_apart():
     cfg["picks"]["hidden_kinds"] = []
     cfg["picks"]["hide_weak_types"] = False
     html = render_picks(weather_g(False), cfg, date(2026, 11, 22))
-    assert "You'd gain about 10¢ a share" in html
+    assert "About 10¢ a share on average" in html
     assert "This pick: the app expects about 10¢ a share after the fee." in html
     assert ("Its kind so far (Weather, last 3 weeks): won 100 of 140, +4.0¢ a share. Ahead after fees "
             "with 100+ picks.") in html

@@ -638,7 +638,7 @@ def run_props(up, run_id, environ=None):
                         what = f"{who} gets {over}+ {words}" if side == "yes" else f"{who} stays under {over} {words}"
                         return (f"{how}, {what} {about(prob)} of the time. On Kalshi it's \"{who}: {over}+\". "
                                 f"Kalshi sells {side.title()} at {price * 100:.0f}¢. After the {fee * 100:.1f}¢ fee, "
-                                f"that's about {ev_c:.1f}¢ expected gain a share. {extra}")
+                                f"that's about {ev_c:.1f}¢ a share on average. {extra}")
 
                     date = gd.isoformat() if gd else up.now.date().isoformat()
                     bar = est_bar if estimated else float(pc.get("min_ev_cents", 5))
