@@ -16,103 +16,36 @@ Tc5vPBRoa+4J8nztwDcDSSb7zSN4E0BYU6q9ESAUAU+BAgMBAAE=
 
 
 def _summary(db, cfg):
-    import json, traceback
-    from collections import defaultdict
-    from datetime import datetime, timezone, timedelta
-    from .learning import practice_reason, health_kind, kind_name
-    from .fees import taker_fee_total
+    import json
+    from collections import Counter
+    from datetime import datetime, timedelta
+    from .started_keep import start_of, STARTED
     out = []
-    def P(*a):
-        out.append(" ".join(str(x) for x in a))
-    DAY = "2026-12-19"
-    # A. her bets
-    try:
-        rows = db.q("SELECT * FROM bet_results")
-        st = defaultdict(lambda: [0, 0, 0.0, 0.0])
-        for r in rows:
-            if r["status"] not in ("won", "lost", "sold"):
+    starts = {r["ticker"]: r["start"] for r in db.q("SELECT ticker, start FROM market_starts")}
+    runs = db.q("SELECT id, started_at FROM runs WHERE kind='update' AND started_at >= '2026-12-19T21:00' ORDER BY id")
+    c = Counter(); ex = []
+    for rr in runs:
+        now = datetime.fromisoformat(rr["started_at"].replace("Z", "+00:00"))
+        if now.tzinfo is None:
+            from datetime import timezone
+            now = now.replace(tzinfo=timezone.utc)
+        evs = db.q("""SELECT e.ticker, e.side, e.category, e.flagged, e.skip_reason, e.ev_cents, e.price, p.ticker AS pt
+                      FROM evaluations e LEFT JOIN picks p ON p.ticker=e.ticker AND p.side=e.side
+                      WHERE e.run_id=? AND e.category IN ('sports','props')""", (rr["id"],))
+        for e in evs:
+            st = start_of(e["ticker"], starts)
+            if not st or not (st - timedelta(minutes=10) <= now < st + timedelta(minutes=30)):
                 continue
-            cost = (r["price"] or 0) * (r["contracts"] or 0) + (r["fees"] or 0)
-            for k in (("all",), (("app" if r["followed_pick"] else "own"), "all")):
-                x = st[k]; x[0] += 1; x[1] += r["status"] == "won"; x[2] += r["pnl"] or 0; x[3] += cost
-            if str(r["day"] or "")[:10] == DAY:
-                g = "app" if r["followed_pick"] else "own"
-                for k in ((g, DAY), (g, DAY, "<70" if (r["price"] or 0) < 0.7 else "70+")):
-                    x = st[k]; x[0] += 1; x[1] += r["status"] == "won"; x[2] += r["pnl"] or 0; x[3] += cost
-                if r["followed_pick"] or r["status"] == "lost":
-                    P("BET", g, r["status"], (r["label"] or "")[:70], r["side"], r["price"], r["contracts"], r["pnl"], r["sold_price"], r["settled_value"])
-        for k, x in sorted(st.items(), key=lambda kv: str(kv[0])):
-            P("SUM", k, "n=%d won=%d pnl=%+.2f cost=%.2f" % tuple(x))
-        op = [r for r in rows if r["status"] not in ("won", "lost", "sold")]
-        P("OPEN", len(op), json.dumps(sorted({str(r["day"])[:10] for r in op})[-5:]), json.dumps(sorted({r["status"] for r in op})))
-    except Exception:
-        P("A ERR", traceback.format_exc()[-500:])
-    # B. practice picks for Dec 19 games
-    try:
-        prs = db.q("SELECT * FROM picks WHERE market_date=? AND result IN ('won','lost')", (DAY,))
-        g = defaultdict(lambda: [0, 0, 0.0, 0.0])
-        for r in prs:
-            bn = practice_reason(r, cfg) is None
-            k = ("BETNOW" if bn else "PRACTICE", kind_name(health_kind(r)))
-            win = r["result"] == "won"
-            pnl = (1 - r["price"] if win else -r["price"]) - taker_fee_total(r["price"], 1, 0.07)
-            for kk in (k, (k[0], "ALL")):
-                x = g[kk]; x[0] += 1; x[1] += win; x[2] += r["prob"] or 0; x[3] += pnl
-            if bn and not win:
-                P("BNLOSS", (r["label"] or "")[:80], r["side"], r["price"], round(r["prob"] or 0, 3), r["tier"] if "tier" in r.keys() else "", r["odds_at"] if "odds_at" in r.keys() else "", r["created_at"])
-        for k, x in sorted(g.items()):
-            P("PRAC", k, "n=%d won=%d app_exp=%.1f pnl=%+.2f" % tuple(x))
-        P("OPENPICKS", db.q("SELECT COUNT(*) n FROM picks WHERE market_date=? AND result IS NULL", (DAY,))[0]["n"])
-        # 3 weeks points Yes on Bet now
-        rows = db.q("SELECT * FROM picks WHERE ticker LIKE 'KXNBAPTS%' AND side='yes' AND result IN ('won','lost') AND market_date >= '2026-11-29'")
-        x = [0, 0, 0.0]
-        for r in rows:
-            if practice_reason(r, cfg) is None:
-                win = r["result"] == "won"; x[0] += 1; x[1] += win
-                x[2] += (1 - r["price"] if win else -r["price"]) - taker_fee_total(r["price"], 1, 0.07)
-        P("PTSYES3W", "n=%d won=%d pnl=%+.2f" % tuple(x))
-    except Exception:
-        P("B ERR", traceback.format_exc()[-500:])
-    # C. flag check since Dec 19 11:00Z
-    try:
-        starts = {r["ticker"]: r["start"] for r in db.q("SELECT ticker, start FROM market_starts")}
-        ev = db.q("""SELECT * FROM evaluations WHERE flagged=1 AND evaluated_at >= '2026-12-19T11:00' AND category IN ('sports','props')""")
-        late = old = 0; ex = []
-        for r in ev:
-            if practice_reason(r, cfg) is not None:
-                continue
-            t = datetime.fromisoformat(str(r["evaluated_at"]).replace("Z", "+00:00"))
-            s = starts.get(r["ticker"])
-            if s:
-                st_ = datetime.fromisoformat(str(s).replace("Z", "+00:00"))
-                if t > st_ + timedelta(minutes=30):
-                    late += 1; ex.append(("late", r["label"][:50], r["evaluated_at"], s))
-            if str(r["ticker"]).startswith("KXNBA") and r["category"] == "props" and r["odds_at"]:
-                o = datetime.fromisoformat(str(r["odds_at"]).replace("Z", "+00:00"))
-                if t - o > timedelta(hours=3):
-                    old += 1; ex.append(("old", r["label"][:50], r["evaluated_at"], r["odds_at"]))
-        P("FLAGCHECK flagged", len(ev), "betnow_after_start_30", late, "betnow_odds_over_3h", old, json.dumps(ex[:6]))
-        P("ODDSREADS", json.dumps([r["odds_at"] for r in db.q("SELECT DISTINCT odds_at FROM evaluations WHERE ticker LIKE 'KXNBA%' AND odds_at >= '2026-12-19T12' ORDER BY 1")]))
-    except Exception:
-        P("C ERR", traceback.format_exc()[-500:])
-    # D. new tables
-    for t, q in (("started_keep", "SELECT result, COUNT(*) n, SUM(pnl_dollars) p FROM started_keep GROUP BY result"),
-                 ("ingame_half", "SELECT result, COUNT(*) n, SUM(pnl_dollars) p FROM ingame_half GROUP BY result"),
-                 ("college_form_practice", "SELECT result, COUNT(*) n, SUM(pnl_dollars) p FROM college_form_practice GROUP BY result"),
-                 ("ingame_fav", "SELECT result, COUNT(*) n, SUM(pnl_dollars) p FROM ingame_fav GROUP BY result"),
-                 ("college_games", "SELECT league AS result, COUNT(*) n, MAX(game_date) p FROM college_games GROUP BY league"),
-                 ("ingame_snaps_props", "SELECT source AS result, COUNT(*) n, SUM(yes_ask IS NOT NULL) p FROM ingame_snaps WHERE kind='prop' AND snapped_at >= '2026-12-19T11' GROUP BY source")):
-        try:
-            P("TBL", t, json.dumps([dict(r) for r in db.q(q)]))
-        except Exception as e:
-            P("TBL", t, "ERR", type(e).__name__)
-    # E. page counts sanity
-    try:
-        from . import digest
-        g2 = digest.gather(db, cfg)
-        P("PAGE picks", len(g2.get("picks") or []), "likely", len(g2.get("likely") or []), "earlier", len(g2.get("earlier") or []))
-    except Exception:
-        P("E ERR", traceback.format_exc()[-400:])
+            k = (e["category"], "flag%s" % e["flagged"], (e["skip_reason"] or "")[:30],
+                 "ev_null" if e["ev_cents"] is None else "ev_ok", "price%s" % ("0" if not e["price"] else "+"),
+                 "in_picks" if e["pt"] else "not_pick")
+            c[k] += 1
+            if e["pt"] and len(ex) < 8:
+                ex.append((rr["started_at"][11:16], e["ticker"][:40], e["side"], e["flagged"], e["skip_reason"], e["ev_cents"], e["price"]))
+    for k, n in c.most_common(30):
+        out.append("%5d %s" % (n, " | ".join(k)))
+    out.append("EX " + json.dumps(ex))
+    out.append("runs " + str(len(runs)))
     return "\n".join(out)
 
 
