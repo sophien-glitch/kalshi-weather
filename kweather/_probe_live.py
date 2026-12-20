@@ -39,7 +39,9 @@ def _summary(db, cfg):
         rid = run["id"]
         now = _when(run["started_at"])
         picks = db.q(pick_sql + "e.flagged=1 ORDER BY e.ev_cents DESC", (rid,))
-        earlier = digest.earlier_picks(db, rid, picks, pick_sql)
+        shown = {(p["ticker"], p["side"]) for p in picks}
+        earlier = [dict(r) for r in db.q(pick_sql + "e.flagged=0 AND e.ev_cents IS NOT NULL AND e.price > 0", (rid,))
+                   if (r["ticker"], r["side"]) not in shown and r["tier"] != "paused"]
         ks = kept(db, cfg, run, earlier, starts)
         c["kept_total"] += len(ks)
         for k in ks:
