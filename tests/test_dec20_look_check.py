@@ -28,6 +28,8 @@ class Rules(unittest.TestCase):
         self.assertIn("dashes", ids("<p>Picks — all of them</p>"))
         self.assertIn("tone", ids("<p>Great night!</p>"))
         self.assertIn("numbers", ids("<p>1643 bets</p>"))
+        self.assertIn("folds", ids("<details class='brow'><summary>A</summary><details><summary>B</summary>"
+                                   "<details><summary>C</summary></details></details></details>"))
         self.assertIn("numbers", ids("<p>down -$1.20</p>"))
         self.assertIn("numbers", ids("<p>up $1.2 today</p>"))
         self.assertIn("jargon", ids("<script>x.textContent='Odds are stale now';</script>"))
@@ -49,6 +51,10 @@ class Rules(unittest.TestCase):
         self.assertEqual(L.lines("<p>Great!</p>")[1], "  [tone] an exclamation mark")
         nest = "<section id='record'><details><summary>A</summary><details><summary>B</summary></details></details></section>"
         self.assertIn(("folds", "a fold sits inside another fold, on Record"), L.problems(nest))
+        # Dec 20 (her "Fix both"): rows that open on tap aren't folds
+        rows = ("<section id='mine'><details class='more longterm'><summary>Settles after next week</summary>"
+                "<details class='brow'><summary>A bet</summary><p>x</p></details></details></section>")
+        self.assertEqual(L.problems(rows), [])
 
 
 class DemoPage(unittest.TestCase):

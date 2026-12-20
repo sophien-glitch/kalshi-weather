@@ -21,7 +21,6 @@ NAMES = ("Bet now", "You have", "Skipped", "Game day", "My bets", "Reflect", "Re
 JARGON = ("EV", "expected value", "Brier", "vig", "juice", "CLV", "closing line", "ROI", "API", "tier",
           "bucket", "n=", "stale", "pts", "reb", "ast", "asts", "yds", "contracts", "regress")
 PRONOUNS = ("he", "she", "his", "him", "hers", "himself", "herself")
-_FOLD = re.compile(r"<details\b|</details>", re.I)
 
 
 def _visible(html):
@@ -60,12 +59,22 @@ def _sections(html):
     return out
 
 
+# Dec 20 (her "Fix both"): a bet or pick row that opens on tap (class brow or prow) is a row, not a
+# fold, so a fold holding such rows is fine.
+_ROW = re.compile(r"class='[^']*\b(?:brow|prow)\b")
+
+
 def _nested_folds(html):
     """Where folds sit inside folds: a list of tab names, one per outer fold that holds another."""
-    depth, where = 0, []
-    for m in _FOLD.finditer(html or ""):
-        depth += -1 if m.group(0).startswith("</") else 1
-        if depth == 2:
+    stack, where = [], []
+    for m in re.finditer(r"<details\b[^>]*>|</details>", html or "", re.I):
+        if m.group(0).startswith("</"):
+            if stack:
+                stack.pop()
+            continue
+        row = bool(_ROW.search(m.group(0)))
+        stack.append(row)
+        if not row and sum(1 for x in stack if not x) == 2:
             where.append(_tab_at(html, m.start()))
     return where
 

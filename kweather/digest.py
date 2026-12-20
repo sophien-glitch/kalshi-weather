@@ -2788,7 +2788,7 @@ def _record_mine(g, cfg):
     if not fin:
         return ""
     out = ["<div class='card'>"
-           f"<p class='plain'>You bet <b>{len(took)}</b> of the app's <b>{len(fin)}</b> finished picks."
+           f"<p class='plain'>You bet <b>{len(took):,}</b> of the app's <b>{len(fin):,}</b> finished picks."
            + (f" Some you bet more than once, so that's <b>{f['n']:,}</b> bets." if f.get("n", 0) > len(took)
               else "") + "</p>"]
     if f.get("n") or o.get("n"):
@@ -3170,7 +3170,7 @@ def render_waiting_practice(g, cfg):
     for key, name in (("any", "Any trade"), ("through", "Traded through")):
         x = d[key]
         f = x["filled"]
-        sub = (f"Filled {f} of {n}, won {x['won']:,}. Same picks bought at the price: {_money(x['now_pnl'])}"
+        sub = (f"Filled {f:,} of {n:,}, won {x['won']:,}. Same picks bought at the price: {_money(x['now_pnl'])}"
                if f else f"Filled 0 of {n:,}")
         out.append(f"<div class='vrow'><span class='prm'><span class='prt'>Waiting order, {name.lower()}</span>"
                    f"<span class='prsub'>{E(sub)}</span></span>"
@@ -3212,9 +3212,9 @@ def render_hourly_practice(g, cfg):
                    f"<span class='prr'><b class='{'won' if b['pnl'] >= 0 else 'lost'}'>{_money(b['pnl'])}</b>"
                    "<span class='prsub'>total</span></span></div>")
     span = _day_span(d)
-    out.append(f"</div><p class='muted'>{n} finished market{'s' if n != 1 else ''} over {span} "
+    out.append(f"</div><p class='muted'>{n:,} finished market{'s' if n != 1 else ''} over {span} "
                f"day{'s' if span != 1 else ''}, all bands together <b class='{_gl(d['pnl'])}'>{_money(d['pnl'])}</b> total"
-               + (f" · {d['untraded']} had no trade before the cutoff" if d.get("untraded") else "")
+               + (f" · {d['untraded']:,} had no trade before the cutoff" if d.get("untraded") else "")
                + ".</p></div>")
     return "".join(out)
 
