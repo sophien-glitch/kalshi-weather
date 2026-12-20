@@ -202,6 +202,28 @@ def _player_team(db, league, player):
     return r[0]["team_name"] if r else None
 
 
+def recent_average(db, league, player, stat, before, games=10, least=5):
+    """Dec 19 (her yes): the player's average for this stat over the last `games` games played before
+    `before`, from the app's box scores; None with fewer than `least` games. Game day's pace and the
+    in-game practice chance use it in place of the line (a slow start isn't a lost bet)."""
+    try:
+        from .sources.sgo import norm_name
+        rows = db.q("""SELECT stats FROM player_games WHERE league=? AND norm=? AND played=1
+                       AND substr(game_date, 1, 10) < ? ORDER BY game_date DESC LIMIT ?""",
+                    (league, norm_name(player), str(before)[:10], games))
+    except Exception:
+        return None
+    vals = []
+    for r in rows:
+        try:
+            v = json.loads(r["stats"] or "{}").get(stat)
+            if v is not None:
+                vals.append(float(v))
+        except (TypeError, ValueError):
+            pass
+    return round(sum(vals) / len(vals), 1) if len(vals) >= least else None
+
+
 def _open_bets(db):
     """Your open bets by (ticker, side): contracts held, average price, and buy orders waiting."""
     out = {}
@@ -382,7 +404,8 @@ def refresh(up):
             r.update(team=info["team"], mine=side)
         elif info and info["kind"] == "prop":
             r.update(player=info["player"], stat=info["stat"], stat_words=STAT_WORDS.get(info["stat"], info["stat"]),
-                     line=info["line"], mine=side)
+                     line=info["line"], mine=side,
+                     avg=recent_average(up.db, info["league"], info["player"], info["stat"], info["date"] or today))
         return r
 
     out_bets = []

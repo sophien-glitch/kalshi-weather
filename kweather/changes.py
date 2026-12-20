@@ -8,6 +8,8 @@ practice test), Fix (something that was wrong), Look (how the page shows things)
 """
 
 CHANGES = [
+    ("2026-12-20", "Look", "Game day: a player bet's Looking good, Close call or Looking bad follows Kalshi's price to "
+                           "buy your side, and its pace and practice chance use the player's last 10 games."),
     ("2026-12-20", "Fix", "A pick whose sportsbook odds pass 3 hours old moves to Skipped with the reason and the next "
                           "odds read, instead of disappearing. Skipped cards label their price as Kalshi's price now."),
     ("2026-12-19", "Fix", "NBA odds are read at noon, 3, 6 and 9 PM, so noon picks no longer leave Bet now for an "

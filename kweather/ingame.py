@@ -79,8 +79,12 @@ def pace_chance(stat, x, line, more):
     return max(0.0, min(1.0, 1 - cdf))
 
 
-def prop_chance(stat, x, line, f):
+def prop_chance(stat, x, line, f, avg=None):
+    """Dec 19 (her yes): with the player's last-10 average, the rest of the game is expected at that
+    average's rate; without one, the old pace from the line. Same as the Game day page."""
     rem = 1 - f
+    if avg is not None and avg > 0:
+        return pace_chance(stat, x, line, rem * avg)
     proj = x + rem * (x + rem * line)
     return pace_chance(stat, x, line, proj - x)
 
@@ -290,7 +294,9 @@ def record(up):
             if p is None:
                 continue
             have, line = p.get(stat, 0.0), info["line"]
-            cy = prop_chance(stat, have, line, f)
+            from .gameday import recent_average
+            cy = prop_chance(stat, have, line, f,
+                             recent_average(db, info["league"], info["player"], stat, info["date"]))
         else:
             if mine is None:
                 continue

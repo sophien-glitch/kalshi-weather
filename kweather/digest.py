@@ -1672,7 +1672,7 @@ function recall(el,bid,n){
   if(cw){cw.innerHTML='';var b=document.createElement('b');b.textContent=CW[call]+':';cw.appendChild(b);cw.appendChild(document.createTextNode(' '+why));}
   el.classList.toggle('act',call==='sell');
 }
-var lastPrices={};
+var lastPrices={};window.KW_PRICES=lastPrices;  // Dec 19: Game day's word reads Kalshi's price to buy your side
 /* Dec 15 (on her yes): My bets' Needs a decision lists Add N more, and follows the pick's card on Picks. */
 function addRows(){var rs=document.querySelectorAll('.addrow');if(!rs.length)return;
   rs.forEach(function(r){var el=null;document.querySelectorAll('.pick[data-live="pick"]').forEach(function(x){if(x.dataset.key===r.dataset.key)el=x;});

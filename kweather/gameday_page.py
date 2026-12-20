@@ -48,6 +48,8 @@ GD_CSS = """
 #gameday .gmeter .f{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--mute)}
 #gameday .gmeter .f.ok,#gameday .gmeter .f.won{background:var(--good)}#gameday .gmeter .f.close{background:var(--warn)}
 #gameday .gmeter .f.bad,#gameday .gmeter .f.lost{background:var(--bad)}
+#gameday .gmrow{display:flex;align-items:center;gap:8px}#gameday .gmrow .gmeter{flex:1}
+#gameday .paceout{font-size:12px;font-weight:700;color:var(--mute);white-space:nowrap;margin-top:10px}
 #gameday .gmeter .pace{position:absolute;top:-4px;bottom:-4px;width:2px;margin-left:-1px;background:var(--ink);opacity:.55}
 #gameday .gscale{position:relative;height:18px;font-size:12px;color:var(--mute)}
 #gameday .gscale span{position:absolute;top:0;white-space:nowrap}#gameday .gscale .z{left:0}#gameday .gscale .end{right:0}
@@ -105,8 +107,9 @@ def render_gameday(g):
          # Dec 16 (text audit #16, her yes): says what's here and where the rest is.
          "<p class='gsub'>Your sports and weather bets on today's games. Bets that started as an app pick "
          "say From app pick. Other bets (politics, awards, crypto) are on My bets. “Chance now” is a practice "
-         "number (the pace so far for player bets, ESPN’s win chance for team bets) that the app is still "
-         "checking against Kalshi.</p>"
+         "number (for player bets, points so far plus the player's usual scoring over the last 10 games; for "
+         "team bets, ESPN’s win chance) that the app is still checking against Kalshi. Looking good, Close call "
+         "and Looking bad follow Kalshi’s price for your side.</p>"
          "<p class='gstamp' id='gdstamp'></p>"
          "<div id='gdroot'>"]
     if not data or not (data.get("bets") or data.get("combos") or data.get("weather")):
@@ -163,6 +166,10 @@ function paceChance(stat,x,L,more){if(x>=L)return 1;if(more<=0)return 0;var need
   if(/yards/.test(stat))return null;
   if(stat==='points'){var sd=Math.sqrt(2.2*more);return 1-phi((need-0.5-more)/sd);}
   var p=Math.exp(-more),cdf=0;for(var k=0;k<need;k++){cdf+=p;p*=more/(k+1);}return Math.max(0,Math.min(1,1-cdf));}
+// Kalshi's live price to buy your side (from the page's price script), or null.
+function kalshiBuy(b){var m=(window.KW_PRICES||{})[b.tk];if(!m)return null;
+  if(m.status&&m.status!=='active'&&m.status!=='open')return null;
+  var a=b.side==='yes'?m.ya:m.na;return a!=null&&a>0&&a<1?a:null;}
 function game(key){for(var i=0;i<D.games.length;i++)if(D.games[i].key===key)return D.games[i];return null;}
 function state(G,L){if(L&&L.state)return L.state;if(!G)return 'pre';return Date.parse(G.start)>Date.now()?'pre':'unknown';}
 function clockMins(t){t=String(t||'').trim();if(!t)return null;var m=t.match(/^(\d+):(\d+(?:\.\d+)?)$/);
@@ -214,15 +221,25 @@ function propStatus(b,G,L){
   var need=yes?'needs '+cnt(Lx):'wins if under '+cnt(Lx);
   if(x>=Lx){out.cls=yes?'won':'lost';out.chance=yes?1:0;out.plain=cnt(x)+' '+b.stat_words+', the line was '+cnt(Lx)+'.';return out;}
   if(done){out.cls=yes?'lost':'won';out.chance=yes?0:1;out.plain='Finished with '+cnt(x)+' '+b.stat_words+', the line was '+cnt(Lx)+'.';return out;}
-  var proj=x+rem*(x+rem*Lx),m=(proj-Lx)/Math.max(Lx,1);
+  /* Dec 19 (her "Both"): the rest of the game at the player's last-10 average when the app has one
+     (b.avg), not at the line's rate shrunk by time left, which made a slow start look lost
+     (Murray, 0 points in 14 minutes, read 1% while Kalshi said 64%). */
+  var avg=b.avg!=null&&b.avg>0?Number(b.avg):null;
+  var proj=avg!=null?x+rem*avg:x+rem*(x+rem*Lx),m=(proj-Lx)/Math.max(Lx,1);
   out.meter.pace=proj;out.meter.none=!p;
   /* Dec 14 redesign, on her yes: where it stands in words (has, needs, time left, pace), and a
      practice "chance now" from the pace. Not used for picks yet; graded against Kalshi first. */
-  var len=LEN[G.sport]||[4,12],ml=Math.round(rem*len[0]*len[1]);
+  var len=LEN[G.sport]||[4,12],ml=Math.round(rem*len[0]*len[1]),k=kalshiBuy(b);
   out.plain='Has '+cnt(x)+', '+(yes?'needs '+cnt(Math.max(0,Lx-x))+' more':'wins if it stays under '+cnt(Lx))
-    +(ml>0?' with about '+ml+' min left':'')+' · on pace for about '+Math.round(proj)+'.';
+    +(ml>0?' with about '+ml+' min left':'')
+    +(avg!=null?'. Averages '+cnt(Math.round(avg))+' '+b.stat_words+' over the last 10 games, so on pace for about '+Math.round(proj)+'.'
+      :' · on pace for about '+Math.round(proj)+'.')
+    +(k!=null?' Kalshi’s price to buy '+(yes?'Yes':'No')+' is '+Math.round(k*100)+'¢, about a '+Math.round(k*100)+'% chance.':'');
   var py=paceChance(b.stat,x,Lx,proj-x);if(py!=null)out.chance=yes?py:1-py;
   if(f<0.2){out.cls='early';return out;}
+  /* Dec 19 (her "Both"): the word follows Kalshi's price for your side, the same bands as team bets;
+     with no live price it falls back to the pace. */
+  if(k!=null){out.cls=k>=0.7?'ok':k<=0.3?'bad':'close';return out;}
   var s=yes?m:-m;out.cls=s>=0.15?'ok':s<=-0.15?'bad':'close';return out;
 }
 function winStatus(b,G,L){
@@ -292,8 +309,12 @@ function topLine(nm,cls){var top=mk('div','gbl');top.appendChild(nm);top.appendC
 function meterRow(row,mt,cls){
   var pct=function(v){return Math.max(0,Math.min(1,v/mt.L))*100;},me=mk('div','gmeter'),f=mk('div','f '+cls);
   f.style.width=(mt.none?0:pct(mt.x))+'%';me.appendChild(f);
-  if(mt.pace!=null&&!mt.none){var pc=mk('div','pace');pc.style.left=pct(mt.pace)+'%';pc.title='On pace for about '+Math.round(mt.pace);me.appendChild(pc);}
-  row.appendChild(me);
+  /* Dec 19 (her "Both"): a pace past the line sits after the bar as "pace ~18 ›", so a pinned mark at the
+     end doesn't read as if the player is already there. */
+  var over=mt.pace!=null&&!mt.none&&mt.pace>mt.L;
+  if(mt.pace!=null&&!mt.none&&!over){var pc=mk('div','pace');pc.style.left=pct(mt.pace)+'%';pc.title='On pace for about '+Math.round(mt.pace);me.appendChild(pc);}
+  if(over){var wr=mk('div','gmrow');wr.appendChild(me);wr.appendChild(mk('span','paceout','pace ~'+Math.round(mt.pace)+' ›'));row.appendChild(wr);}
+  else row.appendChild(me);
   var sc=mk('div','gscale'),at=mt.none?null:pct(mt.x);
   if(at==null||at>12)sc.appendChild(mk('span','z','0'));
   if(at==null||at<88)sc.appendChild(mk('span','end',cnt(mt.L)));
