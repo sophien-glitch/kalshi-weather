@@ -8,6 +8,7 @@ practice test), Fix (something that was wrong), Look (how the page shows things)
 """
 
 CHANGES = [
+    ("2026-12-20", "Look", "Commas on four more Record counts, like 3,448 finished picks."),
     ("2026-12-20", "Fix", "A pick that leaves Bet now for a practice-only reason (old odds, 93¢+, a No at 40 to 60¢, "
                           "latest games against it) stays in Skipped with the reason until its game starts."),
     ("2026-12-20", "Rule", "A practice pick that later shows on Bet now counts as a Bet now pick from then, at that "
