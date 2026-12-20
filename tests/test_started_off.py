@@ -15,5 +15,5 @@ def test_no_deadline_without_odds_or_outside_the_rule():
 
 
 def test_live_prices_take_started_and_stale_picks_off_bet_now():
-    assert "gone(el,'started')" in LIVE_JS and "gone(el,'odds')" in LIVE_JS
+    assert "gone(el,'started')" in LIVE_JS and "oldOdds(el)" in LIVE_JS   # Dec 19: old odds move to Skipped
     assert "setInterval(timed,30000)" in LIVE_JS

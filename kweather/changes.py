@@ -8,6 +8,8 @@ practice test), Fix (something that was wrong), Look (how the page shows things)
 """
 
 CHANGES = [
+    ("2026-12-20", "Fix", "A pick whose sportsbook odds pass 3 hours old moves to Skipped with the reason and the next "
+                          "odds read, instead of disappearing. Skipped cards label their price as Kalshi's price now."),
     ("2026-12-19", "Fix", "NBA odds are read at noon, 3, 6 and 9 PM, so noon picks no longer leave Bet now for an "
                           "hour before the next read."),
     ("2026-12-19", "Look", "Big counts on Record get commas, like 1,483."),

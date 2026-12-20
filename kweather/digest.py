@@ -1571,26 +1571,49 @@ function ago(){
 // So does a Bet now pick once its game starts or its sportsbook odds pass 3 hours old, even
 // between updates: its chance was worked out before the game, and Kalshi's price after tip-off
 // already knows part of the result (Dec 12: Landry Shamet showed +$35 in the fourth quarter).
-var OFFN={closed:0,started:0,odds:0};
+var OFFN={closed:0,started:0,odds:0,toskip:0};
+function gnote(){
+  var g=document.getElementById('gonenote');if(!g)return;
+  var n=OFFN.closed+OFFN.started+OFFN.odds,p=[],s=[];
+  /* Dec 19 (her yes): a pick whose sportsbook odds pass 3 hours old moves to Skipped with the reason. */
+  if(OFFN.toskip)s.push(OFFN.toskip+(OFFN.toskip===1?' pick moved to Skipped because its sportsbook odds are':' picks moved to Skipped because their sportsbook odds are')+' over 3 hours old.');
+  if(OFFN.started)p.push(OFFN.started+(OFFN.started===1?' because its game is under way':' because their games are under way')+' (over '+HOLD[0]+' minutes in, or the price moved more than '+HOLD[1]+'¢)');
+  if(OFFN.odds)p.push(OFFN.odds+' because '+(OFFN.odds===1?'its':'their')+' sportsbook odds are over 3 hours old');
+  if(OFFN.closed)p.push(OFFN.closed+' because Kalshi closed '+(OFFN.closed===1?'its market':'their markets'));
+  if(n)s.push(n+(n===1?' pick':' picks')+' left the list: '+p.join('; ')+'.');
+  g.hidden=!s.length;g.textContent=s.join(' ');
+}
 function gone(el,why){
   if(el.hidden)return;
   el.hidden=true;el.classList.add('gone');OFFN[why||'closed']++;
   var d=el.closest('.day');
   if(d&&!d.querySelector('[data-live="pick"]:not([hidden]),[data-live="lw"]:not([hidden])'))d.hidden=true;
-  var g=document.getElementById('gonenote');
-  if(g){var n=OFFN.closed+OFFN.started+OFFN.odds,p=[];
-    if(OFFN.started)p.push(OFFN.started+(OFFN.started===1?' because its game is under way':' because their games are under way')+' (over '+HOLD[0]+' minutes in, or the price moved more than '+HOLD[1]+'¢)');
-    if(OFFN.odds)p.push(OFFN.odds+' because '+(OFFN.odds===1?'its':'their')+' sportsbook odds are over 3 hours old');
-    if(OFFN.closed)p.push(OFFN.closed+' because Kalshi closed '+(OFFN.closed===1?'its market':'their markets'));
-    g.hidden=false;g.textContent=n+(n===1?' pick':' picks')+' left the list: '+p.join('; ')+'.';}
+  gnote();
   if(window.kwSeg)window.kwSeg();
   moved=true;
+}
+function oldOdds(el){
+  if(el.dataset.oldodds==='1')return;
+  if(el.dataset.parked!=='1')park(el,true);
+  if(el.dataset.parked!=='1'){gone(el,'odds');return;}
+  el.dataset.oldodds='1';el.classList.add('was');el.classList.remove('stale');
+  var bb=q(el,'.buyb');if(bb)bb.hidden=true;
+  var nl=q(el,'.nowlbl');if(nl)nl.hidden=false;
+  var ad=q(el,'.flag-add');if(ad)ad.style.display='none';
+  var fd=q(el,'.fdrop');if(fd)fd.hidden=true;
+  set(el,'.le','Dropped off: sportsbook odds over 3 hours old');
+  note(el,'',false);
+  var first=Number(el.dataset.first||el.dataset.price),dw=q(el,'.dropwhy');
+  if(dw){dw.hidden=false;dw.textContent='Dropped off the list. Its sportsbook odds were read'+(el.dataset.oddsread?' at '+el.dataset.oddsread:'')+
+    ' and are now over 3 hours old, so the app’s chance may be out of date. The next odds read is '+(el.dataset.oddsnext||'at the next update')+
+    ', and it comes back to Bet now then if it still beats the price. First shown at '+c(first)+'; it counts in the app’s record at that price.';}
+  OFFN.toskip++;gnote();moved=true;
 }
 function timed(){var now=Date.now();
   document.querySelectorAll('[data-live="pick"]').forEach(function(el){
     var box=el.parentElement;if(el.hidden||!box||!(box.classList.contains('notbet')||el.dataset.parked==='1'))return;
     var s=+el.dataset.start||0,o=+el.dataset.oddsby||0;
-    if(s&&now>=s+HOLD[0]*60000)gone(el,'started');else if(o&&now>=o)gone(el,'odds');});
+    if(s&&now>=s+HOLD[0]*60000)gone(el,'started');else if(o&&now>=o)oldOdds(el);});
   apply(lastPrices);}
 /* Dec 15 (on her yes), Dec 18 (her yes: 30 minutes): a pick stays on Bet now for the first
    HOLD[0] minutes after its game starts, tagged Started, while Kalshi's price stays within HOLD[1]
@@ -1674,6 +1697,8 @@ function apply(prices){
       if(ask==null||ask<=0||ask>=1){note(el,'No one is selling this right now.',true);return;}
       var ss=startState(el,ask),box=el.parentElement,isWas=el.classList.contains('was');
       if(ss&&!ss.hold&&box&&box.classList.contains('notbet')){gone(el,'started');return;}
+      /* Dec 19: a pick moved to Skipped for old odds keeps its reason; only Kalshi's price now updates. */
+      if(el.dataset.oldodds==='1'){set(el,'.lc',c(ask));set(el,'.lp',pct(ask));return;}
       set(el,'.lc',c(ask));set(el,'.lp',pct(ask));
       var stf=q(el,'.fstart');
       if(stf){stf.hidden=!ss;if(ss)set(stf,'.flag-started',ss.hold?'Started · '+(ss.m<1?'just now':ss.m+' min in'):'Game on');}
@@ -2273,6 +2298,37 @@ def _poly_line(p):
             "Practice test only; it doesn't change this pick.</p>")
 
 
+def _clock_words(hh, mm):
+    if hh == 12 and mm == 0:
+        return "noon"
+    return f"{hh % 12 or 12}" + (f":{mm:02d}" if mm else "") + (" PM" if hh >= 12 else " AM")
+
+
+def odds_read_words(p, cfg):
+    """("12:16 PM", "at 3 PM") for an NBA prop pick: when its sportsbook odds were read and when the
+    next set read is (Dec 19, her yes: a pick whose odds pass 3 hours old moves to Skipped and says
+    both). ("", "") when the pick has no odds time."""
+    keys = p.keys() if hasattr(p, "keys") else []
+    if "odds_at" not in keys or not p["odds_at"]:
+        return "", ""
+    try:
+        t = datetime.fromisoformat(str(p["odds_at"]).replace("Z", "+00:00"))
+    except ValueError:
+        return "", ""
+    if t.tzinfo is None:
+        t = t.replace(tzinfo=timezone.utc)
+    from .sports import EASTERN
+    et = t.astimezone(EASTERN)
+    times = []
+    for lg in ((cfg.get("props") or {}).get("leagues") or []):
+        if lg.get("name") == "NBA":
+            times = sorted(tuple(int(x) for x in str(s).split(":")) for s in (lg.get("odds_at_et") or []))
+    later = [x for x in times if x > (et.hour, et.minute)]
+    nxt = (f"at {_clock_words(*later[0])}" if later
+           else (f"tomorrow at {_clock_words(*times[0])}" if times else "at the next update"))
+    return _clock_words(et.hour, et.minute), nxt
+
+
 def odds_deadline_ms(p, cfg):
     """When this pick's sportsbook odds pass picks.practice_only.max_odds_age_hours (3), in ms,
     for the props that rule covers (NBA); None otherwise. The page's live prices take the pick
@@ -2390,6 +2446,7 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
          + (f" data-avail='{_avail_need(p, cfg)[0]:.0f}' data-need='{_avail_need(p, cfg)[1]}'"
             if dropped and _avail_need(p, cfg)[0] is not None else "")
          + f" data-start='{start_ms or ''}' data-oddsby='{odds_deadline_ms(p, cfg) or ''}'"
+         + (lambda r: f" data-oddsread='{E(r[0])}' data-oddsnext='{E(r[1])}'" if r[0] else "")(odds_read_words(p, cfg))
          + (f" data-game='{E(game[0])}' data-gname='{E(game[1])}'" if game and game[0] else "")
          + "><summary class='prs'><span class='prm'>"
          f"<span class='prt'>{E(d['title'])}<span class='newb'{'' if new else ' hidden'}>New</span></span>"
@@ -2404,7 +2461,9 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
          + "<span class='livenote' hidden></span></span>"
          "<span class='prr'>"
          + (f"<span class='buyb {side}'><b class='buy {side}'>Buy {side.capitalize()}</b>{order}</span>" if order else "")
-         + f"<span class='side {side} sidealt'>{side.upper()} <span class='lc'>{_c(p['price'])}</span></span>"
+         + f"<span class='side {side} sidealt'>{side.upper()} <span class='lc'>{_c(p['price'])}</span>"
+         # Dec 19 (her yes): a Skipped card's top price is Kalshi's price now, not the one it counts at.
+         + f"<span class='nowlbl'{'' if dropped else ' hidden'}> now</span></span>"
          "</span></summary><div class='pbody'><p class='allnotes' hidden></p><p class='sub dropwhy' hidden></p>"]
     if dropped:
         h.append(f"<p class='sub wasline' data-held='{1 if held else 0}'><span class='wasnow'>"
