@@ -43,7 +43,7 @@ def describe(side, city, date_str, label, prob, p_yes, price, fee, ev_cents, ctx
     else:
         s = (f"Forecasts give {city}'s high on {date_str} {about(p_yes)} odds of landing at {label}, "
              f"so No should win {about(prob)} of the time. Kalshi sells No at {_cents(price)}.")
-    s += f" After the {fee * 100:.1f}¢ fee, that's about {ev_cents:.1f}¢ expected gain a share."
+    s += f" After the {fee * 100:.1f}¢ fee, that's about {ev_cents:.1f}¢ a share on average."
     extras = []
     summ = ctx.get("summary")
     if summ:

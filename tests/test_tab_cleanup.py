@@ -46,7 +46,7 @@ class TabCleanup(unittest.TestCase):
         more = card.index("<div class='why'>")   # Dec 16: shown as soon as the card opens, no inner fold
         self.assertNotIn("<summary>More detail</summary>", card)
         self.assertLess(card.index("App's chance"), more)
-        self.assertGreater(card.index("Expected gain a share, after the fee"), more)
+        self.assertGreater(card.index("On average a share, after the fee"), more)
         self.assertNotIn("on $10", card)   # Dec 15: one unit, cents a share
         self.assertGreater(card.index("Bar: the app"), more)
         self.assertNotIn("Why the app likes it", self.page)

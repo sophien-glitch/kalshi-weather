@@ -167,7 +167,7 @@ class Builds(unittest.TestCase):
         self.assertIn("data-legs='KXNFLRECYDS-26NOV26PHIDAL-PHIWSHIPLEY28-20,KXNFLRSHYDS-26NOV26CHIDET-DETSVAKI33-10'",
                       html)
         self.assertIn("Different games", html)
-        self.assertIn("Edge there", html)
+        self.assertIn("On average there", html)
         self.assertIn("sure thing", html)
         self.assertIn("<b>With an edge</b>: up to", html)   # Dec 14: limits as a short list
         self.assertIn("Safer, mixing in sure things", html)
