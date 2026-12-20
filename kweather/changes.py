@@ -8,6 +8,14 @@ practice test), Fix (something that was wrong), Look (how the page shows things)
 """
 
 CHANGES = [
+    ("2026-12-20", "Fix", "A pick that leaves Bet now for a practice-only reason (old odds, 93¢+, a No at 40 to 60¢, "
+                          "latest games against it) stays in Skipped with the reason until its game starts."),
+    ("2026-12-20", "Rule", "A practice pick that later shows on Bet now counts as a Bet now pick from then, at that "
+                           "price. NFL yards No turns Ahead (2 shares); NFL props before game day goes Behind."),
+    ("2026-12-20", "Look", "Reflect's overnight lines say what moved: \"17 more picks from last night's games\" and "
+                           "\"Average after fees up 0.2¢ a share\"."),
+    ("2026-12-20", "Look", "Commas on My bets' top card. Temperature odds by city has its own heading on Record, "
+                           "out of the Experiments fold."),
     ("2026-12-20", "Fix", "The Record row for Bet now picks kept after the game starts also counts kept picks you "
                           "already hold, which show under You have."),
     ("2026-12-20", "Look", "Game day: a player bet's Looking good, Close call or Looking bad follows Kalshi's price to "

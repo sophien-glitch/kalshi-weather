@@ -97,10 +97,13 @@ class Reflect(unittest.TestCase):
     def test_moves_in_words(self):
         a = {"n": 106, "avg_cents": 1.8}
         b = {"n": 99, "avg_cents": 0.7}
-        self.assertEqual(_picks_move(a, b), "+7 picks last night, now 106. Past the 100 it needs.")
-        self.assertEqual(_picks_move({"n": 96}, {"n": 95}), "+1 pick last night, now 96. Needs 100.")
-        self.assertEqual(_cents_move(a, b), "+1.1¢ a share last night, now +1.8¢")
-        self.assertEqual(_cents_move(a, None), "First finished picks last night, now +1.8¢")
+        # Dec 20 (her yes): plain counts, and the average's move said as a move, not as money earned.
+        self.assertEqual(_picks_move(a, b), "7 more picks from last night's games: 106 now, past the 100 it needs.")
+        self.assertEqual(_picks_move({"n": 96}, {"n": 95}), "1 more pick from last night's games: 96 now, needs 100.")
+        self.assertEqual(_cents_move(a, b), "Average after fees up 1.1¢ a share from last night's games: now +1.8¢ a share.")
+        self.assertEqual(_cents_move({"n": 5, "avg_cents": -0.3}, {"n": 4, "avg_cents": 0.2}),
+                         "Average after fees down 0.5¢ a share from last night's games: now −0.3¢ a share.")
+        self.assertEqual(_cents_move(a, None), "First finished picks from last night's games: now +1.8¢ a share.")
 
     def test_game_day_from_ticker(self):
         self.assertEqual(_game_day({"ticker": WIN, "day": "2026-12-15"}), "2026-12-14")
@@ -119,7 +122,8 @@ class Reflect(unittest.TestCase):
         self.assertIn("Kinds on Bet now and practice-only kinds. Every kind's full row is on", html)
         self.assertIn("NBA No props shown 12+ hours before tip-off · Practice only", html)
         self.assertIn("Was Still collecting, now Can come back.", html)
-        self.assertIn("+7 picks last night, now 106. Past the 100 it needs.", html)
+        import html as _h
+        self.assertIn("7 more picks from last night's games: 106 now, past the 100 it needs.", _h.unescape(html))
         self.assertIn("class='pbar'", html)      # bars on the flag
         self.assertNotIn("Ideas being tested</div>", html)   # tests stay on Record
 

@@ -46,6 +46,11 @@ def cmd_update(cfg, open_page):
             print(line)
     except Exception as e:
         print(f"  note: learning step log failed: {e}")
+    try:  # Dec 20 (her yes): a practice pick that showed on Bet now counts as a Bet now pick from then.
+        from kweather.counting import promote
+        print(f"Counting: {promote(db, cfg)} practice picks now count from their first time on Bet now")
+    except Exception as e:
+        print(f"  note: counting step skipped: {type(e).__name__}")
     path, g = write_digest(db, cfg, PAGE_PATH)
     up.tick("Writing the page")
     try:  # Dec 14: the page must not disagree with itself (tags, shares, Record rows, combos).
