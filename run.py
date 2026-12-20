@@ -60,6 +60,12 @@ def cmd_update(cfg, open_page):
             print(line)
     except Exception as e:
         print(f"  note: words check failed: {e}")
+    try:  # Dec 20 (her ask): the look check (sizes, folds, names, words, numbers), log only.
+        from kweather.look_check import lines as look_lines
+        for line in look_lines(open(path).read()):
+            print(line)
+    except Exception as e:
+        print(f"  note: look check failed: {e}")
     try:  # Dec 18 (her yes): new Bet now picks wait here for the phone alert sent after publishing.
         from kweather.alerts import queue
         queue(db, g, ALERTS_PATH)
@@ -200,6 +206,9 @@ def cmd_demo(cfg, open_page):
     path, g = write_digest(db, cfg, os.path.join(ROOT, "output", "demo.html"), demo=True)
     from kweather.page_check import text_lines
     for line in text_lines(open(path).read(), g, cfg):
+        print(line)
+    from kweather.look_check import lines as look_lines
+    for line in look_lines(open(path).read()):
         print(line)
     summarize(up, g)
     print(f"Sample page: {path}")

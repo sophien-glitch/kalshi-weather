@@ -1,0 +1,121 @@
+"""Look check (Dec 20, her ask: "an automatic checker that does kind of the same UX review ... once a
+week to make sure we haven't strayed and aren't building in a Frankenstein manner").
+
+Runs on every update, after the page and words checks, and in the tests. It reads the built page
+and lists what breaks the page's own design rules (her rules from Dec 7 to Dec 19 and the Laws of
+UX review). The run log shows rule names and short phrases only, never her bets. The judgment
+calls that a script can't make are in docs/look-checklist.md, which the weekly review reads.
+
+Each rule has a short id, so a finding in the log says which rule it broke.
+"""
+import re
+
+from .page_check import page_text
+
+# Her rule (Dec 15 build): four text sizes on the whole page.
+TEXT_SIZES = {12, 15, 18, 26}
+# The tab and list names, written one way everywhere (Dec 7 redesign, Dec 17 labels).
+NAMES = ("Bet now", "You have", "Skipped", "Game day", "My bets", "Reflect", "Record", "Practice only",
+         "Still collecting", "Can come back", "On Bet now")
+# Words she asked to keep off the page (jargon, short forms, betting slang).
+JARGON = ("EV", "expected value", "Brier", "vig", "juice", "CLV", "closing line", "ROI", "API", "tier",
+          "bucket", "n=", "stale", "pts", "reb", "ast", "asts", "yds", "contracts", "regress")
+PRONOUNS = ("he", "she", "his", "him", "hers", "himself", "herself")
+_FOLD = re.compile(r"<details\b|</details>", re.I)
+
+
+def _visible(html):
+    return page_text(html)
+
+
+def _script_strings(html):
+    """Text the page's scripts write into cards ('...' and "..." literals), for wording rules."""
+    out = []
+    for s in re.findall(r"<script\b[^>]*>(.*?)</script>", html or "", re.S | re.I):
+        for t in re.findall(r"'((?:[^'\\\n]|\\.){4,})'", s):
+            # sentences only: two or more words, no code
+            if re.search(r"[A-Za-z]{2,} [A-Za-z]{2,}", t) and not re.search(r"[=;(){}]|\.forEach|\bvar\b", t):
+                out.append(t)
+    return out
+
+
+def _nested_folds(html):
+    depth, worst = 0, 0
+    for m in _FOLD.finditer(html or ""):
+        depth += -1 if m.group(0).startswith("</") else 1
+        worst = max(worst, depth)
+    return worst
+
+
+def problems(html):
+    """[(rule id, plain finding)]; empty when the page keeps its own rules."""
+    out = []
+    words = _visible(html)
+    js = _script_strings(html)
+
+    sizes = {int(x) for x in re.findall(r"font-size:\s*(\d+)px", html or "")} - {0}
+    for s in sorted(sizes - TEXT_SIZES):
+        out.append(("sizes", f"a text size outside 12, 15, 18 and 26: {s}px"))
+
+    if _nested_folds(html) > 1:
+        out.append(("folds", "a fold sits inside another fold"))
+
+    for name in NAMES:
+        for variant in {name.title(), name.upper()} - {name}:
+            if re.search(r"(?<![\w-])" + re.escape(variant) + r"(?![\w-])", words):
+                out.append(("names", f"'{variant}' written another way than '{name}'"))
+
+    for w in JARGON:
+        pat = r"(?<![\w$])" + re.escape(w) + r"(?![\w])"
+        flags = 0 if w.isupper() or w in ("n=",) else re.I
+        hits = re.findall(pat, words, flags) + [x for s in js for x in re.findall(pat, s, flags)]
+        if hits:
+            out.append(("jargon", f"'{w}' on the page"))
+
+    for p in PRONOUNS:
+        if re.search(r"(?<![\w'])" + p + r"(?![\w'])", words, re.I):
+            out.append(("pronouns", f"'{p}' on the page: use 'the player's' or the name"))
+
+    prose = [words] + js
+    if any(re.search(r"\w ?— ?\w", t) for t in prose):
+        out.append(("dashes", "a long dash in a sentence"))
+    if any("!" in re.sub(r"!==?|!\w|!\(", "", t) for t in [words]):
+        out.append(("tone", "an exclamation mark"))
+
+    for m in re.finditer(r"(?<![\d.,:/#\w-])(\d{4,})(?![\d:.,]\d|\w)", words):
+        n = m.group(1)
+        if 2020 <= int(n) <= 2030:
+            continue
+        out.append(("numbers", f"a big number without a comma: {n}"))
+        break
+    if re.search(r"(?<![\w])-\$\d", words) or re.search(r"\$-\d", words):
+        out.append(("numbers", "money with a hyphen instead of a minus sign (−$)"))
+    if re.search(r"\$\d+\.\d(?!\d)", words):
+        out.append(("numbers", "money with one decimal place"))
+    if re.search(r"\d\.\d{2,}¢", words):
+        out.append(("numbers", "cents with more than one decimal place"))
+    if re.search(r"\b\d+ ?c\b(?! share)", words) and re.search(r"\b\d+c\b", words):
+        out.append(("numbers", "cents written as 'c' instead of '¢'"))
+
+    for m in re.finditer(r"<summary[^>]*>(.*?)</summary>", html or "", re.S):
+        t = re.sub(r"<[^>]+>", " ", m.group(1))
+        if re.search(r"\b(more|older|all)\b\s*$", t.strip(), re.I) and re.search(r"\d", t):
+            out.append(("lists", f"a fold that may hide part of a list: '{t.strip()[:40]}'"))
+    return _dedupe(out)
+
+
+def _dedupe(xs):
+    seen, out = set(), []
+    for x in xs:
+        if x not in seen:
+            seen.add(x)
+            out.append(x)
+    return out
+
+
+def lines(html):
+    """For the run log: rule ids and phrases only, never her bets."""
+    p = problems(html)
+    if not p:
+        return ["Look check: sizes, folds, names, words and numbers all follow the page's rules"]
+    return [f"Look check found {len(p)}:"] + [f"  [{r}] {t}" for r, t in p]
