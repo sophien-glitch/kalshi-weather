@@ -94,3 +94,24 @@ test("a failed update alerts once, in the check right after it ends", () => {
 test("alert times read in New York time", () => {
   assert.equal(eastern(new Date("2026-12-15T11:40:00Z")), "6:40 AM");
 });
+
+// Dec 20 (her "Both"): checks every 30 minutes, at :15 and :45.
+test("a skipped hour is caught at :15, and the :45 check leaves it alone", () => {
+  const at15 = new Date("2026-12-20T17:15:00Z");
+  const runs = [{ created_at: "2026-12-20T16:09:09Z", conclusion: "success" }];
+  assert.equal(needsRun(runs, at15), true);
+  const started = [{ created_at: "2026-12-20T17:15:04Z", conclusion: null }, ...runs];
+  assert.equal(needsRun(started, new Date("2026-12-20T17:45:00Z")), false);
+});
+
+test("each failed update alerts once with checks 30 minutes apart", () => {
+  const runs = [{ created_at: "2026-12-15T14:07:00Z", updated_at: "2026-12-15T14:20:00Z", status: "completed", conclusion: "failure" }];
+  assert.ok(newFailure(runs, new Date("2026-12-15T14:45:00Z")));
+  assert.equal(newFailure(runs, new Date("2026-12-15T15:15:00Z")), null);
+});
+
+test("the timer's schedule is every :15 and :45 while the app runs", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const toml = await readFile(new URL("./wrangler.toml", import.meta.url), "utf8");
+  assert.match(toml, /crons = \["15,45 0-6,11-23 \* \* \*"\]/);
+});
