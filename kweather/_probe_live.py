@@ -32,14 +32,16 @@ def _summary(db, cfg):
     i = html.find("<section id='picks'>"); j = html.find("</section>", i)
     pk = html[i:j]
     P("SEG", page_text(re.search(r"<div class='seg[^>]*>.*?</div>\s*</div>", pk, re.S).group(0) if re.search(r"<div class='seg[^>]*>.*?</div>\s*</div>", pk, re.S) else pk[:1500])[:300])
-    for pane in ("now", "have", "skip"):
-        for m in re.finditer(r"data-pane='picks:%s'" % pane, pk):
-            seg = pk[m.start():]
-            seg = seg[:seg.find("data-pane='picks:", 30) if seg.find("data-pane='picks:", 30) > 0 else 20000]
-            cards = re.split(r"(?=<div class='pick)", seg)[1:]
-            P("PANE", pane, "cards", len(cards))
-            for c in cards[:14]:
-                P("  CARD", pane, page_text(c)[:260])
+    early = {(p["ticker"], p["side"]): p for p in (g.get("earlier") or [])}
+    allp = {(p["ticker"], p["side"]): p for p in list(g.get("picks") or []) + list(g.get("likely") or [])}
+    from .digest import _dropped_words
+    for c in ((g.get("_audit") or {}).get("cards") or []):
+        key = (c.get("tk"), c.get("side"))
+        p = early.get(key) or allp.get(key) or {}
+        p = dict(p) if p else {}
+        why = _dropped_words(p.get("ev_cents"), p.get("contracts_available"), c.get("n_now")) if c.get("pane") == "skip" else ""
+        P("  CARD", c.get("pane"), c.get("card"), "|", c.get("title"), "|", c.get("side"), "price", p.get("price"), "first", p.get("logged_price"),
+          "market_date", p.get("market_date"), "|", why, "| kind", c.get("label"))
     k = html.find("class='card verdict'")
     if k >= 0:
         P("VERDICT", page_text(html[k - 20:html.find("</table>", k) + 8])[:700])
@@ -65,7 +67,7 @@ def _summary(db, cfg):
         was = []
         for r in sorted(ev[(d["ticker"], d["side"])], key=lambda x: x["evaluated_at"]):
             rr = dict(d); rr.update(price=r["price"], odds_at=r.get("odds_at"), evaluated_at=r["evaluated_at"], fee=r["fee"])
-            rr["created_at"] = r["evaluated_at"]
+            rr["logged_at"] = d.get("logged_at") or d.get("created_at")
             try:
                 if learning.practice_reason(rr, cfg) is None:
                     was.append((r["evaluated_at"], r["price"]))
@@ -94,9 +96,11 @@ def _summary(db, cfg):
         for e in sorted(ev[(r["ticker"], r["side"])], key=lambda x: x["evaluated_at"]):
             if e["evaluated_at"] < (r["created_at"] or ""):
                 continue
+            chk = dict(r); chk.update(price=e["price"], fee=e["fee"], odds_at=e["odds_at"], evaluated_at=e["evaluated_at"],
+                                      logged_at=r["created_at"], prob=e["prob"], ev_cents=e["ev_cents"])
             rr = dict(r); rr.update(price=e["price"], fee=e["fee"], odds_at=e["odds_at"], created_at=e["evaluated_at"],
                                     prob=e["prob"], ev_cents=e["ev_cents"])
-            if learning.practice_reason(rr, cfg) is None:
+            if learning.practice_reason(chk, cfg) is None:
                 moved[r["id"]] = rr
                 o = learning.practice_reason(r, cfg)
                 oldg[o][0] += 1; oldg[o][1] += learning._pnl(r)
