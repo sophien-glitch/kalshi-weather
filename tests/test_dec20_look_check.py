@@ -47,6 +47,8 @@ class Rules(unittest.TestCase):
         self.assertEqual(L.lines("<p>Fine</p>"),
                          ["Look check: sizes, folds, names, words and numbers all follow the page's rules"])
         self.assertEqual(L.lines("<p>Great!</p>")[1], "  [tone] an exclamation mark")
+        nest = "<section id='record'><details><summary>A</summary><details><summary>B</summary></details></details></section>"
+        self.assertIn(("folds", "a fold sits inside another fold, on Record"), L.problems(nest))
 
 
 class DemoPage(unittest.TestCase):

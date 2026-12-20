@@ -39,12 +39,35 @@ def _script_strings(html):
     return out
 
 
+TABS = {"picks": "Picks", "gameday": "Game day", "mine": "My bets", "reflect": "Reflect", "record": "Record"}
+
+
+def _tab_at(html, i):
+    """The tab a spot on the page sits on (from the section ids), for the log. Never page text."""
+    m = None
+    for m in re.finditer(r"<section id='([a-z]+)'", (html or "")[:i]):
+        pass
+    return TABS.get(m.group(1), "the page") if m else "the page"
+
+
+def _sections(html):
+    """(tab name, html) for each tab's section, and the rest of the page."""
+    parts = re.split(r"(?=<section id='[a-z]+')", html or "")
+    out = []
+    for p in parts:
+        m = re.match(r"<section id='([a-z]+)'", p)
+        out.append((TABS.get(m.group(1), "the page") if m else "the page", p))
+    return out
+
+
 def _nested_folds(html):
-    depth, worst = 0, 0
+    """Where folds sit inside folds: a list of tab names, one per outer fold that holds another."""
+    depth, where = 0, []
     for m in _FOLD.finditer(html or ""):
         depth += -1 if m.group(0).startswith("</") else 1
-        worst = max(worst, depth)
-    return worst
+        if depth == 2:
+            where.append(_tab_at(html, m.start()))
+    return where
 
 
 def problems(html):
@@ -57,8 +80,8 @@ def problems(html):
     for s in sorted(sizes - TEXT_SIZES):
         out.append(("sizes", f"a text size outside 12, 15, 18 and 26: {s}px"))
 
-    if _nested_folds(html) > 1:
-        out.append(("folds", "a fold sits inside another fold"))
+    for tab in dict.fromkeys(_nested_folds(html)):
+        out.append(("folds", f"a fold sits inside another fold, on {tab}"))
 
     for name in NAMES:
         for variant in {name.title(), name.upper()} - {name}:
@@ -82,13 +105,13 @@ def problems(html):
     if any("!" in re.sub(r"!==?|!\w|!\(", "", t) for t in [words]):
         out.append(("tone", "an exclamation mark"))
 
-    for m in re.finditer(r"(?<![\d.,:/#\w-])(\d{4,})(?![\d:.,]\d|\w)", words):
-        n = m.group(1)
-        if 2020 <= int(n) <= 2030:
-            continue
-        # Dec 20: never echo the number; on the live page it can be a count of her bets.
-        out.append(("numbers", "a count of 1,000 or more without a comma"))
-        break
+    for tab, chunk in _sections(html):
+        for m in re.finditer(r"(?<![\d.,:/#\w-])(\d{4,})(?![\d:.,]\d|\w)", page_text(chunk)):
+            if 2020 <= int(m.group(1)) <= 2030:
+                continue
+            # Dec 20: never echo the number; on the live page it can be a count of her bets.
+            out.append(("numbers", f"a count of 1,000 or more without a comma, on {tab}"))
+            break
     if re.search(r"(?<![\w])-\$\d", words) or re.search(r"\$-\d", words):
         out.append(("numbers", "money with a hyphen instead of a minus sign (−$)"))
     if re.search(r"\$\d+\.\d(?!\d)", words):
