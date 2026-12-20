@@ -11,8 +11,8 @@ preview_urls = false
 enabled = true
 
 [triggers]
-# UTC, like kalshi.yml. GitHub tries at :07, :22, :37 and :52; this checks after them.
-# Hourly slots 05:00-23:59 UTC are checked at :40; the half-hour slots 00:00-04:59 UTC
-# (7-11 PM ET, when most games are on) at :25 and :55. Only 05-06 and 11-23 run hourly;
-# the app is off 07-10 UTC (2-6 AM ET), so nothing is checked then.
-crons = ["40 5-6,11-23 * * *", "25,55 0-4 * * *"]
+# UTC, like kalshi.yml. GitHub tries at :07, :22, :37 and :52. Dec 20 (her "Both"): this
+# checks at :15 and :45 every hour the app runs, so a skipped hourly update is restarted
+# about 15 minutes into the hour (was :40), and each half-hour slot 00:00-04:59 UTC
+# (7-11 PM ET) is checked 15 minutes in (was 25). The app is off 07-10 UTC (2-6 AM ET).
+crons = ["15,45 0-6,11-23 * * *"]

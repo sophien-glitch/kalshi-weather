@@ -17,6 +17,10 @@ export const REPO = "sophien-glitch/kalshi-weather";
 const SKIPPED = new Set(["cancelled", "startup_failure", "skipped"]);
 const FAILED = new Set(["failure", "timed_out", "startup_failure"]);
 const TRIES = 3;
+// Dec 20 (her "Both"): the timer checks every 30 minutes, at :15 and :45, so a skipped
+// update is caught about 15 minutes into its slot instead of 40 (on Dec 20 GitHub skipped
+// its noon tries and the page stayed on the 11:09 AM update until 12:40 PM).
+export const CHECK_EVERY = 30;
 
 // Same slots as kalshi.yml: hourly, but half-hourly 00:00-04:59 UTC (7-11 PM ET in winter).
 export function slotStart(now) {
@@ -39,7 +43,7 @@ export function needsRun(runs, now) {
 }
 
 // The newest update that finished, if it stopped with an error since the last check.
-// One alert per failed update: only failures that finished within one slot of now.
+// One alert per failed update: only failures that finished since the previous check.
 export function newFailure(runs, now) {
   const done = (runs || [])
     .filter((r) => r.status === "completed" && r.conclusion !== "cancelled" && r.conclusion !== "skipped")
@@ -47,7 +51,7 @@ export function newFailure(runs, now) {
   const last = done[0];
   if (!last || !FAILED.has(last.conclusion)) return null;
   const ended = new Date(last.updated_at || last.created_at);
-  return now - ended <= slotMinutes(now) * 60 * 1000 ? last : null;
+  return now - ended <= CHECK_EVERY * 60 * 1000 ? last : null;
 }
 
 // "6:40 AM" in New York time, for the alert text.
