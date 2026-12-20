@@ -86,7 +86,8 @@ def problems(html):
         n = m.group(1)
         if 2020 <= int(n) <= 2030:
             continue
-        out.append(("numbers", f"a big number without a comma: {n}"))
+        # Dec 20: never echo the number; on the live page it can be a count of her bets.
+        out.append(("numbers", "a count of 1,000 or more without a comma"))
         break
     if re.search(r"(?<![\w])-\$\d", words) or re.search(r"\$-\d", words):
         out.append(("numbers", "money with a hyphen instead of a minus sign (−$)"))
@@ -100,7 +101,7 @@ def problems(html):
     for m in re.finditer(r"<summary[^>]*>(.*?)</summary>", html or "", re.S):
         t = re.sub(r"<[^>]+>", " ", m.group(1))
         if re.search(r"\b(more|older|all)\b\s*$", t.strip(), re.I) and re.search(r"\d", t):
-            out.append(("lists", f"a fold that may hide part of a list: '{t.strip()[:40]}'"))
+            out.append(("lists", "a fold that may hide part of a list"))
     return _dedupe(out)
 
 
@@ -114,7 +115,8 @@ def _dedupe(xs):
 
 
 def lines(html):
-    """For the run log: rule ids and phrases only, never her bets."""
+    """For the run log: rule ids and fixed phrases only. A finding never quotes the page, which can
+    hold her bets, except the rule's own word (like 'pts' or a text size)."""
     p = problems(html)
     if not p:
         return ["Look check: sizes, folds, names, words and numbers all follow the page's rules"]
