@@ -39,6 +39,15 @@ class LikelyAndThinDay(unittest.TestCase):
                                    "practice": False}]}}
         self.assertEqual(sk.record(self.db, g), 2)
 
+    def test_logs_kept_picks_she_already_holds(self):
+        p = dict(row(0.73), prob=0.80, fee=0.02, ev_cents=5, tip_price=0.71, mins_in=13, started_keep=True)
+        skip = dict(p, ticker="KXNBAPTS-26DEC18ATLNYK-S-10")
+        g = {"picks": [p, skip],
+             "_audit": {"cards": [{"pane": "have", "card": "pick", "tk": TK, "side": "yes", "practice": False},
+                                  {"pane": "skip", "card": "pick", "tk": skip["ticker"], "side": "yes",
+                                   "practice": False}]}}
+        self.assertEqual(sk.record(self.db, g), 1)
+
 
 class TwinPrice(unittest.TestCase):
     def test_twin_listing_uses_the_main_markets_price(self):
