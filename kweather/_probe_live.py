@@ -18,34 +18,58 @@ Tc5vPBRoa+4J8nztwDcDSSb7zSN4E0BYU6q9ESAUAU+BAgMBAAE=
 def _summary(db, cfg):
     import json
     from collections import Counter
-    from datetime import datetime, timedelta
-    from .started_keep import start_of, STARTED
+    from datetime import datetime, timedelta, timezone
+    from . import digest
+    from .started_keep import start_of, STARTED, kept, settings, _when
+    from .learning import practice_reason
     out = []
     starts = {r["ticker"]: r["start"] for r in db.q("SELECT ticker, start FROM market_starts")}
-    runs = db.q("SELECT id, started_at FROM runs WHERE kind='update' AND started_at >= '2026-12-19T21:00' ORDER BY id")
+    pick_sql = """SELECT e.*, p.price AS logged_price, p.prob AS logged_prob, p.created_at AS logged_at,
+                    p.run_id AS logged_run, p.tier AS tier, w.app_yes, w.market_yes,
+                    k.yes_bid AS k_yes_bid, k.yes_ask AS k_yes_ask, k.no_bid AS k_no_bid,
+                    k.no_ask AS k_no_ask, k.volume AS k_volume
+                    FROM evaluations e JOIN picks p ON p.ticker=e.ticker AND p.side=e.side
+                    LEFT JOIN weather_blend w ON w.run_id=e.run_id AND w.ticker=e.ticker
+                    LEFT JOIN pick_marks k ON k.ticker=e.ticker
+                    WHERE e.run_id=? AND """
+    runs = db.q("SELECT * FROM runs WHERE kind='update' AND started_at >= '2026-12-19T21:00' ORDER BY id")
     c = Counter(); ex = []
-    for rr in runs:
-        now = datetime.fromisoformat(rr["started_at"].replace("Z", "+00:00"))
-        if now.tzinfo is None:
-            from datetime import timezone
-            now = now.replace(tzinfo=timezone.utc)
-        evs = db.q("""SELECT e.ticker, e.side, e.category, e.flagged, e.skip_reason, e.ev_cents, e.price, p.ticker AS pt
-                      FROM evaluations e LEFT JOIN picks p ON p.ticker=e.ticker AND p.side=e.side
-                      WHERE e.run_id=? AND e.category IN ('sports','props')""", (rr["id"],))
-        for e in evs:
-            st = start_of(e["ticker"], starts)
-            if not st or not (st - timedelta(minutes=10) <= now < st + timedelta(minutes=30)):
+    s = settings(cfg)
+    for run in runs:
+        rid = run["id"]
+        now = _when(run["started_at"])
+        picks = db.q(pick_sql + "e.flagged=1 ORDER BY e.ev_cents DESC", (rid,))
+        earlier = digest.earlier_picks(db, rid, picks, pick_sql)
+        ks = kept(db, cfg, run, earlier, starts)
+        c["kept_total"] += len(ks)
+        for k in ks:
+            c["kept_betnow" if practice_reason(k, cfg) is None else "kept_practice"] += 1
+            if len(ex) < 6:
+                ex.append((run["started_at"][11:16], k["ticker"][:38], k["side"], k.get("mins_in"), round(k["price"], 2), k.get("tip_price")))
+        for r in earlier:
+            if r.get("skip_reason") != STARTED:
                 continue
-            k = (e["category"], "flag%s" % e["flagged"], (e["skip_reason"] or "")[:30],
-                 "ev_null" if e["ev_cents"] is None else "ev_ok", "price%s" % ("0" if not e["price"] else "+"),
-                 "in_picks" if e["pt"] else "not_pick")
-            c[k] += 1
-            if e["pt"] and len(ex) < 8:
-                ex.append((rr["started_at"][11:16], e["ticker"][:40], e["side"], e["flagged"], e["skip_reason"], e["ev_cents"], e["price"]))
-    for k, n in c.most_common(30):
-        out.append("%5d %s" % (n, " | ".join(k)))
-    out.append("EX " + json.dumps(ex))
-    out.append("runs " + str(len(runs)))
+            st = start_of(r["ticker"], starts)
+            if not st or not (st - timedelta(minutes=10) <= now < st + timedelta(minutes=30)):
+                c["e_out_of_window"] += 1; continue
+            evs = db.q("""SELECT evaluated_at, prob, price, flagged, skip_reason FROM evaluations
+                          WHERE ticker=? AND side=? ORDER BY evaluated_at DESC LIMIT 40""", (r["ticker"], r["side"]))
+            before = [x for x in evs if (_when(x["evaluated_at"]) or now) <= st and x["price"] is not None]
+            pre = next((x for x in before if x["skip_reason"] != STARTED), None)
+            if not pre:
+                c["e_no_pre"] += 1; continue
+            if pre["flagged"] not in (1, 2):
+                c["e_pre_not_pick flag%s" % pre["flagged"]] += 1; continue
+            bn = practice_reason(r, cfg) is None
+            tip = before[0]["price"]
+            if abs(r["price"] - tip) * 100 > s["cents"] + 1e-6:
+                c["e_price_moved betnow=%s" % bn] += 1; continue
+            c["e_pass_price betnow=%s" % bn] += 1
+            if len(ex) < 12:
+                ex.append(("cand", run["started_at"][11:16], r["ticker"][:38], r["side"], pre["flagged"], round(pre["prob"], 3), r["price"], tip, str(st)[11:16]))
+    for k, n in sorted(c.items()):
+        out.append("%5d %s" % (n, k))
+    out.append("EX " + json.dumps(ex, default=str))
     return "\n".join(out)
 
 
