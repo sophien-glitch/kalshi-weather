@@ -38,6 +38,11 @@ class Rules(unittest.TestCase):
               "<details><summary>Practice</summary><p>Fine</p></details>")
         self.assertEqual(L.problems(ok), [])
 
+    def test_log_never_quotes_page_numbers(self):
+        text = " ".join(L.lines("<p>1643 bets, 2210 picks</p><details><summary>All 1234 more</summary></details>"))
+        for n in ("1643", "2210", "1234"):
+            self.assertNotIn(n, text)
+
     def test_log_lines_name_rules_only(self):
         self.assertEqual(L.lines("<p>Fine</p>"),
                          ["Look check: sizes, folds, names, words and numbers all follow the page's rules"])
