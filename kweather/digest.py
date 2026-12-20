@@ -327,6 +327,66 @@ def earlier_status(p, cfg, held=False):
     return ("Skip", f"Dropped off the list: {why}")
 
 
+# Dec 20 (her "Build all four"): a pick that was on Bet now and is now kept off it by a practice-only
+# rule stays in Skipped until its game starts, with the reason, instead of disappearing.
+_DROP_PHRASES = {
+    "odds": ("its sportsbook odds are over 3 hours old", "their sportsbook odds are over 3 hours old"),
+    "pricey": ("its price is now {c}¢ or more with the fee", "their price is now {c}¢ or more with the fee"),
+    "coin": ("its No price is now 40 to 60¢", "their No price is now 40 to 60¢"),
+    "form": ("the player's latest games now point the other way", "the players' latest games now point the other way"),
+    "kind": ("its kind is practice only now", "their kind is practice only now"),
+}
+
+
+def practice_drop(p, cfg):
+    """(key, short reason, longer reason) for a pick that was on Bet now and is now practice only."""
+    from . import closing
+    po = (cfg.get("picks") or {}).get("practice_only") or {}
+    cents = f"{float(po.get('max_entry_cents', 93)):g}"
+    try:
+        if p["category"] == "props" and closing.stale_odds(p, po):
+            read, nxt = odds_read_words(p, cfg)
+            return ("odds", "Dropped off: sportsbook odds over 3 hours old",
+                    f"Its sportsbook odds were read{' at ' + read if read else ''} and are now over 3 hours old, so "
+                    f"the app's chance may be out of date. The next odds read is {nxt or 'at the next update'}, and it "
+                    "comes back to Bet now then if it still beats the price.")
+        if po and p["category"] in ("props", "sports") and closing.too_pricey(p, po):
+            return ("pricey", f"Dropped off: price now {cents}¢ or more with the fee, a practice-only price",
+                    f"Kalshi's price plus the fee is now {cents}¢ or more, where picks have lost in practice, so it's "
+                    "practice only at this price. It comes back to Bet now if the price falls.")
+        if closing.coin_flip(p, cfg):
+            return ("coin", "Dropped off: No price now 40 to 60¢, a practice-only range",
+                    "A No priced 40 to 60¢ is practice only, because those have lost in practice. It comes back to "
+                    "Bet now if the price moves out of that range.")
+        if p["category"] == "props" and closing.form_against(p, po):
+            return ("form", "Dropped off: the player's latest games now point the other way",
+                    "The player's latest games now point against this pick, and picks like that are practice "
+                    "only.")
+    except (KeyError, IndexError, TypeError, ValueError):
+        pass
+    return ("kind", "Dropped off: its kind is practice only now (see Record)",
+            "Its kind of pick is practice only now, so it can't be on Bet now. Record has the kind's row.")
+
+
+def drop_note(cards):
+    """'4 picks moved to Skipped because their sportsbook odds are over 3 hours old.' for the
+    Skipped cards that left Bet now for a practice-only reason, or ''."""
+    from collections import Counter
+    n = Counter(p["_why"][0] for p in cards)
+    if not n:
+        return ""
+    cents = next((p["_why"][1].split("price now ")[1].split("¢")[0] for p in cards
+                  if p["_why"][0] == "pricey"), "93")
+    def because(k, c):
+        return "because " + _DROP_PHRASES[k][0 if c == 1 else 1].format(c=cents)
+    total = sum(n.values())
+    if len(n) == 1:
+        k, c = next(iter(n.items()))
+        return f"{_pl(total, 'pick')} moved to Skipped {because(k, c)}."
+    parts = "; ".join(f"{c} {because(k, c)}" for k, c in n.most_common())
+    return f"{_pl(total, 'pick')} moved to Skipped: {parts}."
+
+
 def earlier_picks(db, rid, picks, pick_sql):
     """Picks shown earlier that this run no longer flags, for markets it still priced
     (a closed market, or a game that has started, is left out). A pick shown once
@@ -1698,7 +1758,7 @@ function apply(prices){
       var ss=startState(el,ask),box=el.parentElement,isWas=el.classList.contains('was');
       if(ss&&!ss.hold&&box&&box.classList.contains('notbet')){gone(el,'started');return;}
       /* Dec 19: a pick moved to Skipped for old odds keeps its reason; only Kalshi's price now updates. */
-      if(el.dataset.oldodds==='1'){set(el,'.lc',c(ask));set(el,'.lp',pct(ask));return;}
+      if(el.dataset.oldodds==='1'||el.dataset.keepwhy==='1'){set(el,'.lc',c(ask));set(el,'.lp',pct(ask));return;}
       set(el,'.lc',c(ask));set(el,'.lp',pct(ask));
       var stf=q(el,'.fstart');
       if(stf){stf.hidden=!ss;if(ss)set(stf,'.flag-started',ss.hold?'Started · '+(ss.m<1?'just now':ss.m+' min in'):'Game on');}
@@ -2441,8 +2501,10 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
         flag_html = _re.sub(r"<span class='flag flag-add'[^>]*>.*?</span>", "", flag_html)
     # Dec 14, on her yes: a color bar on the left says how this kind of pick has done lately, and
     # the right side says what to do in words (Buy Yes, 2 shares, pay up to 82¢).
+    why = p["_why"] if dropped and "_why" in keys else None
     h = [f"<details class='pick prow{' was' if dropped else ''}'{_live_attrs(p, 'pick')} data-new='{new}'"
          f" data-kb='{kind_bar(kind_rec, weak)}'"
+         + (" data-keepwhy='1'" if why else "")
          + (f" data-avail='{_avail_need(p, cfg)[0]:.0f}' data-need='{_avail_need(p, cfg)[1]}'"
             if dropped and _avail_need(p, cfg)[0] is not None else "")
          + f" data-start='{start_ms or ''}' data-oddsby='{odds_deadline_ms(p, cfg) or ''}'"
@@ -2453,7 +2515,7 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
          # Dec 14 redesign, on her yes: the row is the pick, the gain and one note. The sport and
          # time sit in the game's header, the app vs Kalshi chances and the kind's record in the open card.
          f"<span class='prk'>{_kind_short(p, when)}{_kind_tag(kind_rec) if not dropped else ''}</span>"
-         f"<span class='prl3'><span class='edge le'>{E(action) if action else (_dropped_words(p['ev_cents'], *_avail_need(p, cfg)) if dropped else _edge_words(p['ev_cents']))}</span>"
+         f"<span class='prl3'><span class='edge le'>{E(action) if action else (why[1] if why else _dropped_words(p['ev_cents'], *_avail_need(p, cfg)) if dropped else _edge_words(p['ev_cents']))}</span>"
          + (f"<span class='flags'>{flag_html}</span>" if flag_html else "")
          + drop_html + "<span class='flags fstart' hidden><span class='flag flag-started'></span></span>"
          "<span class='nmore' hidden></span></span>"
@@ -2467,7 +2529,8 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
          "</span></summary><div class='pbody'><p class='allnotes' hidden></p><p class='sub dropwhy' hidden></p>"]
     if dropped:
         h.append(f"<p class='sub wasline' data-held='{1 if held else 0}'><span class='wasnow'>"
-                 f"{E(earlier_status(p, cfg, held)[1])}</span> First shown at {_c(p['logged_price'])}; "
+                 f"{E('Dropped off the list. ' + why[2]) if why else E(earlier_status(p, cfg, held)[1])}</span> "
+                 f"First shown at {_c(p['logged_price'] if 'logged_price' in keys else p['price'])}; "
                  "it counts in the app's record at that price.</p>")
     if kind == "likely":
         lkc = cfg["picks"].get("likely") or {}
@@ -2695,7 +2758,7 @@ def _verdict_card(b, g=None):
         n, v = tot(rs)
         if not n:
             return "<td class='muted'>–</td>"
-        return f"<td><b class='{'won' if v >= 0 else 'lost'}'>{_money(v)}</b><small>{n} bet{'' if n == 1 else 's'}</small></td>"
+        return f"<td><b class='{'won' if v >= 0 else 'lost'}'>{_money(v)}</b><small>{n:,} bet{'' if n == 1 else 's'}</small></td>"
     rows = [("App picks you bet", app), ("Your own bets", own)]
     a = b["all"]
     rate = f"{a['ahead'] / a['n']:.0%}" if a["n"] else "–"
@@ -2703,7 +2766,7 @@ def _verdict_card(b, g=None):
     n_all, v_all = tot(fin)
     h = [f"<div class='card verdict'><div class='vtop'><span>Your real money since {E(since)}, after fees</span>"
          f"<b class='{'won' if v_all >= 0 else 'lost'}'>{_money(v_all)}</b>"
-         f"<small>{n_all} finished bet{'' if n_all == 1 else 's'} · {a['ahead']} came out ahead ({rate})</small></div>"
+         f"<small>{n_all:,} finished bet{'' if n_all == 1 else 's'} · {a['ahead']:,} came out ahead ({rate})</small></div>"
          f"<table class='vtab'><thead><tr><th></th><th>Last 7 days<br>{E(span)}</th>"
          f"<th>Since {E(since)}</th></tr></thead><tbody>"]
     for name, rs in rows:
@@ -4473,21 +4536,27 @@ def _game_day(r):
 
 
 def _cents_move(a, b):
-    """'+1.1¢ a share last night, now +1.8¢' (b is before, a is after), at 1 share after the fee."""
-    now = _sc_even(a.get("avg_cents")) if a.get("n") else "no finished picks"
+    """'Average after fees up 1.1¢ a share from last night's games: now +1.8¢ a share.' (b is before, a
+    is after), at 1 share after the fee. Dec 20 (her yes): the old '+1.1¢ a share last night' read like
+    what last night's picks earned."""
+    now = _sc_even(a.get("avg_cents"), "a share") if a.get("n") else "no finished picks"
     if not b or not b.get("n"):
-        return f"First finished picks last night, now {now}"
+        return f"First finished picks from last night's games: now {now}."
     d = round(float(a.get("avg_cents") or 0) - float(b.get("avg_cents") or 0), 1)
     if d == 0:
-        return f"No change a share last night, still {now}"
-    return f"{'+' if d > 0 else '−'}{abs(d):.1f}¢ a share last night, now {now}"
+        return f"No change in the average after fees from last night's games: still {now}."
+    return f"Average after fees {'up' if d > 0 else 'down'} {abs(d):.1f}¢ a share from last night's games: now {now}."
 
 
 def _picks_move(a, b):
+    """'17 more picks from last night's games: 241 now, past the 100 it needs.' Dec 20 (her yes): a
+    plain count, not a '+' like money."""
     from .learning import RULE_PICKS
     n, d = int(a.get("n") or 0), int(a.get("n") or 0) - int((b or {}).get("n") or 0)
-    tail = f"Needs {RULE_PICKS}." if n < RULE_PICKS else f"Past the {RULE_PICKS} it needs."
-    return f"+{d:,} pick{'' if d == 1 else 's'} last night, now {n:,}. {tail}"
+    tail = f"needs {RULE_PICKS}" if n < RULE_PICKS else f"past the {RULE_PICKS} it needs"
+    if d <= 0:
+        return f"No new finished picks from last night's games: {n:,} now, {tail}."
+    return f"{d:,} more pick{'' if d == 1 else 's'} from last night's games: {n:,} now, {tail}."
 
 
 def _reflect_kinds(g, cfg):
@@ -4735,12 +4804,15 @@ def render_practice(g, cfg):
             due = VERDICT_DAYS.get(name)
             tests.append((_month_day_key(due), _fold_practice(html, line, due)))
     tests.sort(key=lambda x: x[0])
-    exp = [render_longshot(g), render_tennis(g), render_tennis_gaps(g), render_ranges(g, cfg, today)]
+    exp = [render_longshot(g), render_tennis(g), render_tennis_gaps(g)]
     out.append(f"<div class='lbl'>Ideas being tested</div><p class='sub'>Each tries an idea with pretend money "
                "before it goes on Bet now, and ends on a date with a verdict. Soonest first.</p>"
                f"<div class='ptests'>{''.join(x[1] for x in tests)}"
-               "<details class='fold2'><summary><b>Experiments</b><span>Long-shot No, tennis, temperature odds by "
-               f"city</span></summary>{''.join(exp)}</details></div>")
+               "<details class='fold2'><summary><b>Experiments</b><span>Long-shot No and tennis</span></summary>"
+               f"{''.join(exp)}</details></div>")
+    # Dec 20 (her yes, look check): the city folds sat inside the Experiments fold, a fold inside a
+    # fold. Temperature odds has its own heading on Record now, right under Experiments.
+    out.append(render_ranges(g, cfg, today))
     # 5. How the app checks itself.
     checks = []
     try:
@@ -5276,9 +5348,14 @@ def render_picks(g, cfg, today):
     h = ["<section id='picks'><h2>Picks</h2>"]
     weak = weak_kinds(g)
     hide_weak = bool(cfg["picks"].get("hide_weak_types", True))
-    held = [p for p in g.get("earlier") or []
-            if p["held"] or not (is_hidden(p, cfg) or closing.practice_only(p, cfg)
-                                 or (hide_weak and is_weak(p, weak)))]
+    counted = g.get("betnow_counted") or set()
+    held = []
+    for p in g.get("earlier") or []:
+        if p["held"] or not (is_hidden(p, cfg) or closing.practice_only(p, cfg) or (hide_weak and is_weak(p, weak))):
+            held.append(p)
+        elif (p["ticker"], p["side"]) in counted:
+            # Dec 20 (her yes): it was on Bet now, so it stays in Skipped with why.
+            held.append(dict(p, _why=practice_drop(p, cfg)))
     g["hidden_today"] = []
     if not picks and not likely and not held:
         h.append("<div class='card'>No picks right now. " + _when_picks_come(cfg) + "</div>")
@@ -5303,9 +5380,15 @@ def render_picks(g, cfg, today):
         # off Bet now, unless you already hold them.
         hide = [p for p in ps if (closing.practice_only(p, cfg) and not _have(mine, p))
                 or (not is_smaller(p) and (is_hidden(p, cfg) or (hide_weak and is_weak(p, weak))))]
+        # Dec 20 (her yes): a pick that was on Bet now (it counts as a Bet now pick) and is kept off it
+        # now by a practice-only rule goes to Skipped with the reason, instead of disappearing.
+        gone = [p for p in hide if (p["ticker"], p["side"]) in counted]
+        hide = [p for p in hide if p not in gone]
+        was = was + [dict(p, _why=practice_drop(p, cfg)) for p in gone]
         g["hidden_today"] += hide
-        small = [p for p in ps if is_smaller(p) and p not in hide]
-        ps = [p for p in ps if p not in hide and p not in small]
+        off = hide + gone
+        small = [p for p in ps if is_smaller(p) and p not in off]
+        ps = [p for p in ps if p not in off and p not in small]
         lk = [n for n in lk if not is_hidden(n, cfg) and not (closing.practice_only(n, cfg) and not _have(mine, n))]
         cards = ([(p, "pick") for p in ps] + [(p, "small") for p in small] + [(n, "likely") for n in lk]
                  + [(p, "was") for p in was])
@@ -5317,6 +5400,10 @@ def render_picks(g, cfg, today):
         if any(groups.values()):
             plan.append((d, groups))
     h.append(_seg("picks", PICK_VIEWS, tot, live=True))
+    dnote = drop_note([c[0] for _, gr in plan for c in gr["skip"]
+                       if hasattr(c[0], "keys") and "_why" in c[0].keys()])
+    if dnote:
+        h.append(f"<p class='sub dropnote'>{E(dnote)}</p>")
     h.append("<p class='sub' id='gonenote' hidden></p>")
     oc = (cfg.get("picks") or {}).get("order") or {}
     # Dec 7: the rules used to sit above every pick and filled the phone screen. Picks come first now;
@@ -5889,7 +5976,7 @@ def render_ranges(g, cfg, today):
     if not groups:
         return ""
     mine = g.get("mine") or {}
-    h = ["<h3 id='ranges'>Temperature odds</h3><p class='muted'>Every high-temperature "
+    h = ["<h3 id='ranges'>Temperature odds by city</h3><p class='muted'>Every high-temperature "
          "range Kalshi offers, by city and day. Tap a city to open it. Blue bar: the app's chance. "
          "Dark line: Kalshi's price.</p>"]
     for (city, md), rows in groups.items():
@@ -6005,6 +6092,15 @@ def _write_digest(db, cfg, out_path, demo, tick):
         g.update(gather_tests(db))
         tick("practice tests")
         g["gameday"] = gameday_load(db)
+        try:  # Dec 20 (her yes): open picks that count as Bet now picks, so one that drops off stays in Skipped.
+            from .learning import practice_reason
+            day0 = (datetime.fromisoformat(g["run"]["started_at"]).astimezone(EASTERN).date() - timedelta(days=1))
+            g["betnow_counted"] = {(r["ticker"], r["side"]) for r in db.q(
+                "SELECT * FROM picks WHERE result IS NULL AND market_date >= ?", (day0.isoformat(),))
+                if practice_reason(r, cfg) is None}
+        except Exception as e:
+            print(f"  note: Bet now picks for Skipped skipped: {type(e).__name__}")
+            g["betnow_counted"] = set()
         since = (datetime.fromisoformat(g["run"]["started_at"]).astimezone(EASTERN).date() - timedelta(days=1))
         g["game_names"] = game_names(db, since.isoformat())
         tick("game day and game names")

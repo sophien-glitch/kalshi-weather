@@ -10,7 +10,7 @@ from kweather import look_check as L
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # Findings from the first run, reported to her on Dec 20 and waiting for her call. Take a line out
 # once it's fixed; anything new fails this test.
-KNOWN = {("folds", "a fold sits inside another fold")}   # Experiments › Temperature odds: a fold per city
+KNOWN = set()   # Dec 20: both first-run findings fixed on her yes
 
 
 def ids(html):
