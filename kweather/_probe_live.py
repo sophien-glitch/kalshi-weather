@@ -46,7 +46,10 @@ def _summary(db, cfg):
         c["kept_total"] += len(ks)
         for k in ks:
             c["kept_betnow" if practice_reason(k, cfg) is None else "kept_practice"] += 1
-            if len(ex) < 6:
+            if practice_reason(k, cfg) is None:
+                held = bool(db.q("SELECT 1 FROM bet_results WHERE ticker=? AND side=? LIMIT 1", (k["ticker"], k["side"])))
+                ex.append(("BN", run["started_at"][11:16], k["ticker"][:40], k["side"], k.get("mins_in"), k.get("tier"), k["flagged"], "held" if held else "not_held"))
+            if len(ex) < 0:
                 ex.append((run["started_at"][11:16], k["ticker"][:38], k["side"], k.get("mins_in"), round(k["price"], 2), k.get("tip_price")))
         for r in earlier:
             if r.get("skip_reason") != STARTED:
@@ -67,7 +70,7 @@ def _summary(db, cfg):
             if abs(r["price"] - tip) * 100 > s["cents"] + 1e-6:
                 c["e_price_moved betnow=%s" % bn] += 1; continue
             c["e_pass_price betnow=%s" % bn] += 1
-            if len(ex) < 12:
+            if False:
                 ex.append(("cand", run["started_at"][11:16], r["ticker"][:38], r["side"], pre["flagged"], round(pre["prob"], 3), r["price"], tip, str(st)[11:16]))
     for k, n in sorted(c.items()):
         out.append("%5d %s" % (n, k))
