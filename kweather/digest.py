@@ -1786,7 +1786,7 @@ function apply(prices){
       var av=el.dataset.avail?Number(el.dataset.avail):null,nd=Number(el.dataset.need||0);
       var pcc=Math.round(ask*100),fc=Math.max(1,Math.floor(fee(ask,10)*100+0.5)),wcw=(100-pcc-fc)+'¢';
       set(el,'.lw','+'+wcw);
-      set(el,'.lexp','Pays $1 a share if it wins. You pay '+pcc+'¢ and about '+fc+'¢ fee, so a win makes '+wcw+'. A loss costs '+(pcc+fc)+'¢. At a '+pct(prob)+' chance that’s about '+ecw+' a share on average.');
+      set(el,'.lexp','Pays $1 a share if it wins. You pay '+pcc+'¢ and about '+fc+'¢ fee, so a win makes '+wcw+'. A loss costs '+(pcc+fc)+'¢. At a '+pct(prob)+(ev>0?' chance that’s about '+ecw+' a share on average.':' chance there’s no edge at this price.'));
       set(el,'.le',isWas?(ev>0?(av!=null&&nd&&av<nd?'Dropped off: only '+av+' shares for sale at this price; the app wants '+nd:'Dropped off: now about '+ecw+' a share on average, less than a pick needs'):'Dropped off: no edge now'):ev>0?'Wins '+wcw+' a share · '+pct(prob)+' chance':'no edge now');
       var la=q(el,'.leavg');if(la){la.hidden=isWas||ev<=0||el.dataset.act==='1';la.textContent=ev>0?'About '+ecw+' a share on average':'';}
       if(isWas){wasLine(el,ask,ev,prob);return;}
@@ -3294,7 +3294,7 @@ def render_safer_practice(g, cfg):
                    f"<span class='prsub'>Won {won:,} of {n:,} ({won / n * 100:.0f}%)</span></span>"
                    f"<span class='prr'><b class='{'won' if pnl >= 0 else 'lost'}'>{_money(pnl)}</b>"
                    "<span class='prsub'>total</span></span></div>")
-    out.append(f"</div><p class='muted'>{n} finished pair{'s' if n != 1 else ''} over {span} "
+    out.append(f"</div><p class='muted'>{n:,} finished pair{'s' if n != 1 else ''} over {span} "
                f"day{'s' if span != 1 else ''}" + (f" · {d['open']} waiting" if d.get("open") else "")
                + ".</p></div>")
     return "".join(out)
@@ -5798,9 +5798,12 @@ def _avg_words(ev):
 def _money_explain(p):
     """Dec 20 (her "Build it"): three plain sentences in the opened card tying the two numbers together."""
     pc, fee = round(float(p["price"] or 0) * 100), _fee_whole(p["price"])
+    ev = float(p["ev_cents"] or 0)
+    # Dec 21 (her "Fix all"): with no edge it said "about -0.0¢ a share on average".
+    tail = (f"At a {_pct(p['prob'])} chance that's about {_cents_words(ev)} a share on average." if ev > 0
+            else f"At a {_pct(p['prob'])} chance there's no edge at this price.")
     return (f"Pays $1 a share if it wins. You pay {pc}¢ and about {fee}¢ fee, so a win makes {100 - pc - fee}¢. "
-            f"A loss costs {pc + fee}¢. At a {_pct(p['prob'])} chance that's about "
-            f"{_cents_words(float(p['ev_cents'] or 0))} a share on average.")
+            f"A loss costs {pc + fee}¢. " + tail)
 
 
 def kind_bar(rec, weak=False):
@@ -5864,12 +5867,28 @@ window.kwSeg();
 PICK_VIEWS = (("now", "Bet now"), ("have", "You have"), ("skip", "Skipped"))
 
 
+def _plain_problem(p):
+    """Dec 21 (her "Fix all"): a source's raw error ("429 ... Daily API request limit exceeded", web
+    addresses, JSON) becomes plain words on the page; the run log keeps the details."""
+    import re as _re
+    p = str(p or "")
+    m = _re.search(r"\((.*)\)\s*$", p)
+    if not m:
+        return p
+    detail = m.group(1)
+    if _re.search(r"\b429\b|request limit|rate limit|too many requests", detail, _re.I):
+        return p[:m.start()].rstrip() + " (it hit its daily limit and resets tomorrow)"
+    if _re.search(r"https?://|[{}]|\bAPI\b|Error\b|errno|Traceback", detail):
+        return p[:m.start()].rstrip() + " (it didn't answer)"
+    return p
+
+
 def _problems_banner(g):
     """A small warning on Picks when some data sources couldn't be reached this update."""
     problems = (g.get("notes") or {}).get("problems") or []
     if not problems:
         return ""
-    items = "".join(f"<li>{E(p)}</li>" for p in problems[:12])
+    items = "".join(f"<li>{E(_plain_problem(p))}</li>" for p in problems[:12])
     n = len(problems)
     return (f"<details class='warnline'><summary>Couldn't reach {n} data source{'s' if n != 1 else ''} this "
             f"update, so some picks may be missing</summary><ul>{items}</ul></details>")

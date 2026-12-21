@@ -8,6 +8,9 @@ practice test), Fix (something that was wrong), Look (how the page shows things)
 """
 
 CHANGES = [
+    ("2026-12-21", "Fix", "An opened card with no edge left says \"no edge at this price\" instead of a zero with a minus sign; "
+                          "a comma on the safer-line count (1,013); a data source that hits its daily limit says so "
+                          "in plain words."),
     ("2026-12-20", "Look", "Pick cards lead with what a win makes after the fee and the app's chance (\"Wins 11¢ a "
                            "share · 90% chance\"), with the average a share under it. Opened cards show both and how "
                            "they add up."),
