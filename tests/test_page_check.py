@@ -66,7 +66,7 @@ def test_tag_goes_by_kind_not_by_category(tmp_path):
     assert health["props|KXNBAPTS|yes"]["label"] == "Ahead"
     assert health["props|KXNBA3PT|no"]["label"] == "Losing: move to practice?"
     assert health["props|KXNFLYDS|no"]["label"] == "Still collecting"
-    assert health["props|KXNFLYDS|no"]["name"] == "NFL yards No"
+    assert health["props|KXNFLYDS|no"]["name"] == "NFL yards and catches No"
     assert "props|KXNFLRSHYDS|no" not in health
     assert not health["props|KXNBAREBAST|no"]["live"]
 
@@ -77,9 +77,10 @@ def test_kinds_on_bet_now_rows_and_shares_from_the_rules(tmp_path):
     cfg = load_config()
     g = {"kind_health": kind_health(db, cfg, NOW)}
     html = render_kinds_on_bet_now(g, cfg)
-    for name in ("NBA threes No", "NFL yards No", "NFL passing yards No"):
+    for name in ("NBA threes No", "NFL yards and catches No"):
         assert name in html, name
     assert "NFL rushing yards No" not in html
+    assert "NFL passing yards No" not in html                       # Dec 21: pooled into NFL yards and catches No
     assert "NBA rebounds and assists No" not in html                  # practice only, under Could a practice-only kind come back
     pts = cfg["picks"]["order"]["yes_series_shares"]["KXNBAPTS"]
     rec = g["_audit"]["record"]
@@ -165,8 +166,11 @@ def test_check_catches_each_kind_of_mismatch():
     prac = {"_audit": {"cards": [card(practice=True)], "record": {"props|KXNBAPTS|yes": "Ahead, 2 shares"}}}
     assert page_check.check(prac) == ["NBA points Yes is practice only but shows on Bet now"]
     new = {"_audit": {"cards": [card("KXNFLPASSYDS", "no", 1, label=None)],
-                      "record": {"props|KXNFLPASSYDS|no": "Still collecting, 1 share"}}}
-    assert page_check.check(new) == []
+                      "record": {"props|KXNFLYDS|no": "Still collecting, up to 2 shares"}}}
+    assert page_check.check(new) == []                     # Dec 21: passing yards No sits in the NFL No pool
+    ahead = {"_audit": {"cards": [card("KXNFLREC", "no", 1, label="Ahead")],
+                        "record": {"props|KXNFLYDS|no": "Ahead, up to 2 shares"}}}
+    assert page_check.check(ahead) == []                   # ...and stays at its own 1 share when the pool is Ahead
 
 
 def test_check_catches_combos_shown_but_not_counted(tmp_path):

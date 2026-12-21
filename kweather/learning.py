@@ -41,15 +41,22 @@ NAMES = {"KXNFLRECYDS": "NFL receiving yards", "KXNFLRSHYDS": "NFL rushing yards
          "KXNHLGAME": "NHL game winners", "KXNCAAMBGAME": "Men's college basketball winners",
          "KXNCAAWBGAME": "Women's college basketball winners", "KXNCAAFGAME": "College football winners",
          "KXATPMATCH": "Men's tennis winners", "KXWTAMATCH": "Women's tennis winners",
-         "KXNFLYDS": "NFL yards", "KXNBAREBAST": "NBA rebounds and assists", "KXBBGAME": "Basketball game winners"}
+         "KXNFLYDS": "NFL yards and catches", "KXNFLYDSY": "NFL yards", "KXNBAREBAST": "NBA rebounds and assists", "KXBBGAME": "Basketball game winners"}
 
 # Dec 17 (her yes to the plan for kinds that can't reach 100 picks): a few small kinds that behave
 # alike count as one kind everywhere (Record, tags, shares, the learning step). Each merged kind
 # has its own made-up series name; MEMBERS lists the Kalshi series inside it.
+# Dec 21 (her "Follow your rec" and "2) fine"): NFL receptions No and passing yards No join the NFL
+# No pool for the verdict (their shares stay at 1, picks.order.member_shares), and the three NFL
+# Yes yards kinds count as one practice kind, "NFL yards Yes".
 MERGED = {"props|KXNFLRECYDS|no": "props|KXNFLYDS|no", "props|KXNFLRSHYDS|no": "props|KXNFLYDS|no",
+          "props|KXNFLREC|no": "props|KXNFLYDS|no", "props|KXNFLPASSYDS|no": "props|KXNFLYDS|no",
+          "props|KXNFLRECYDS|yes": "props|KXNFLYDSY|yes", "props|KXNFLRSHYDS|yes": "props|KXNFLYDSY|yes",
+          "props|KXNFLPASSYDS|yes": "props|KXNFLYDSY|yes",
           "props|KXNBAREB|no": "props|KXNBAREBAST|no", "props|KXNBAAST|no": "props|KXNBAREBAST|no",
           "sports|KXNBAGAME": "sports|KXBBGAME", "sports|KXNCAAMBGAME": "sports|KXBBGAME"}
-MEMBERS = {"KXNFLYDS": ("KXNFLRECYDS", "KXNFLRSHYDS"), "KXNBAREBAST": ("KXNBAREB", "KXNBAAST"),
+MEMBERS = {"KXNFLYDS": ("KXNFLRECYDS", "KXNFLRSHYDS", "KXNFLREC", "KXNFLPASSYDS"),
+           "KXNFLYDSY": ("KXNFLRECYDS", "KXNFLRSHYDS", "KXNFLPASSYDS"), "KXNBAREBAST": ("KXNBAREB", "KXNBAAST"),
            "KXBBGAME": ("KXNBAGAME", "KXNCAAMBGAME")}
 
 
@@ -503,11 +510,24 @@ MOVE = "Losing: move to practice?"   # on Bet now, 100+ picks, 3 weeks, not ahea
 ON_BET_NOW, PRACTICE_ONLY = "On Bet now", "Practice only"   # was "Bet now kind" / "practice kind"
 
 
+# Dec 21 (her "3) yes"): a kind far behind is judged early, before 100 picks or 3 weeks: at
+# FAR_MIN_PICKS finished picks once it's FAR_Z of its normal swing behind the prices it paid.
+FAR_MIN_PICKS = 30
+FAR_Z = -2.5
+
+
+def far_behind(st):
+    return bool(st and st.get("n", 0) >= FAR_MIN_PICKS and st.get("z") is not None
+                and st["z"] <= FAR_Z and st.get("pnl", 0) < 0)
+
+
 def rule_label(st, live, days=None, need=RULE_DAYS):
     """Her rule (Dec 15) as one label: under 100 finished picks in 3 weeks is Still collecting;
     with 100+, a kind on Bet now is Ahead (up after fees) or Losing: move to practice? (down: her rule
     says practice, and she decides); a practice kind is Can come back when it's up (it meets her rule to
     come back) or Behind. `need` is the tracking it needs: 21 days, or 3 game weeks for football."""
+    if st and far_behind(st) and (st["n"] < RULE_PICKS or (days is not None and days < need)):
+        return MOVE if live else "Behind"
     if not st or st["n"] < RULE_PICKS or (days is not None and days < need):
         return STILL
     up = st["pnl"] > 0
@@ -568,7 +588,7 @@ def kind_health(db, cfg, now=None, skip_day=None):
         st["live"] = live
         _rule_parts(st, judged, first.get(kind), now, weeks, weekly, s["window_days"], span)
         st["label"] = rule_label(st, live, st["days"], st["need_days"])
-        st["behind"] = st["n"] >= RULE_PICKS and st["days"] >= st["need_days"] and st["pnl"] <= 0
+        st["behind"] = (st["n"] >= RULE_PICKS and st["days"] >= st["need_days"] and st["pnl"] <= 0) or far_behind(st)
         st["kept_off"] = stats(off) if live and off else None
         out[kind] = st
     return out
@@ -621,6 +641,9 @@ def practice_reason(row, cfg):
             return "NFL props before game day"
         if cat == "props" and form_against(row, po):
             return "Props whose last games point the other way"
+        from .close_line import practice_close, NAME as CLOSE_NAME
+        if practice_close(row, cfg):
+            return CLOSE_NAME
     except Exception:
         pass
     if cat == "props" and side == "no":
@@ -628,7 +651,8 @@ def practice_reason(row, cfg):
             return kind_name(health_kind(row))
         floor = (po.get("no_series_from_cents") or {}).get(series)
         if floor is not None and float(row["price"] or 0) * 100 >= float(floor) - 1e-9:
-            return f"{kind_name(health_kind(row))} at {float(floor):g}¢+"
+            # Dec 21: named for its own series (receptions), not the pool it joined for the verdict.
+            return f"{kind_name(f'props|{series}|{side}')} at {float(floor):g}¢+"
         if series.startswith(tuple(po.get("morning_series") or ())):
             return f"NBA No props shown {float(po.get('early_hours', 12)):g}+ hours before tip-off"
     return "Other practice-only picks"
@@ -646,7 +670,7 @@ def _price_floor_groups(cfg):
     they have no row under Could a practice-only kind come back?; their picks still count in the
     totals, How it went lately and Latest results, and on their kind's row as kept off Bet now."""
     po = (((cfg or {}).get("picks") or {}).get("practice_only") or {})
-    return {f"{kind_name(merge_key(f'props|{s}|no'))} at {float(c):g}¢+"
+    return {f"{kind_name(f'props|{s}|no')} at {float(c):g}¢+"   # Dec 21: own series name, as practice_reason
             for s, c in (po.get("no_series_from_cents") or {}).items()}
 
 

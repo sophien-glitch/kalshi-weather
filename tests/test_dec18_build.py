@@ -100,7 +100,7 @@ class ThreesOne(unittest.TestCase):
 class Shares(unittest.TestCase):
     def test_ahead_amounts_from_the_settings(self):
         self.assertEqual(_ahead_amount_words(load_config()),
-                         "Once Ahead, NBA points Yes gets 2, a No player prop gets 3 (NFL yards No at most 2), "
+                         "Once Ahead, NBA points Yes gets 2, a No player prop gets 3 (NFL yards and catches No at most 2), "
                          "and other kinds stay at 1.")
 
 

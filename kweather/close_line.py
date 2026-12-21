@@ -16,6 +16,7 @@ The average comes from the box scores the app already saves (player_games): the 
 Read-only: nothing is ordered.
 """
 import json
+import re
 
 SINCE = "2026-11-20"
 NAME = "NBA points Yes close to the player's average"
@@ -24,7 +25,29 @@ NAME = "NBA points Yes close to the player's average"
 def settings(cfg):
     s = ((cfg or {}).get("picks") or {}).get("close_line") or {}
     return {"enabled": s.get("enabled", True) is not False, "ratio": float(s.get("ratio", 1.3)),
-            "games": int(s.get("games", 10)), "series": tuple(s.get("series") or ("KXNBAPTS",))}
+            "games": int(s.get("games", 10)), "series": tuple(s.get("series") or ("KXNBAPTS",)),
+            "practice_from": s.get("practice_from")}
+
+
+AVG = re.compile(r"Last (\d+) games: [\d.]+\+ in \d+ of \d+, averaging ([\d.]+)")
+
+
+def practice_close(row, cfg):
+    """Dec 21 (her "3) yes": far behind, so practice now): True for a points Yes pick first logged from
+    close_line.practice_from on whose reason gives the player's recent average under `ratio` times the
+    line. Picks logged before then keep counting as they were shown (Bet now, 1 share, flagged)."""
+    s = settings(cfg)
+    if not s["practice_from"] or not applies(row, cfg):
+        return False
+    keys = row.keys() if hasattr(row, "keys") else []
+    when = (row["created_at"] if "created_at" in keys else None) or (row["logged_at"] if "logged_at" in keys else None)
+    if when and str(when) < str(s["practice_from"]):
+        return False
+    m = AVG.search(str(row["reason"] if "reason" in keys else "") or "")
+    line = _line(row["ticker"])
+    if not m or not line or int(m.group(1)) < 3:
+        return False
+    return float(m.group(2)) / line < s["ratio"]
 
 
 def _line(ticker):

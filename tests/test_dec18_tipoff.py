@@ -114,8 +114,10 @@ class Record(unittest.TestCase):
         self.assertEqual((d["n"], d["won"], d["exp"], d["pnl"]), (1, 1, 0.8, 0.25))
         html = render_started_keep({"startk": d}, load_config())
         self.assertIn(sk.NAME, html)
-        self.assertIn("1 of 100 finished · won 1 where the app expected 1", html)
-        self.assertIn("first 30 minutes", html)
+        self.assertIn("1 of 100 finished", html)                           # Dec 21: dollars first
+        self.assertIn("won 1 where the app expected 1", html)
+        self.assertIn("+$0.25 total, 1 share each", html)
+        self.assertIn("up to 30 minutes into the game", html)
         self.assertIn("within 3¢", html)
         empty = render_started_keep({"startk": {}}, load_config())
         self.assertIn("None yet", empty)
