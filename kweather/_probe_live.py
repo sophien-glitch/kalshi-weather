@@ -16,23 +16,29 @@ v5YjA//mzirSj1CpT/EUBpubeKbBFGp/3OVjavfBHqunAgMBAAE=
 
 
 def _summary(db, cfg):
-    import json
-    from collections import defaultdict
+    import re, os, tempfile, traceback
     out = []
-    rows = db.q("SELECT * FROM bet_results")
-    keys = rows[0].keys() if rows else []
-    out.append("COLS " + ",".join(keys))
-    st = defaultdict(lambda: [0, 0.0])
-    for r in rows:
-        k = (str(r["day"] or "")[:10], r["status"], "app" if r["followed_pick"] else "own")
-        if k[0] >= "2026-12-15" or r["status"] not in ("won", "lost", "sold"):
-            st[k][0] += 1; st[k][1] += r["pnl"] or 0
-    for k, x in sorted(st.items()):
-        out.append("DAY %s n=%d pnl=%+.2f" % (k, x[0], x[1]))
-    fin = [r for r in rows if r["status"] in ("won", "lost", "sold")]
-    out.append("ALL n=%d pnl=%+.2f" % (len(fin), sum(r["pnl"] or 0 for r in fin)))
-    out.append("NOTDAY n=%d" % len([r for r in fin if not r["day"]]))
-    return "\n".join(out)
+    try:
+        from .digest import write_digest
+        from .look_check import _sections
+        from .page_check import page_text
+        path = os.path.join(tempfile.mkdtemp(), "p.html")
+        write_digest(db, cfg, path)
+        html = open(path).read()
+        for tab, chunk in _sections(html):
+            t = page_text(chunk)
+            for m in re.finditer(r"(?<![\d.,:/#\w-])(\d{4,})(?![\d:.,]\d|\w)", t):
+                if 2020 <= int(m.group(1)) <= 2030:
+                    continue
+                out.append("NUM %s | %s" % (tab, t[max(0, m.start() - 90):m.end() + 40]))
+        t = page_text(html)
+        for m in re.finditer(r"-0\.0¢", t):
+            out.append("ZERO | " + t[max(0, m.start() - 160):m.end() + 40])
+        for m in re.finditer(r"\bAPI\b", t):
+            out.append("API | " + t[max(0, m.start() - 120):m.end() + 60])
+    except Exception:
+        out.append("ERR " + traceback.format_exc()[-800:])
+    return "\n".join(out[:40])
 
 
 def run(db, cfg):
