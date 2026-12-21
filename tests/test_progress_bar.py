@@ -61,11 +61,11 @@ class Words(unittest.TestCase):
         self.assertIn("91 of 100", h)
         self.assertIn("13 of 21", h)
         self.assertIn("aria-valuenow='62'", h)
-        self.assertIn("−0.8¢ a share so far", h)
+        self.assertIn("−$0.73 so far", h)                     # Dec 21: dollars lead
         self.assertIn("aria-label='not ahead after fees'", h)
         h = _two_bars(st(254, 213, 0.6, 21))
         self.assertIn("254, needs 100", h)
-        self.assertIn("+0.6¢ a share<", h)                    # judged: no "so far"
+        self.assertIn("+$1.52<", h)                           # judged: no "so far"
         self.assertEqual(h.count("aria-label='met'"), 2)
         self.assertIn("aria-label='ahead after fees'", h)
         h = _two_bars(st(0, 0, 0.0, 0))

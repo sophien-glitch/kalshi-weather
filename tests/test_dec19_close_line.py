@@ -69,7 +69,9 @@ class Close(unittest.TestCase):
         self.assertEqual((d["n"], d["won"], d["pnl"]), (2, 1, -0.48))
         html = render_close_line({"closek": d}, CFG)
         self.assertIn(cl.NAME, __import__("html").unescape(html))
-        self.assertIn("2 of 100 finished · won 1 where the app expected 2", html)
+        self.assertIn("2 of 100 finished", html)
+        self.assertIn("won 1 where the app expected 2", html)
+        self.assertIn("−$0.48 total, 1 share each · −24.0¢ a share", html)   # Dec 21: dollars first
         self.assertIn("Still collecting", html)
 
 

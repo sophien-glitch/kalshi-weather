@@ -1,0 +1,57 @@
+"""Dec 21 (her "Build Record"): dollars lead on Record, one-line group heads, 93¢+ on pace,
+the hourly real-price rows and the early vs late card."""
+import html
+
+from kweather import digest
+from kweather.digest import _kind_group, _cents_line, _test_lines, _GROUP_HEADS, render_hourly_practice, render_early_late
+
+
+def test_count_every_pick_kind_on_pace_within_8_weeks():
+    st = {"n": 37, "add7": 17, "span": "all", "next": 54, "level": None, "label": "Still collecting"}
+    assert _kind_group(st) == "close"
+    slow = dict(st, n=10, add7=3, next=13)
+    assert _kind_group(slow) == "short"          # 30 weeks away
+
+
+def test_group_heads_are_one_short_line():
+    for title, sub in _GROUP_HEADS.values():
+        assert len(sub) <= 60 and "." in sub
+
+
+def test_cents_line_and_high_price_win_loss():
+    st = {"n": 37, "avg_cents": -1.95, "price_cents": 94.0, "week": {"n": 17, "pnl": -0.3}}
+    line = html.unescape(_cents_line(st))
+    assert "−1.9¢ a share." in line or "−2.0¢ a share." in line
+    assert "A win makes about 6¢; a loss costs about 94¢." in line
+    assert "Last 7 days" not in line
+    pace = html.unescape(digest._pace_line(dict(st, add7=17, span="all")))
+    assert "Last 7 days: 17 came in, −$0.30. None leave" in pace
+
+
+def test_test_lines_money_first():
+    x = {"n": 156, "won": 117, "exp": 117.7, "pnl": 5.38}
+    h = html.unescape(_test_lines(x))
+    assert "156 finished, past the 100 it needs" in h
+    assert "won 117 where the app expected 118" in h
+    assert "+$5.38 total · +3.4¢ a share" in h
+
+
+def test_hourly_card_real_price_first_old_way_kept():
+    cfg = {"picks": {"hourly_practice": {"enabled": True, "over_cents": 1}}}
+    live = {"n": 8, "won": 7, "pnl": -0.85, "open": 8, "first": "2026-12-21", "last": "2026-12-21",
+            "bands": {(0.0, 0.05): {"n": 3, "won": 2, "pnl": -0.94}, (0.95, 1.01): {"n": 5, "won": 5, "pnl": 0.09}}}
+    old = {"n": 2, "won": 2, "pnl": 0.3, "untraded": 0, "first": "2026-12-07", "last": "2026-12-21",
+           "bands": {(0.0, 0.05): {"n": 2, "won": 2, "pnl": 0.3}}}
+    h = html.unescape(render_hourly_practice({"hourly_live": live, "hourlyp": old}, cfg))
+    assert h.index("At the price you'd pay") < h.index("Old way: 1¢ over the last trade · Dec 7 to Dec 21")
+    assert "won 2 of 3 · −31.3¢ a share" in h
+    assert "8 finished · −$0.85 total" in h
+
+
+def test_early_late_card():
+    d = {"early": {"n": 346, "won": 279, "exp": 280.0, "pnl": 8.4, "open": 0},
+         "late": {"n": 87, "won": 65, "exp": 68.0, "pnl": -4.07, "open": 2}, "first": "2026-11-30", "last": "2026-12-20"}
+    h = html.unescape(render_early_late({"early_late": d}, {}))
+    assert "Shown 3+ hours before the game" in h and "Shown in the last 3 hours" in h
+    assert "87 of 100 finished" in h and "−$4.07 total" in h
+    assert "Ahead" in h and "Still collecting" in h
