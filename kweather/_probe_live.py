@@ -17,56 +17,42 @@ lu1nVXg7A8DfPh9cAVvi7bQ0RIqUuq2Ad77zegpC5QeRAgMBAAE=
 
 def _summary(db, cfg):
     import json, traceback
-    from collections import defaultdict, Counter
-    from .learning import kind_health, practice_summary, practice_reason, health_kind, kind_name
-    from .digest import _kind_group
+    from collections import defaultdict
+    from .hourly_practice import favorite_result, band_of, settings as hs
+    from .fees import taker_fee_total
     out = []
     def P(*a):
         out.append(" ".join(str(x) for x in a))
     try:
-        kh = kind_health(db, cfg)
-        ps = (practice_summary(db, cfg) or {}).get("groups") or {}
-        allst = [("K", k, st) for k, st in kh.items()] + [("G", k, st) for k, st in ps.items()]
-        short = []
-        for src, k, st in allst:
-            grp = _kind_group(st)
-            keep = {x: st.get(x) for x in ("name", "n", "won", "pnl", "avg_cents", "days", "need_days", "add7", "drop7", "next", "level", "span", "weekly", "live", "label")}
-            if grp in ("short", "close"):
-                P("GRP", grp, src, json.dumps(keep, default=str))
-            if grp == "short":
-                short.append((src, k, st))
-        picks = db.q("SELECT * FROM picks WHERE market_date >= '2026-11-09'")
-        for src, k, st in short:
-            name = st.get("name")
-            if src == "K":
-                rows = [r for r in picks if health_kind(r) == k]
-            else:
-                rows = [r for r in picks if practice_reason(r, cfg) == k]
-            why = Counter(practice_reason(r, cfg) or "BETNOW" for r in rows)
-            wk = Counter(str(r["market_date"])[:10] for r in rows)
-            byw = defaultdict(int)
-            from datetime import date
-            for d, c in wk.items():
-                try:
-                    y = date.fromisoformat(d).isocalendar()
-                    byw["%d-W%02d" % (y[0], y[1])] += c
-                except ValueError:
-                    pass
-            sers = Counter(str(r["ticker"]).split("-")[0] + "|" + r["side"] for r in rows)
-            P("SHORT", name, "rows=%d" % len(rows), "fin=%d" % sum(1 for r in rows if r["result"] in ("won", "lost")),
-              json.dumps(dict(sorted(byw.items()))), json.dumps(why.most_common(6)), json.dumps(sers.most_common(4)))
-            # same series, all sides and all reasons: how many logged picks per week, and evaluations in the last 7 days
-            for ss in [s for s, _ in sers.most_common(2)]:
-                ser, sd = ss.split("|")
-                allr = [r for r in picks if str(r["ticker"]).startswith(ser + "-") and r["side"] == sd]
-                w2 = Counter(practice_reason(r, cfg) or "BETNOW" for r in allr)
-                P("SERIES", ss, "picks_since_nov9=%d" % len(allr), json.dumps(w2.most_common(6)))
-                ev = db.q("""SELECT COUNT(DISTINCT ticker) n, COUNT(DISTINCT CASE WHEN flagged=1 THEN ticker END) f
-                             FROM evaluations WHERE ticker >= ? AND ticker < ? AND side=? AND evaluated_at >= '2026-12-14'""",
-                          (ser + "-", ser + "-~", sd))
-                P("EVAL7D", ss, dict(ev[0]) if ev else None)
+        hc = hs(cfg); over = int(hc.get("over_cents", 1))
+        g = defaultdict(lambda: [0, 0, 0.0, 0.0])
+        for r in db.q("SELECT series, yes_price, result, close_time FROM hourly_practice"):
+            if r["yes_price"] is None:
+                continue
+            side, won, pnl = favorite_result(r["yes_price"], r["result"], over, 0.07)
+            fav = r["yes_price"] if side == "yes" else 1 - r["yes_price"]
+            lo, hi = band_of(r["yes_price"])
+            bnd = "%02d-%02d" % (round(lo * 100), round(min(hi, 1) * 100))
+            day = str(r["close_time"])[:10]
+            per = "last7" if day >= "2026-12-14" else "before"
+            for k in (("ALL",), ("band", bnd), ("band", bnd, per), ("city", r["series"]), ("city", r["series"], bnd), ("per", per), ("day", day)):
+                x = g[k]; x[0] += 1; x[1] += won; x[2] += fav; x[3] += pnl
+        for k, x in sorted(g.items(), key=lambda kv: str(kv[0])):
+            P("HOURLY", k, "n=%d won=%d price_exp=%.1f pnl=%+.2f" % tuple(x))
     except Exception:
-        P("ERR", traceback.format_exc()[-900:])
+        P("H ERR", traceback.format_exc()[-600:])
+    try:
+        g = defaultdict(lambda: [0, 0, 0.0, 0.0])
+        for r in db.q("SELECT * FROM picks WHERE category='weather' AND result IN ('won','lost') AND market_date >= '2026-11-30'"):
+            win = r["result"] == "won"
+            pnl = (1 - r["price"] if win else -r["price"]) - taker_fee_total(r["price"], 1, 0.07)
+            ser = str(r["ticker"]).split("-")[0]
+            for k in (("WX", "ALL"), ("WX", ser), ("WX", ser, r["side"]), ("WX", "city", r["city"] if "city" in r.keys() else "")):
+                x = g[k]; x[0] += 1; x[1] += win; x[2] += r["price"]; x[3] += pnl
+        for k, x in sorted(g.items(), key=lambda kv: str(kv[0])):
+            P("WXPICKS", k, "n=%d won=%d price_exp=%.1f pnl=%+.2f" % tuple(x))
+    except Exception:
+        P("W ERR", traceback.format_exc()[-600:])
     return "\n".join(out)
 
 
