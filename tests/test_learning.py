@@ -58,7 +58,8 @@ def test_at_most_three_moves(tmp_path):
     for k, s in enumerate(("KXNBA3PT", "KXNBAPTS", "KXNBAAST", "KXNFLRECYDS", "KXNFLPASSYDS")):
         add(db, s, "no", 0.70, won=12, n=40, start=k * 100)
     v = review(db, CFG, NOW)
-    assert len(v["moves"]) == 3 and v["more"] == 2
+    # Dec 21: NFL passing yards No pools with receiving yards No, so 4 kinds: 3 moves, 1 more.
+    assert len(v["moves"]) == 3 and v["more"] == 1
 
 
 def test_bar_and_would_hide(tmp_path):

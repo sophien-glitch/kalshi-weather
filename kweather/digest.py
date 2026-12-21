@@ -2065,6 +2065,9 @@ def order_plan(p, cfg, kind, warn=False, thin=False):
         caps = [int(oc["series_shares"][x]) for x in siblings(series) if x in (oc.get("series_shares") or {})]
         if caps:
             n = min([n] + caps)   # Dec 17: one cap for a merged kind (NFL yards No: receiving yards' 2)
+        own = (oc.get("member_shares") or {}).get(series)
+        if own is not None:
+            n = min(n, int(own))   # Dec 21: a pooled member that stays at its own cap (receptions No: 1)
         no_series = (((cfg.get("picks") or {}).get("practice_only") or {}).get("no_series")) or ()
         if series in no_series or all(x in no_series for x in members(series)):
             n = 1   # practice-only No series (rebounds, assists) never get more than 1
@@ -3218,6 +3221,9 @@ def _hourly_band_rows(bands, won_word):
     return "".join(rows)
 
 
+HOURLY_DAYS = 15   # Dec 21 (her "4) yes"): the real-price hourly rows are judged at 2 weeks, Dec 21 to Jan 4
+
+
 def render_hourly_practice(g, cfg):
     """Record: the hourly weather test (hourly_practice.py). Dec 21 (her "Build Record"): the
     real-price rows first (each hour logged once at Kalshi's ask in the hour before it closes),
@@ -3234,7 +3240,7 @@ def render_hourly_practice(g, cfg):
            "Miami, NYC, Chicago, LA. Never bet.</p>",
            f"<div class='vrow'><span class='prm'><span class='prt'>At the price you'd pay</span>"
            f"<span class='prsub'>Each hour logged once at Kalshi's price to buy, in the hour before it "
-           f"closes. {E(_verdict_words('hourly'))}</span></span>{_label_pill(_test_label(n_live, _day_span(live) if n_live else 0, live.get('pnl')))}</div>"]
+           f"closes. {E(_verdict_words('hourly'))}</span></span>{_label_pill(_test_label(n_live, _day_span(live) if n_live else 0, live.get('pnl'), need=HOURLY_DAYS))}</div>"]
     if n_live:
         out.append("<div class='list'>" + _hourly_band_rows(live.get("bands"), True) + "</div>")
         out.append(f"<p class='muted'><b class='{_gl(live['pnl'])}'>{n_live:,} finished · {_money(live['pnl'])} total</b>"
@@ -3779,12 +3785,12 @@ def _money_word(pnl):
     return f"{_money(pnl)} total after fees"
 
 
-def _test_label(n, days, pnl, back=False):
+def _test_label(n, days, pnl, back=False, need=21):
     """Dec 16: one meaning for every label, the same as the key. Can come back when it meets its rule;
     Still collecting under 100 finished picks or under 3 weeks; then Ahead or Behind after fees."""
     if back:
         return BACK
-    if (n or 0) < 100 or (days or 0) < 21:
+    if (n or 0) < 100 or (days or 0) < need:
         return STILL
     return "Ahead" if (pnl or 0) > 0 else "Behind"
 
@@ -4000,7 +4006,7 @@ LABEL_KEY = [("Ahead", "ahead", "100+ finished picks in its span (most kinds: 3 
              (MOVE, "call", "on Bet now with 100+ picks and 3 weeks, but not ahead after fees; waits for your word")]
 
 # Dec 15 (her plan v3): each idea being tested ends on a date with a verdict.
-VERDICT_DAYS = {"cut": "Dec 21", "safer": "Dec 23", "waiting": "Dec 28", "hourly": "Jan 11", "wx": "Jan 5",
+VERDICT_DAYS = {"cut": "Dec 21", "safer": "Dec 23", "waiting": "Dec 28", "hourly": "Jan 4", "wx": "Jan 5",
                 "sure5": "Dec 19", "pinnacle": "Dec 21", "polymarket": "Dec 25", "ingame": "Jan 8", "ingamefav": "Jan 8", "rebyes": "Jan 8", "threes1": "Jan 8", "halves": "Jan 9", "form": "Jan 9",
                 "newsrc": "Jan 5", "kindt": "Jan 7"}
 
@@ -4360,8 +4366,7 @@ def render_started_keep(g, cfg):
     out = [f"<div class='lbl'>{E(NAME)}</div><div class='card'>"
            f"<div class='vrow'><span class='prm'><span class='prt'>Kept up to {mins} minutes in</span>"]
     if n:
-        out.append(f"<span class='prsub'>{n:,} of {RULE_PICKS} finished · won {d['won']:,} where the app expected "
-                   f"{d['exp']:.0f} · {_money(d['pnl'])} at 1 share after fees</span>")
+        out.append(_test_lines(d, each=True))   # Dec 21 (her "5) okay"): dollars first, like the other test cards
     elif d.get("logged"):
         out.append(f"<span class='prsub'>{_pl(d['logged'], 'pick')} shown after the start, none finished yet</span>")
     else:
@@ -4369,11 +4374,8 @@ def render_started_keep(g, cfg):
     if d.get("open") and n:
         out.append(f"<span class='prsub'>{d['open']} not finished yet</span>")
     out.append(f"</span>{_label_pill(lab)}</div>"
-               f"<p class='muted'>Since Dec 18, a Bet now pick stays on Bet now for the first {mins} minutes of its "
-               f"game while Kalshi's price is within {cents}¢ of its last price before the game. Each one is "
-               "counted here once, at Kalshi's price the first time it showed after the start, 1 share after the fee. "
-               "The kinds above count each pick at the price it first showed, before the game, so this row is how "
-               f"the rule itself is judged. At {RULE_PICKS} finished picks you decide whether it stays.</p></div>")
+               f"<p class='muted'>Bet now picks still showing up to {mins} minutes into the game, while the price "
+               f"is within {cents}¢ of tip-off.</p></div>")
     return "".join(out)
 
 
@@ -4408,13 +4410,17 @@ def render_close_line(g, cfg):
     d = g.get("closek") or {}
     n = int(d.get("n") or 0)
     lab = _test_label(n, 21, d.get("pnl"))
+    moved = settings(cfg).get("practice_from")
+    if moved and n:
+        lab = "Behind"   # Dec 21 (her "3) yes"): judged early, far behind, so practice only
     out = [f"<div class='lbl'>{E(NAME)}</div><div class='card'>"
            f"<div class='vrow'><span class='prm'><span class='prt'>Average under {_close_ratio(cfg):g} times the line</span>"]
     out.append(_test_lines(d, each=True))
     if d.get("open"):
         out.append(f"<span class='prsub'>{d['open']} not finished yet</span>")
     out.append(f"</span>{_label_pill(lab)}</div>"
-               f"<p class='muted'>Points Yes where the last-10 average is under {_close_ratio(cfg):g}x the line.</p></div>")
+               f"<p class='muted'>Points Yes where the last-10 average is under {_close_ratio(cfg):g}x the line."
+               + (" Practice only since Dec 21: far behind." if moved else "") + "</p></div>")
     return "".join(out)
 
 

@@ -73,5 +73,8 @@ def test_nfl_receiving_yards_full_pick_gets_two_shares():
     assert order_plan(rec, cfg, "small")[0] == 2
     assert order_plan(rush, cfg, "pick")[0] == 2      # Dec 17: one kind (NFL yards No), one cap
     pas = dict(base, ticker="KXNFLPASSYDS-26NOV29-X")
-    assert order_plan(pas, cfg, "pick")[0] == 3
+    assert order_plan(pas, cfg, "pick")[0] == 2      # Dec 21: pooled with NFL yards No, same cap
+    cfg["picks"]["order"]["member_shares"] = {"KXNFLPASSYDS": 1}
+    assert order_plan(pas, cfg, "pick")[0] == 1      # ...but it stays at its own 1 share
+    del cfg["picks"]["order"]["member_shares"]
     assert order_plan(rec, cfg, "pick", warn=True)[0] == 1

@@ -432,6 +432,10 @@ def practice_only(row, cfg, shown_at=None):
         return True
     if po and row["category"] == "props" and form_against(row, po):
         return True
+    if row["category"] == "props" and row["side"] == "yes":
+        from .close_line import practice_close   # Dec 21 (her "3) yes"): close to average is practice now
+        if practice_close(row, cfg):
+            return True
     if not po or row["category"] != "props" or row["side"] != "no":
         return False
     series = str(row["ticker"]).split("-")[0]

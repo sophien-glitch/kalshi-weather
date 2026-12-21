@@ -55,3 +55,38 @@ def test_early_late_card():
     assert "Shown 3+ hours before the game" in h and "Shown in the last 3 hours" in h
     assert "87 of 100 finished" in h and "−$4.07 total" in h
     assert "Ahead" in h and "Still collecting" in h
+
+
+def test_far_behind_judged_early_and_pools():
+    from kweather.learning import rule_label, merge_key, kind_name, MOVE
+    st = {"n": 40, "z": -2.6, "pnl": -3.0}
+    assert rule_label(st, True, 10) == MOVE                  # on Bet now: waits for her word
+    assert rule_label(st, False, 10) == "Behind"
+    assert rule_label(dict(st, n=29), False, 10) == "Still collecting"
+    assert rule_label(dict(st, z=-2.4), False, 10) == "Still collecting"
+    assert merge_key("props|KXNFLREC|no") == "props|KXNFLYDS|no"
+    assert merge_key("props|KXNFLPASSYDS|yes") == "props|KXNFLYDSY|yes"
+    assert kind_name("props|KXNFLYDSY|yes") == "NFL yards Yes"
+    assert kind_name("props|KXNFLYDS|no") == "NFL yards and catches No"
+
+
+def test_close_to_average_practice_from_dec21():
+    from kweather.close_line import practice_close
+    cfg = {"picks": {"close_line": {"practice_from": "2026-12-21T16:00:00Z"}}}
+    row = {"category": "props", "side": "yes", "ticker": "KXNBAPTS-26DEC22ATLNYK-NYKJBRUNSON11-20",
+           "created_at": "2026-12-21T17:00:00+00:00",
+           "reason": "Last 10 games: 20+ in 5 of 10, averaging 22.0 in 34 minutes"}
+    assert practice_close(row, cfg)                          # 22 / 20 = 1.1, under 1.3
+    assert not practice_close(dict(row, created_at="2026-12-20T17:00:00+00:00"), cfg)   # before: as shown
+    assert not practice_close(dict(row, reason="Last 10 games: 20+ in 9 of 10, averaging 30.0"), cfg)
+    assert not practice_close(dict(row, side="no"), cfg)
+
+
+def test_member_shares_and_hourly_two_weeks():
+    import yaml
+    from kweather.digest import order_plan, VERDICT_DAYS
+    cfg = yaml.safe_load(open("config.yaml"))
+    base = {"category": "props", "side": "no", "price": 0.60, "ev_cents": 8}
+    assert order_plan(dict(base, ticker="KXNFLREC-26DEC21-X"), cfg, "pick")[0] == 1
+    assert order_plan(dict(base, ticker="KXNFLPASSYDS-26DEC21-X"), cfg, "pick")[0] == 1
+    assert VERDICT_DAYS["hourly"] == "Jan 4"

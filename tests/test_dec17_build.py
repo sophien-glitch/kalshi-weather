@@ -23,7 +23,7 @@ class Kinds(unittest.TestCase):
         self.assertEqual(merge_key("props|KXNBAAST|no"), "props|KXNBAREBAST|no")
         self.assertEqual(merge_key("sports|KXNCAAMBGAME"), "sports|KXBBGAME")
         self.assertEqual(merge_key("props|KXNBAPTS|yes"), "props|KXNBAPTS|yes")
-        self.assertEqual(kind_name("props|KXNFLYDS|no"), "NFL yards No")
+        self.assertEqual(kind_name("props|KXNFLYDS|no"), "NFL yards and catches No")
         self.assertEqual(kind_name("sports|KXBBGAME"), "Basketball game winners")
         self.assertIn("KXNFLRECYDS", siblings("KXNFLRSHYDS"))
 

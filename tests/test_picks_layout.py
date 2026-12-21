@@ -82,7 +82,7 @@ class RecordOrder(unittest.TestCase):
 
     def test_each_test_folds_to_one_line(self):
         r = self.rec
-        self.assertIn("<details class='fold2 ptest'><summary><b>Hourly weather <i class='vdue'>Verdict Jan 11</i>"
+        self.assertIn("<details class='fold2 ptest'><summary><b>Hourly weather <i class='vdue'>Verdict Jan 4</i>"
                       "</b><span>Nothing finished yet", r)
         # The demo's one Pinnacle result depends on the day and hour the test runs (late at night
         # its made-up game hasn't finished yet), so only its shape is checked.

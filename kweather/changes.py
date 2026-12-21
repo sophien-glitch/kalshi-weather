@@ -8,6 +8,14 @@ practice test), Fix (something that was wrong), Look (how the page shows things)
 """
 
 CHANGES = [
+    ("2026-12-21", "Rule", "A kind far behind is judged early: from 30 finished picks, once it's 2.5 times its normal "
+                           "swing behind the prices it paid. NBA points Yes picks close to the player's average are "
+                           "practice only from today, and keep counting on their own Record card."),
+    ("2026-12-21", "Rule", "NFL receptions No and passing yards No join NFL yards No as one kind, NFL yards and catches "
+                           "No, for the verdict; they stay at 1 share. NFL rushing, receiving and passing yards Yes count "
+                           "as one kind, NFL yards Yes, which stays practice only."),
+    ("2026-12-21", "Test", "Hourly weather at real prices gets its verdict at 2 weeks, Jan 4. The card for picks kept "
+                           "after the game starts leads with dollars like the other test cards."),
     ("2026-12-21", "Look", "Record leads with dollars: each kind and test shows its total at 1 share after the fee, with "
                            "cents a share small under it, and How it went lately adds cents a share under each total. "
                            "Group headings are one short line, and the 93¢+ kind sits under On pace for a verdict."),
