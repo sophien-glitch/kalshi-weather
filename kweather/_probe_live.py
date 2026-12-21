@@ -105,11 +105,14 @@ def _summary(db, cfg):
     try:
         starts = {r["ticker"]: r["start"] for r in db.q("SELECT ticker, start FROM market_starts")}
         hours = float((cfg.get("picks") or {}).get("place_within_hours") or 3)
-        ev = db.q("""SELECT *
-                     FROM evaluations WHERE category='props' AND evaluated_at >= '2026-11-30' ORDER BY evaluated_at""")
+        ev = db.q("""SELECT * FROM evaluations WHERE category='props' AND flagged=1
+                     AND evaluated_at >= '2026-11-30' ORDER BY evaluated_at""")
         by = defaultdict(list)
         for r in ev:
             by[(r["ticker"], r["side"])].append(r)
+        def reads(key, a, b):
+            return db.q("""SELECT * FROM evaluations WHERE ticker=? AND side=? AND evaluated_at>=? AND evaluated_at<?
+                           ORDER BY evaluated_at LIMIT 40""", (key[0], key[1], a, b))
         st = defaultdict(lambda: [0, 0, 0.0, 0.0])
         moves = []
         ex = []
@@ -131,7 +134,7 @@ def _summary(db, cfg):
                 x = st["no_wait"]; x[0] += 1; x[1] += win; x[2] += pnl1(p0, win)
                 continue
             later = [r for r in on if until <= dt(r["evaluated_at"]) < s]
-            anyl = [r for r in rs if until <= dt(r["evaluated_at"]) < s]
+            anyl = reads(key, until.isoformat(timespec="seconds"), s.isoformat(timespec="seconds")) if not later else []
             x = st["wait_all_first_sight"]; x[0] += 1; x[1] += win; x[2] += pnl1(p0, win)
             wt = (until - t0).total_seconds() / 3600
             x = st["wait_hours_sum"]; x[0] += 1; x[2] += wt
