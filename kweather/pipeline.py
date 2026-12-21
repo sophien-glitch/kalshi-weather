@@ -527,6 +527,11 @@ class Updater:
             self.counts["_hourly_practice"] = record_hourly(self)
         except Exception as e:
             self.problems.append(f"Hourly weather practice: couldn't finish ({e})")
+        try:
+            from .hourly_practice import record_live
+            self.counts["_hourly_live"] = record_live(self)
+        except Exception as e:
+            self.problems.append(f"Hourly weather at real prices: couldn't finish ({e})")
         self.tick("Hourly weather practice")
         self.db.commit()
         try:

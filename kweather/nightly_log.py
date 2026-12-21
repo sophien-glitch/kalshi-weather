@@ -82,4 +82,15 @@ def _hourly_lines(db, cfg, since, hours):
     for (lo, hi), b in sorted(bands.items()):
         out.append(f"  Yes at {lo * 100:.0f}-{min(hi, 1) * 100:.0f}c: {b['w']} of {b['n']} won, "
                    f"{b['pnl'] / b['n'] * 100:+.1f}c a share")
+    out.extend(_hourly_live_lines(db, cfg))
     return out
+
+
+def _hourly_live_lines(db, cfg):
+    """The real-price version (since Dec 21): each hour logged once at Kalshi's ask then."""
+    from .hourly_practice import live_stats
+    d = live_stats(db, cfg)
+    if not d["n"]:
+        return [f"Hourly weather at real prices: {d['open']} logged, none finished yet."]
+    return [f"Hourly weather at real prices (1 share each, after the fee): {d['won']} of {d['n']} won, "
+            f"{d['pnl']:+.2f} dollars, {d['pnl'] / d['n'] * 100:+.1f}c a share; {d['open']} waiting"]
