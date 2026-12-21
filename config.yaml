@@ -211,8 +211,11 @@ picks:
   hidden_kinds: [props-yes, weather]  # kept off the picks list, still logged and graded as practice
                                # (weather shown again Nov 26, hidden again Dec 1: her real weather bets on
                                # app picks won 1 of 9 finished, -$2.20)
-  place_within_hours: 3        # props: "Place closer to start" until this many hours before the game (Dec 6 replay:
-                               # No prop picks first shown within 3h +4.6c a share, 8h+ early -3.5c)
+  # place_within_hours: 3      # props: "Wait: place after" until this many hours before the game (Dec 6 replay:
+                               # No prop picks first shown within 3h +4.6c a share, 8h+ early -3.5c). Turned off
+                               # Dec 21 (her "drop the wait"): Nov 30-Dec 20, 346 picks showed the wait, 79% were
+                               # gone by the suggested time, all 346 at first sight +$8.40, and picks first shown
+                               # within 3h did -$4.07 over 87, 1 share after fees.
   waiting_practice:             # practice only: each prop pick also tried as an order 2c under the price,
     enabled: true               # left until the game starts; fills read from Kalshi's public trade history
     under_cents: 2
@@ -235,6 +238,8 @@ picks:
     minutes_before: 30
     over_cents: 1
     max_per_run: 300
+    live: true                  # Dec 21: also log each hour once at Kalshi's real ask, within this many
+    live_window_minutes: 60     # minutes of the hour's close, graded at that price (her "start it now")
   shown_series:                # markets of a hidden kind that go on Bet now anyway (1 share, like any Yes pick)
     props-yes:                 # series: lowest price shown (0 = any price)
       KXNBAPTS: 0              # NBA points Yes (Dec 6): won 88 of 98 practice picks since Nov 30 when prices

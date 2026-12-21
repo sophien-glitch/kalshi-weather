@@ -8,6 +8,12 @@ practice test), Fix (something that was wrong), Look (how the page shows things)
 """
 
 CHANGES = [
+    ("2026-12-21", "Rule", "No more waiting on early player picks: a pick shown hours before its game is a normal Bet "
+                           "now pick. Since Nov 30, 79% of waited picks were gone by the suggested time, and betting "
+                           "them at first sight did better than picks first shown in the last 3 hours."),
+    ("2026-12-21", "Test", "Hourly weather now also logs each hour once at Kalshi's real price to buy, within the "
+                           "hour before it closes, so the test shows what you could actually have paid. The older "
+                           "rows, priced from past trades, stay as they were."),
     ("2026-12-21", "Fix", "An opened card with no edge left says \"no edge at this price\" instead of a zero with a minus sign; "
                           "a comma on the safer-line count (1,013); a data source that hits its daily limit says so "
                           "in plain words."),
