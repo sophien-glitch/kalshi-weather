@@ -8,6 +8,12 @@ practice test), Fix (something that was wrong), Look (how the page shows things)
 """
 
 CHANGES = [
+    ("2026-12-21", "Look", "Record leads with dollars: each kind and test shows its total at 1 share after the fee, with "
+                           "cents a share small under it, and How it went lately adds cents a share under each total. "
+                           "Group headings are one short line, and the 93¢+ kind sits under On pace for a verdict."),
+    ("2026-12-21", "Test", "Hourly weather shows its real-price rows first, with the older rows kept below them, and its "
+                           "verdict moves to Jan 11. A new card compares player picks shown 3+ hours before the game with "
+                           "ones shown in the last 3 hours."),
     ("2026-12-21", "Rule", "No more waiting on early player picks: a pick shown hours before its game is a normal Bet "
                            "now pick. Since Nov 30, 79% of waited picks were gone by the suggested time, and betting "
                            "them at first sight did better than picks first shown in the last 3 hours."),

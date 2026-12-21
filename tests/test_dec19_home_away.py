@@ -32,7 +32,9 @@ class HomeAway(unittest.TestCase):
         w = html.unescape(render_home_away({"homeaway": d}, {}))
         self.assertIn(ha.NAME, w)
         self.assertIn("Player's team at home", w)
-        self.assertIn("1 of 100 finished · won 1 where the app expected 1", w)
+        self.assertIn("1 of 100 finished", w)
+        self.assertIn("won 1 where the app expected 1", w)
+        self.assertIn("+$0.23 total · +23.0¢ a share", w)   # Dec 21: dollars first
         self.assertIn("Still collecting", w)
 
 
