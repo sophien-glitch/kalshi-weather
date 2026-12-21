@@ -20,8 +20,22 @@ def _summary(db, cfg):
     out = []
     def P(*a):
         out.append(" ".join(str(x) for x in a))
+    def fix(v):
+        if isinstance(v, dict):
+            return {str(k): fix(x) for k, x in v.items()}
+        if isinstance(v, (list, tuple)):
+            return [fix(x) for x in v]
+        if hasattr(v, "keys") and not isinstance(v, str):
+            try:
+                return {k: fix(v[k]) for k in v.keys()}
+            except Exception:
+                return str(v)
+        return v
     def J(v):
-        return json.dumps(v, default=str)[:6000]
+        try:
+            return json.dumps(fix(v), default=str)[:6000]
+        except Exception as ex:
+            return "JERR " + str(ex)
     try:
         from .learning import kind_health, practice_summary
         from .digest import _kind_group
