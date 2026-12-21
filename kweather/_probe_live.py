@@ -42,7 +42,11 @@ def _summary(db, cfg):
         return "<50" if p < .5 else "50-70" if p < .7 else "70-86" if p < .86 else "86-93" if p < .93 else "93+"
     DAYS = ["2026-12-%02d" % d for d in range(14, 21)]
     picks = db.q("SELECT * FROM picks WHERE market_date >= '2026-11-20'")
+    import re as _re
     pk = {(r["ticker"], r["side"]): r for r in picks}
+    def find(t, sd):
+        t = str(t or "")
+        return pk.get((t, sd)) or pk.get((_re.sub(r"^(KX[A-Z0-9]+?)PROT-", r"\1-", t), sd))
     # A. her bets by game day
     try:
         rows = [r for r in db.q("SELECT * FROM bet_results") if r["status"] in ("won", "lost", "sold")]
@@ -55,7 +59,9 @@ def _summary(db, cfg):
             n = r["contracts"] or 0
             cost = (r["price"] or 0) * n + (r["fees"] or 0)
             won = r["status"] == "won"
-            p = pk.get((r["ticker"], r["side"]))
+            p = find(r["ticker"], r["side"])
+            if p is None and who == "app" and len(out) < 400:
+                P("NOPICK", str(r["ticker"])[:40], r["side"], r["kind"], (r["label"] or "")[:40])
             kind = kind_name(health_kind(p)) if p else "no pick row"
             prac = (practice_reason(p, cfg) is None) if p else None
             keys = [(who, d), (who, "7d")]
@@ -99,7 +105,7 @@ def _summary(db, cfg):
     try:
         starts = {r["ticker"]: r["start"] for r in db.q("SELECT ticker, start FROM market_starts")}
         hours = float((cfg.get("picks") or {}).get("place_within_hours") or 3)
-        ev = db.q("""SELECT ticker, side, price, prob, flagged, evaluated_at, category, tier, odds_at, created_at, label
+        ev = db.q("""SELECT *
                      FROM evaluations WHERE category='props' AND evaluated_at >= '2026-11-30' ORDER BY evaluated_at""")
         by = defaultdict(list)
         for r in ev:
