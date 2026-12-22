@@ -266,6 +266,10 @@ def gather(db, cfg):
     except Exception:
         orders = []
     try:
+        unfilled = db.q("SELECT * FROM unfilled_orders")
+    except Exception:
+        unfilled = []
+    try:
         lwin = likely_winners(db, rid, cfg, hidden_kinds(cfg))
     except Exception:
         lwin = []
@@ -299,7 +303,7 @@ def gather(db, cfg):
         kindt = kt_stats(db, cfg) if kt_enabled(cfg) else {}
     except Exception:
         kindt = {}
-    return {"kindt": kindt, "closing": closing_grade, "waitp": waitp, "hourlyp": hourlyp, "hourly_live": hourly_live, "wxp": wxp, "newsrc": newsrc, "safer": safer, "sure5": sure5, "paused": paused, "proven": proven, "cut": cut, "cut_back": cut_back, "pinnacle": pin, "poly": poly, "ingame": ingame, "ingame_fav": ingame_fav, "ingame_half": ingame_half, "college_form": college_form, "reb_yes": reb_yes, "threes_one": threes_one, "startk": startk, "close": close, "closek": closek, "homeaway": homeaway, "early_late": early_late, "likely_winners": lwin, "sure_things": sure, "orders": orders, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
+    return {"kindt": kindt, "closing": closing_grade, "waitp": waitp, "hourlyp": hourlyp, "hourly_live": hourly_live, "wxp": wxp, "newsrc": newsrc, "safer": safer, "sure5": sure5, "paused": paused, "proven": proven, "cut": cut, "cut_back": cut_back, "pinnacle": pin, "poly": poly, "ingame": ingame, "ingame_fav": ingame_fav, "ingame_half": ingame_half, "college_form": college_form, "reb_yes": reb_yes, "threes_one": threes_one, "startk": startk, "close": close, "closek": closek, "homeaway": homeaway, "early_late": early_late, "likely_winners": lwin, "sure_things": sure, "orders": orders, "unfilled": unfilled, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
             "results": results, "totals": totals, "open": open_n, "calibration": calibration(db),
             "bets": bets, "by_cat": by_cat, "by_kind": by_kind, "yes_props": yes_props, "kind_rows": kind_rows, "by_band": by_band, "my_combos": my_combos, "odds_meta": odds_meta,
             "closest": closest, "mine": mine, "waiting": waiting, "earlier": earlier, "starts": starts,
@@ -1626,6 +1630,14 @@ function set(el,s,t){el.querySelectorAll(s).forEach(function(e){e.textContent=t;
 function note(el,t,bad){var n=q(el,'.livenote');if(!n)return;n.hidden=!t;n.textContent=t||'';n.className='livenote'+(bad?' bad':'');}
 function early(){var now=Date.now();document.querySelectorAll('.flag-early').forEach(function(f){var u=+f.dataset.until;if(u&&now>=u&&!f.hidden){f.hidden=true;var fs=f.parentElement;if(fs&&fs.classList.contains('flags')&&!fs.querySelector('.flag:not([hidden])'))fs.hidden=true;}});}
 early();setInterval(early,30000);
+/* Dec 21 (her "Do it"): an order still waiting to fill expires when its game starts, so at the start the
+   card leaves You have and its row shows under Skipped › Orders that didn't fill. */
+function unfilled(){var now=Date.now(),moved=false;
+ document.querySelectorAll('[data-waitonly="1"]').forEach(function(el){var s=+el.dataset.start||0;
+  if(!s||now<s||el.hidden)return;var r=document.querySelector('[data-unfill="'+el.dataset.key+'"]');
+  el.hidden=true;moved=true;if(r){r.hidden=false;var gp=r.closest('.ugroup');if(gp)gp.hidden=false;}});
+ if(moved&&window.kwSeg)window.kwSeg();}
+unfilled();setInterval(unfilled,30000);
 function ago(){
   if(!live)return;
   if(!lastOk){live.textContent='Prices from '+live.dataset.stamp;live.className='live';return;}
@@ -2524,6 +2536,7 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
          + (f" data-avail='{_avail_need(p, cfg)[0]:.0f}' data-need='{_avail_need(p, cfg)[1]}'"
             if dropped and _avail_need(p, cfg)[0] is not None else "")
          + f" data-start='{start_ms or ''}' data-oddsby='{odds_deadline_ms(p, cfg) or ''}'"
+         + (" data-waitonly='1'" if _wait_only(mine, p) else "")
          + (lambda r: f" data-oddsread='{E(r[0])}' data-oddsnext='{E(r[1])}'" if r[0] else "")(odds_read_words(p, cfg))
          + (f" data-game='{E(game[0])}' data-gname='{E(game[1])}'" if game and game[0] else "")
          + "><summary class='prs'><span class='prm'>"
@@ -5509,6 +5522,14 @@ def render_picks(g, cfg, today):
             tot[k] += len(groups[k])
         if any(groups.values()):
             plan.append((d, groups))
+    # Dec 21 (her "Do it"): orders that didn't fill show on Skipped through the end of their game day.
+    unf = _unfilled_by_day(g, today)
+    have_days = {d for d, _ in plan}
+    for d in unf:
+        if d not in have_days:
+            plan.append((d, {"now": [], "have": [], "skip": []}))
+    plan.sort(key=lambda kv: (kv[0] is None, kv[0] or today))
+    tot["skip"] += sum(len(v) for v in unf.values())
     h.append(_seg("picks", PICK_VIEWS, tot, live=True))
     dnote = drop_note([c[0] for _, gr in plan for c in gr["skip"]
                        if hasattr(c[0], "keys") and "_why" in c[0].keys()])
@@ -5584,6 +5605,9 @@ def render_picks(g, cfg, today):
                                     start_ms=_game_start_ms(g, p["ticker"]), kind=k,
                                     game=_game_of(g, p["ticker"]), kind_rec=krec, audit=entry))
                 g.setdefault("_audit", {}).setdefault("cards", []).append(entry)
+            if v == "skip":
+                soon = [(p, _game_start_ms(g, p["ticker"])) for p, k in groups["have"] if _wait_only(mine, p)]
+                h.append(_unfilled_group(unf.get(d) or [], soon, g))
             h.append("</div>")
         h.append("</div>")
     # Dec 16 (text audit #1, her yes): every practice-only pick still to play, by kind, and where they are.
@@ -5598,6 +5622,53 @@ def render_picks(g, cfg, today):
     h.append(_problems_banner(g))
     h.append("</section>")
     return "".join(h)
+
+
+def _wait_only(mine, p):
+    """True when all you have on this pick is a buy order still waiting to fill (nothing bought yet)."""
+    m = (mine or {}).get((p["ticker"], p["side"]))
+    return bool(m and m.get("waiting") and not m.get("open") and not m.get("done") and not _held_other_line(mine, p))
+
+
+def _unfilled_by_day(g, today):
+    """Dec 21: unfilled orders by game day (from the ticker), today and later only."""
+    out = defaultdict(list)
+    for r in g.get("unfilled") or []:
+        try:
+            d = date.fromisoformat(ticker_date(r["ticker"]) or "")
+        except ValueError:
+            continue
+        if d >= today:
+            out[d].append(r)
+    return out
+
+
+def _unfilled_group(rows, soon, g):
+    """Dec 21 (her "Do it"): Skipped › Orders that didn't fill. `rows` are orders your account shows
+    ended without filling; `soon` are orders still waiting at the last update whose game hasn't
+    started, drawn hidden so the page can move them here when the game starts (they expire then)."""
+    if not rows and not soon:
+        return ""
+    seen = {(r["ticker"], r["side"]) for r in rows}
+
+    def row(title, side, price, n, words, extra=""):
+        cnt = f"{n:.0f}" if abs(n - round(n)) < 0.01 else f"{n:.2f}"
+        return (f"<div class='vrow urow' data-live='order'{extra}><span class='prm'><span class='prt'>{E(title)}</span>"
+                f"<span class='prsub'>{E(side.capitalize())} · {cnt} at {_c(price) if price is not None else '?'}"
+                f" · {E(words)}</span></span></div>")
+    body = [row(r["title"] or r["ticker"], r["side"], r["price"], r["unfilled"] or 0, "cancelled or expired")
+            for r in rows]
+    for p, start in soon:
+        if (p["ticker"], p["side"]) in seen or not start:
+            continue
+        m = (g.get("mine") or {}).get((p["ticker"], p["side"])) or {}
+        d = describe(p, {})
+        body.append(row(d["title"], p["side"], m.get("wprice"), m.get("waiting") or 0, "not filled when the game started",
+                        f" hidden data-unfill='{E(p['ticker'] + '|' + p['side'])}' data-start='{start}'"))
+    vis = " hidden" if not rows else ""
+    return (f"<div class='ugroup'{vis}><div class='lbl'>Orders that didn't fill</div>"
+            "<p class='sub'>Shown until the end of the game day.</p>"
+            f"<div class='card list'>{''.join(body)}</div></div>")
 
 
 def render_likely_winners(rows, cfg, mine=None):

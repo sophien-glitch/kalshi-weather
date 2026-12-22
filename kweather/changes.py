@@ -8,6 +8,9 @@ practice test), Fix (something that was wrong), Look (how the page shows things)
 """
 
 CHANGES = [
+    ("2026-12-21", "Fix", "An order that didn't fill leaves You have when its game starts and shows on Skipped under "
+                          "Orders that didn't fill until the end of that game day. A note above a list stays at two "
+                          "lines or the build fails."),
     ("2026-12-21", "Rule", "A kind far behind is judged early: from 30 finished picks, once it's 2.5 times its normal "
                            "swing behind the prices it paid. NBA points Yes picks close to the player's average are "
                            "practice only from today, and keep counting on their own Record card."),

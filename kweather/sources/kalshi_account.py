@@ -126,9 +126,19 @@ class KalshiAccount:
 
     def resting_orders(self):
         """Your orders still waiting to fill. Read only: this app can't cancel or change them."""
+        return self._orders("resting")
+
+    def canceled_orders(self, min_ts):
+        """Dec 21 (her "Do it"): your orders that ended without filling (cancelled by you, or expired at
+        the event start) since min_ts (seconds), so the page can say they didn't fill. Read only."""
+        return self._orders("canceled", min_ts)
+
+    def _orders(self, status, min_ts=None):
         out, cursor = [], None
         for _ in range(10):
-            p = {"status": "resting", "limit": 200}
+            p = {"status": status, "limit": 200}
+            if min_ts:
+                p["min_ts"] = int(min_ts)
             if cursor:
                 p["cursor"] = cursor
             data = self.get("/portfolio/orders", p)
