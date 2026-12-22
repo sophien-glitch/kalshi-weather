@@ -7,7 +7,17 @@ import unittest
 from datetime import date, datetime, timezone
 
 from kweather.closing import odds_age_hours, practice_only
-from kweather.config import load_config
+from kweather.config import load_config as _load_config
+
+
+def load_config():
+    """Dec 22: NBA threes No moved to practice only. These tests use it as a Bet now No series,
+    so they keep it off the practice list."""
+    import copy
+    c = copy.deepcopy(_load_config())
+    po = c["picks"]["practice_only"]
+    po["no_series"] = [s for s in po.get("no_series") or [] if s != "KXNBA3PT"]
+    return c
 from kweather.digest import render_picks
 from kweather.props import last_read_time, odds_since, record_per_player
 from kweather.storage import DB

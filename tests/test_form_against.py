@@ -34,7 +34,8 @@ class FormAgainst(unittest.TestCase):
 
     def test_assists_no_is_practice(self):
         self.assertTrue(practice_only(row("KXNBAAST-A", "no", 0.75, None), CFG))
-        self.assertFalse(practice_only(row("KXNBA3PT-A", "no", 0.75, None), CFG))
+        self.assertTrue(practice_only(row("KXNBA3PT-A", "no", 0.75, None), CFG))   # Dec 22, her yes
+        self.assertFalse(practice_only(row("KXNBAPTS-A", "no", 0.75, None), CFG))
 
 
 if __name__ == "__main__":
