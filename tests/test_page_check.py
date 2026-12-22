@@ -8,7 +8,17 @@ import tempfile
 from datetime import date, datetime, timedelta, timezone
 
 from kweather import combo_log, page_check
-from kweather.config import load_config
+from kweather.config import load_config as _load_config
+
+
+def load_config():
+    """Dec 22: NBA threes No moved to practice only. These tests use it as a Bet now No series,
+    so they keep it off the practice list."""
+    import copy
+    c = copy.deepcopy(_load_config())
+    po = c["picks"]["practice_only"]
+    po["no_series"] = [s for s in po.get("no_series") or [] if s != "KXNBA3PT"]
+    return c
 from kweather.digest import (kind_shares, render_kinds_on_bet_now, render_picks, shares_words, weak_kinds,
                              write_digest)
 from kweather.learning import kind_health

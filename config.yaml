@@ -331,7 +331,8 @@ picks:
     low_cents: 40              # Dec 2: since Nov 20 these won 28 of 62 when their prices implied 31,
     high_cents: 60             # -$4.27 a share, the only losing range (80c+ +$9.37 over 219, 60-80c +$1.78 over 188)
   practice_only:                # More No player props kept off Bet now (practice only, still on Record).
-    no_series: [KXNBAREB, KXNBAAST]   # Dec 3: NBA rebounds No won 54 of 78 since Nov 20 when prices implied
+    no_series: [KXNBAREB, KXNBAAST, KXNBA3PT]   # Dec 22, her yes: NBA threes No to practice (103 Bet now
+                                # picks in 3 weeks, -$0.42 at 1 share after fees). Dec 3: NBA rebounds No won 54 of 78 since Nov 20 when prices implied
                                 # about 57, -$2.64 a share, even at 1 share. Dec 13: NBA assists No won 37
                                 # of 61 since Dec 5 when prices implied about 44, -12.5c a share
     no_series_from_cents: {KXNFLREC: 70}   # No props in these series priced this much or more. Dec 14: NFL
