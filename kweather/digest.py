@@ -3192,7 +3192,7 @@ def render_waiting_practice(g, cfg):
            "filled. Nobody can see where an order sits in line, so there are two counts: <b>Any trade</b> "
            "counts it filled if anything traded at its price, and <b>Traded through</b> only if a trade went "
            "1¢ past it, which would have reached it for sure. Each is compared with buying those same picks "
-           "at the price, 1 share each after the fee. " + _verdict_words("waiting") + "</p>"]
+           "at the price, 1 share each after the fee. " + _verdict_words("waiting", g) + "</p>"]
     n = d.get("n") or 0
     if not n:
         waiting = d.get("open") or 0
@@ -3253,7 +3253,7 @@ def render_hourly_practice(g, cfg):
            "Miami, NYC, Chicago, LA. Never bet.</p>",
            f"<div class='vrow'><span class='prm'><span class='prt'>At the price you'd pay</span>"
            f"<span class='prsub'>Each hour logged once at Kalshi's price to buy, in the hour before it "
-           f"closes. {E(_verdict_words('hourly'))}</span></span>{_label_pill(_test_label(n_live, _day_span(live) if n_live else 0, live.get('pnl'), need=HOURLY_DAYS))}</div>"]
+           f"closes. {E(_verdict_words('hourly', g))}</span></span>{_label_pill(_test_label(n_live, _day_span(live) if n_live else 0, live.get('pnl'), need=HOURLY_DAYS))}</div>"]
     if n_live:
         out.append("<div class='list'>" + _hourly_band_rows(live.get("bands"), True) + "</div>")
         out.append(f"<p class='muted'><b class='{_gl(live['pnl'])}'>{n_live:,} finished · {_money(live['pnl'])} total</b>"
@@ -3299,7 +3299,7 @@ def render_wx_practice(g, cfg):
            f"A practice pick is wherever a source beats Kalshi's price by {edge}¢ or more after the fee, "
            "1 share, the better side. \"Kalshi favorite\" rows show what buying the most likely bracket at "
            "that hour made, so you can see whether 8 AM or noon is the better time. Nothing is ever bet. "
-           + _verdict_words("wx") + "</p>"]
+           + _verdict_words("wx", g) + "</p>"]
     groups = d.get("groups") or {}
     if not groups:
         saved = d.get("saved") or 0
@@ -3329,7 +3329,7 @@ def render_safer_practice(g, cfg):
            "<p class='plain'>Since Dec 2, each No player prop pick is also logged at the next safer line on "
            "the same player and stat (No on 5+ threes next to a No on 3+), at the price you'd have paid, "
            "1 share each, graded after Kalshi's fee. The safer line wins more often but pays less, so the "
-           "money line is what tells you which is better. " + _verdict_words("safer") + "</p>"]
+           "money line is what tells you which is better. " + _verdict_words("safer", g) + "</p>"]
     n = d.get("n") or 0
     if not n:
         waiting = d.get("open") or 0
@@ -3369,7 +3369,7 @@ def render_sure5_practice(g, cfg):
            "bets it rates at least 90% likely (Kalshi 85 to 97¢), each from a different game. All five have "
            "to win. Its price is the legs' prices multiplied together, which is the best case, since a real "
            "Kalshi combo usually costs more. The same five legs are also graded as five single bets. "
-           "1 share, after Kalshi's fee. Not on Bet now. " + _verdict_words("sure5") + "</p>"]
+           "1 share, after Kalshi's fee. Not on Bet now. " + _verdict_words("sure5", g) + "</p>"]
     t = d.get("today")
     if t and t.get("legs"):
         price = t.get("price") or 0
@@ -3425,7 +3425,7 @@ def render_pinnacle_practice(g, cfg):
            "<p class='plain'>Since Nov 30 the app also reads Pinnacle's game odds, the sportsbook bettors "
            f"treat as the sharpest. When Pinnacle's chance beats Kalshi's price by {bar:g}¢ or more after "
            "the fee, the app logs that game once at the price you'd have paid, 1 share, and grades it. "
-           "These aren't on Bet now. " + _verdict_words("pinnacle") + "</p>"]
+           "These aren't on Bet now. " + _verdict_words("pinnacle", g) + "</p>"]
     rows = sorted(pin.items(), key=lambda kv: (-kv[1]["n"], kv[0]))
     if not any(d["n"] for _, d in rows):
         waiting = sum(d["open"] for _, d in rows)
@@ -3808,12 +3808,80 @@ def _test_label(n, days, pnl, back=False, need=21):
     return "Ahead" if (pnl or 0) > 0 else "Behind"
 
 
-def _verdict_words(name):
-    """Dec 16: each test says the day of its verdict in place of "Give it about ...". """
+def _verdict_words(name, g=None):
+    """Dec 16: each test says the day of its verdict in place of "Give it about ...". Dec 22 (her
+    "Fix both"): once that day has passed, it says what the verdict was."""
     due = VERDICT_DAYS.get(name)
     if not due:
         return ""
+    past = _past_verdict(name, g) if g else None
+    if past:
+        return f"Its verdict date was {due}; the verdict is at the top of this card."
     return f"Verdict due {due}. Under 100 finished picks by then, it keeps collecting."
+
+
+def _due_date(due, today):
+    """'Dec 21' as a date near today (Jan after Dec)."""
+    try:
+        mm, dd = due.split()
+        d = date(today.year, MONTHS_3[mm.upper()], int(dd))
+    except (AttributeError, ValueError, KeyError):
+        return None
+    if d < today - timedelta(days=60):
+        d = date(today.year + 1, d.month, d.day)
+    elif d > today + timedelta(days=300):
+        d = date(today.year - 1, d.month, d.day)
+    return d
+
+
+def _past_verdict(name, g):
+    """Dec 22 (her "Fix both"): a test whose verdict date has passed says its verdict, as
+    (short pill words, the sentence), or None while the date is still ahead. Under 100 finished
+    picks it keeps collecting, as each card's rule says; otherwise ahead or behind after fees."""
+    due = VERDICT_DAYS.get(name)
+    try:
+        today = _today(g)
+    except (KeyError, TypeError, ValueError):
+        return None
+    d = _due_date(due, today) if due else None
+    if d is None or d >= today:
+        return None
+    if name == "cut":
+        met = g.get("cut_back") or {}
+        if met:
+            return ("Your call", f"{len(met)} of its kinds met your rule to come back, and wait for your word")
+        return ("Stays cut", "no kind met your rule to come back, so they stay cut")
+    n, pnl, other = None, 0.0, None
+    if name == "pinnacle":
+        rows = [x for x in (g.get("pinnacle") or {}).values() if x.get("n")]
+        n, pnl = sum(x["n"] for x in rows), sum(x["pnl"] or 0 for x in rows)
+    elif name == "safer":
+        x = g.get("safer") or {}
+        n, pnl, other = x.get("n") or 0, x.get("safer_pnl") or 0, x.get("pick_pnl") or 0
+    elif name == "waiting":
+        x = g.get("waitp") or {}
+        n, pnl, other = x.get("n") or 0, (x.get("through") or {}).get("pnl") or 0, x.get("now_pnl") or 0
+    elif name == "hourly":
+        x = g.get("hourly_live") or {}
+        n, pnl = x.get("n") or 0, x.get("pnl") or 0
+    elif name in ("sure5", "ingame", "ingamefav", "rebyes", "threes1", "halves", "form"):
+        x = g.get({"ingamefav": "ingame_fav", "rebyes": "reb_yes", "threes1": "threes_one",
+                   "halves": "ingame_half", "form": "college_form"}.get(name, name)) or {}
+        n, pnl = x.get("n") or 0, x.get("pnl") or 0
+    if n is None:
+        return ("Your call", "its results are below, and what happens next waits for your word")
+    if n < 100:
+        return ("Keeps collecting", f"it had {n:,} finished picks, under the 100 it needs, so it keeps collecting")
+    if other is not None:
+        better = pnl > other
+        if name == "safer":
+            return ("Your call", ("the safer line did better" if better else "the app's line did better")
+                    + " after fees, and what changes waits for your word")
+        return ("Your call", ("the waiting order did better" if better else "buying at the price did better")
+                + " after fees, and what changes waits for your word")
+    if pnl > 0:
+        return ("Your call", "it came out ahead after fees, and going on Bet now waits for your word")
+    return ("Stays practice", "it didn't come out ahead after fees, so it stays practice")
 
 
 def _practice_headline(name, g):
@@ -3918,19 +3986,27 @@ def _practice_headline(name, g):
     return f"{n:,} finished · {_money_word(pnl)}"
 
 
-def _fold_practice(html, line, due=None):
-    """A practice card folded to one row: its name, its verdict date and a one-line headline; tap to open."""
+def _fold_practice(html, line, due=None, past=None):
+    """A practice card folded to one row: its name, its verdict date and a one-line headline; tap to open.
+    Dec 22: once the date has passed, the pill says the verdict ("Verdict: stays cut")."""
     import re as _re
     m = _re.match(r"<div class='lbl'>(.*?)</div>", html)
     name, body = (m.group(1), html[m.end():]) if m else ("Practice test", html)
     name = _re.sub(r",? practice only$", "", name)
-    pill = f" <i class='vdue'>Verdict {E(due)}</i>" if due else ""
+    if past:
+        pill = f" <i class='vdue'>Verdict: {E(past[0].lower())}</i>"
+    else:
+        pill = f" <i class='vdue'>Verdict {E(due)}</i>" if due else ""
     # Dec 17 (her yes to "How it's measured"): results first; the method text moves under its own
     # heading at the end of the card. Not a fold of its own, since a fold inside this fold is the
     # kind of nesting she dislikes.
     mm = _re.match(r"(<div class='card'>)(<p class='plain'>.*?</p>)(.*)(</div>)$", body, _re.S)
     if mm and mm.group(3).strip():
         body = (mm.group(1) + mm.group(3) + "<h3>How it's measured</h3>" + mm.group(2) + mm.group(4))
+    if past and due:
+        # Dec 22: the verdict leads the card, above the results.
+        body = _re.sub(r"^(<div class='card'>)", lambda x: x.group(1) + f"<p class='plain'>Verdict, {E(due)}: "
+                       f"{E(past[1])}.</p>", body, count=1)
     return (f"<details class='fold2 ptest'><summary><b>{name}{pill}</b>"
             + (f"<span>{E(line)}</span>" if line else "") + f"</summary>{body}</details>")
 
@@ -4925,7 +5001,11 @@ def render_practice(g, cfg):
             except Exception:
                 line = ""
             due = VERDICT_DAYS.get(name)
-            tests.append((_month_day_key(due), _fold_practice(html, line, due)))
+            try:
+                past = _past_verdict(name, g)
+            except Exception:
+                past = None
+            tests.append((_month_day_key(due), _fold_practice(html, line, due, past)))
     tests.sort(key=lambda x: x[0])
     exp = [render_longshot(g), render_tennis(g), render_tennis_gaps(g)]
     out.append(f"<div class='lbl'>Ideas being tested</div><p class='sub'>Each tries an idea with pretend money "
@@ -6220,7 +6300,13 @@ def render_ranges(g, cfg, today):
         top = max(rows, key=lambda r: r["prob"] or 0)
         held = any(mine.get((r["ticker"], sd), {}).get("open") for r in rows for sd in ("yes", "no"))
         badge = " <span class='mine'>✓ you bet</span>" if held else ""
-        big, _ = _day_label(_day_of(md, today), today)
+        # Dec 22 (her "Fix both"): each card goes by its own market's date. A market still open
+        # after midnight Eastern (Denver's day ends at 2 AM) used to be called Today too, so two
+        # Denver cards both read Today.
+        try:
+            big, _ = _day_label(date.fromisoformat(str(md)[:10]), today)
+        except ValueError:
+            big, _ = _day_label(_day_of(md, today), today)
         h.append(f"<details><summary>🌡️ {E(city)} · {E(big if big in ('Today', 'Tomorrow') else nice_day(md))}{badge}"
                  f"<div class='mini'>Most likely {E(top['label'])} ({_pct(top['prob'])})</div></summary>"
                  + (f"<p class='muted'>Official reading at {E(st)}.</p>" if st else "") + "<table>")
