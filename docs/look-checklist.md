@@ -61,6 +61,19 @@ at the whole tab it sits on, not just the new piece.
   stands out per card, not several. Proximity and common region: a number sits next to its
   label and its span. Peak-end: Reflect leads with what changed last night.
 
+### Lists and groups (Dec 21, her flag on the unfilled-orders drawing)
+- **No paragraphs on lists.** A list gets a short heading and at most a 2-line note, then one
+  short row per item. The look check fails the build on a note over about 90 characters above a
+  list (rule `notes`).
+- **Groups that need nothing from her sit lower** than groups she has to act on.
+- **The reason shown matches the cause.** A row that says why something happened (cancelled,
+  expired, dropped off) names the real cause the app can see, not a guess.
+
+### Drawings
+- Every before/after drawing gets this whole checklist before it's posted: befores from the live
+  page or her screenshots, real picks and prices, sizes 12, 15, 18 and 26, no paragraphs on
+  lists, counts that agree with each other and with the headers.
+
 ## Step 3: report
 
 Send one short report: first line says how many findings and whether any is urgent. Then one

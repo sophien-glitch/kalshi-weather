@@ -595,8 +595,44 @@ def save_orders(db, account, kalshi, res, now_iso):
             ask = m["yes_ask"] if side == "yes" else m["no_ask"]
         db.x("INSERT INTO waiting_orders VALUES (?,?,?,?,?,?,?,?,?,?)",
              (t, title, side, action, _order_price(o, side), left, o.get("created_time"), bid, ask, now_iso))
+    if hasattr(account, "canceled_orders"):
+        try:
+            save_unfilled(db, account, res, now_iso)
+        except Exception:
+            pass   # the waiting orders above still count; the next update tries again
     db.commit()
     return len(orders)
+
+
+def save_unfilled(db, account, res, now_iso, hours=36):
+    """Dec 21 (her "Do it"): buy orders that ended in the last `hours` without filling all the way
+    (you cancelled them, or they expired at the event start), with how many shares never filled.
+    The page shows them on Skipped through the end of their game day. Read only."""
+    try:
+        now = datetime.fromisoformat(str(now_iso).replace("Z", "+00:00"))
+        if now.tzinfo is None:
+            now = now.replace(tzinfo=timezone.utc)
+    except ValueError:
+        now = datetime.now(timezone.utc)
+    rows = account.canceled_orders((now - timedelta(hours=hours)).timestamp())
+    db.x("DELETE FROM unfilled_orders")
+    for o in rows:
+        t, side, action = o.get("ticker"), (o.get("side") or "").lower(), (o.get("action") or "").lower()
+        if not t or side not in ("yes", "no") or action != "buy":
+            continue
+        init = _f(o.get("initial_count_fp") or o.get("initial_count"))
+        filled = _f(o.get("fill_count_fp") or o.get("fill_count"))
+        left = (init - filled) if init else _f(o.get("remaining_count_fp") or o.get("remaining_count"))
+        if left <= 0:
+            continue
+        info = res.market(t)
+        title = (market_title(res, t, info) if info else None) or t
+        label = (info or {}).get("label")
+        if label and label.lower() not in title.lower() and label != t:
+            title = f"{title} ({label})"
+        db.x("INSERT INTO unfilled_orders VALUES (?,?,?,?,?,?,?,?,?)",
+             (o.get("order_id"), t, title, side, _order_price(o, side), left, o.get("created_time"),
+              o.get("last_update_time") or o.get("expiration_time"), now_iso))
 
 
 def _grade_csv(db, cfg, root, bets_path, bc, rate, now_utc, now_iso, res, cities, problems):

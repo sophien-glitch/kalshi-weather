@@ -21,6 +21,11 @@ NAMES = ("Bet now", "You have", "Skipped", "Game day", "My bets", "Reflect", "Re
 JARGON = ("EV", "expected value", "Brier", "vig", "juice", "CLV", "closing line", "ROI", "API", "tier",
           "bucket", "n=", "stale", "pts", "reb", "ast", "asts", "yds", "contracts", "regress")
 PRONOUNS = ("he", "she", "his", "him", "hers", "himself", "herself")
+# Dec 21 (her "Do it", after the 5-line note she flagged above the unfilled orders): a note that
+# introduces a list stays at about 2 phone lines. Longer explanations belong in short rows instead.
+NOTE_MAX = 90
+LIST_NOTE = re.compile(r"<p class='(?:sub|muted)'[^>]*>((?:(?!</p>|<p\b).)*)</p>\s*"
+                       r"(?=<div class='card list'|<div class='list'|<table)", re.S)
 
 
 def _visible(html):
@@ -129,6 +134,12 @@ def problems(html):
         out.append(("numbers", "cents with more than one decimal place"))
     if re.search(r"\b\d+ ?c\b(?! share)", words) and re.search(r"\b\d+c\b", words):
         out.append(("numbers", "cents written as 'c' instead of '¢'"))
+
+    for tab, chunk in _sections(html):
+        for m in LIST_NOTE.finditer(chunk):
+            if len(page_text(m.group(1)).strip()) > NOTE_MAX:
+                out.append(("notes", f"a note over 2 lines above a list, on {tab}"))
+                break
 
     for m in re.finditer(r"<summary[^>]*>(.*?)</summary>", html or "", re.S):
         t = re.sub(r"<[^>]+>", " ", m.group(1))
