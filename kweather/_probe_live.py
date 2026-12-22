@@ -21,7 +21,7 @@ def _summary(db, cfg):
     from datetime import date
     from .learning import practice_reason, health_kind, kind_name
     from .fees import taker_fee_total
-    from .digest import _game_day, gather, render_html
+    from .digest import _game_day, write_digest
     out = []
     def P(*a):
         out.append(" ".join(str(x) for x in a))
@@ -31,8 +31,10 @@ def _summary(db, cfg):
     # A. page text: Reflect and Record, exactly as the page shows them
     g = None
     try:
-        g = gather(db, cfg)
-        html = render_html(g, cfg)
+        import os
+        os.makedirs("/tmp/pgx", exist_ok=True)
+        _, g = write_digest(db, cfg, "/tmp/pgx/today.html")
+        html = open("/tmp/pgx/today.html").read()
         def txt(sec):
             m = re.search(r"<section id='%s'.*?</section>" % sec, html, re.S)
             if not m:
