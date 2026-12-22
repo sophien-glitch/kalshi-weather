@@ -8,6 +8,9 @@ practice test), Fix (something that was wrong), Look (how the page shows things)
 """
 
 CHANGES = [
+    ("2026-12-22", "Fix", "Temperature odds labels each city card by its own day, so after midnight Denver's "
+     "Monday card no longer also says Today. A test whose verdict date has passed says its verdict, like "
+     "Cut picks: stays cut, and Pinnacle check: keeps collecting."),
     ("2026-12-22", "Rule", "NBA threes No moves to practice only: after 103 Bet now picks over 3 weeks it was $0.42 "
      "behind after fees. It keeps counting on Record and can come back once it's ahead and you say so."),
     ("2026-12-21", "Fix", "An order that didn't fill leaves You have when its game starts and shows on Skipped under "
