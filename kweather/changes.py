@@ -8,6 +8,14 @@ practice test), Fix (something that was wrong), Look (how the page shows things)
 """
 
 CHANGES = [
+    ("2026-12-23", "Rule", "NBA points No picks with the player's team away are practice only: since Nov 20 they won "
+     "115 of 164 when the app expected 126, while home games were about even. They keep counting on Record "
+     "under their own name."),
+    ("2026-12-23", "Fix", "A bet that hasn't settled goes by its game's date, so Reflect no longer counts a bet on "
+     "tonight's game as last night's. An NBA No pick shown 12+ hours early stays in that group even when its kind "
+     "is practice only, so NBA threes No's practice row counts the same picks its Bet now row did."),
+    ("2026-12-23", "Test", "Hourly weather at real prices also splits its hours by the gap between Kalshi's buy and "
+     "sell price, 2¢ or less and 3¢ or more, each with its own verdict on Jan 4."),
     ("2026-12-22", "Fix", "Temperature odds labels each city card by its own day, so after midnight Denver's "
      "Monday card no longer also says Today. A test whose verdict date has passed says its verdict, like "
      "Cut picks: stays cut, and Pinnacle check: keeps collecting."),
