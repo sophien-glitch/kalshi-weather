@@ -14,7 +14,6 @@ def load_config():
     c = copy.deepcopy(_load_config())
     po = c["picks"]["practice_only"]
     po["no_series"] = [s for s in po.get("no_series") or [] if s != "KXNBA3PT"]
-    po.pop("away_series", None)   # Dec 23: these tests use away players' points No as Bet now picks
     return c
 from kweather.digest import is_hidden, risk_line
 from kweather.storage import DB

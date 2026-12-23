@@ -90,13 +90,6 @@ def live_pick(yes_bid, yes_ask, no_ask=None):
     return side, round(float(price), 4)
 
 
-def gap_key(yes_bid, yes_ask, tight_cents=2):
-    """'tight' when Kalshi's Yes ask is within 2¢ of its bid, 'wide' when 3¢ or more, None if unknown."""
-    if yes_bid is None or yes_ask is None:
-        return None
-    return "tight" if round((float(yes_ask) - float(yes_bid)) * 100) <= tight_cents else "wide"
-
-
 def live_result(side, price, result, rate=0.07, contracts=10):
     """(won, dollars a share) for 1 share bought at `price`, after Kalshi's fee."""
     fee = fee_per_contract(price, contracts, rate)
@@ -163,25 +156,17 @@ def live_stats(db, cfg):
     db.x(LIVE_SCHEMA)
     out = {"n": 0, "won": 0, "exp": 0.0, "pnl": 0.0, "open": 0, "mins": 0.0, "first": None, "last": None,
            "bands": {}}
-    out["gaps"] = {k: {"n": 0, "won": 0, "pnl": 0.0, "first": None, "last": None} for k in ("tight", "wide")}
-    for r in db.q("SELECT side, price, result, close_time, mins_left, yes_bid, yes_ask FROM hourly_live"):
+    for r in db.q("SELECT side, price, result, close_time, mins_left FROM hourly_live"):
         if r["result"] not in ("yes", "no"):
             out["open"] += 1
             continue
         won, pnl = live_result(r["side"], r["price"], r["result"], rate)
         yes_now = r["price"] if r["side"] == "yes" else 1 - r["price"]
         b = out["bands"].setdefault(band_of(yes_now), {"n": 0, "won": 0, "pnl": 0.0})
-        # Dec 23 (her "Yes do 1234"): also by the buy-sell gap when logged (2¢ or less vs 3¢ or more).
-        gp = gap_key(r["yes_bid"], r["yes_ask"])
-        gd = out["gaps"][gp] if gp else None
-        for d in (out, b) + ((gd,) if gd is not None else ()):
+        for d in (out, b):
             d["n"] += 1
             d["won"] += won
             d["pnl"] += pnl
-        if gd is not None:
-            day0 = str(r["close_time"])[:10]
-            gd["first"] = day0 if not gd["first"] or day0 < gd["first"] else gd["first"]
-            gd["last"] = day0 if not gd["last"] or day0 > gd["last"] else gd["last"]
         out["exp"] += r["price"]
         out["mins"] += r["mins_left"] or 0
         day = str(r["close_time"])[:10]
