@@ -374,6 +374,12 @@ function betRow(b,s){
   sm.appendChild(tiles(b,s));row.appendChild(sm);
   var sl=b.kind==='prop'?statLine(b):null;if(sl)bd.appendChild(mk('p','gplain',sl));
   var sp=spark(b);if(sp)bd.appendChild(sp);
+  /* Dec 23 (her report: tapping a game does nothing): before a game starts there's no stat line, and
+     player bets have no price trail, so the row opened to nothing. Now it says what will show. */
+  if(!bd.children.length){var G=game(b.game),pre=G&&Date.parse(G.start)>Date.now();
+    bd.appendChild(mk('p','gplain gempty',pre?(b.kind==='prop'?'Starts '+hhmm(G.start)+'. The player’s stats show here once the game starts.'
+      :'Starts '+hhmm(G.start)+'. Kalshi’s price through the day shows here after a few updates.')
+      :(b.kind==='prop'?'No box score for this player yet. It shows here once ESPN lists one.':'Kalshi’s price through the day shows here after a few updates.')));}
   row.appendChild(bd);
   return row;
 }
