@@ -2161,6 +2161,9 @@ def _coin_flip_note(cfg):
             bits.append(f"{leagues} No props first shown {float(po['early_hours']):g} or more hours before tip-off")
         else:
             bits.append(f"{leagues} No props first shown before {when} ET")
+    if po.get("away_series"):
+        bits.append(" and ".join(SERIES_SHARE_NAMES.get(k, k) + " No" for k in po["away_series"])
+                    + " when the player's team is away")
     if po.get("game_day_series"):
         leagues = " and ".join(x[2:] if x.startswith("KX") else x for x in po["game_day_series"])
         bits.append(f"{leagues} props before game day (they come back on game day)")
@@ -3234,6 +3237,25 @@ def _hourly_band_rows(bands, won_word):
     return "".join(rows)
 
 
+def _hourly_gap_rows(live):
+    """Dec 23 (her "Yes do 1234"): the real-price rows split by the gap between Kalshi's price to
+    buy and price to sell when the hour was logged, each judged on its own at Jan 4. Through Dec 22,
+    hours with a gap of 2¢ or less were about even after fees; 3¢ or more lost."""
+    gaps = live.get("gaps") or {}
+    rows = []
+    for key, name in (("tight", "Buy-sell gap 2¢ or less"), ("wide", "Buy-sell gap 3¢ or more")):
+        b = gaps.get(key) or {}
+        n = int(b.get("n") or 0)
+        sub = (f"won {b['won']:,} of {n:,} · {_sc_even(b['pnl'] / n * 100, 'a share')}" if n else "none finished yet")
+        pill = _label_pill(_test_label(n, _day_span(b) if n else 0, b.get("pnl"), need=HOURLY_DAYS))
+        money = (f"<span class='prr'><b class='{_gl(b['pnl'])}'>{_money(b['pnl'])}</b><span class='prsub'>total</span></span>"
+                 if n else "")
+        rows.append(f"<div class='vrow'><span class='prm'><span class='khead'><span class='prt'>{E(name)}</span>{pill}</span>"
+                    f"<span class='prsub'>{E(sub)}</span></span>{money}</div>")
+    return ("<h3>By the gap between Kalshi's buy and sell price</h3><div class='list'>" + "".join(rows) + "</div>"
+            "<p class='muted'>The same hours, split by that gap when each was logged. Each side gets its own verdict on Jan 4.</p>")
+
+
 HOURLY_DAYS = 15   # Dec 21 (her "4) yes"): the real-price hourly rows are judged at 2 weeks, Dec 21 to Jan 4
 
 
@@ -3258,6 +3280,7 @@ def render_hourly_practice(g, cfg):
         out.append("<div class='list'>" + _hourly_band_rows(live.get("bands"), True) + "</div>")
         out.append(f"<p class='muted'><b class='{_gl(live['pnl'])}'>{n_live:,} finished · {_money(live['pnl'])} total</b>"
                    + (f" · {live['open']:,} waiting" if live.get("open") else "") + "</p>")
+        out.append(_hourly_gap_rows(live))
     else:
         out.append("<p class='muted'>" + (f"{live['open']:,} logged, none finished yet." if live.get("open")
                                          else "None logged yet. The first hours show after the next update.") + "</p>")
@@ -4725,6 +4748,14 @@ def _game_day(r):
     settled. Season-long and year-end markets fall back to the day they settled."""
     gd = ticker_date(r.get("ticker") if hasattr(r, "get") else r["ticker"])
     day = r["day"]
+    try:
+        status = r["status"]
+    except (KeyError, IndexError):
+        status = None
+    if gd and status == "open":
+        # Dec 23 (her "Yes do 1234"): a bet not settled yet goes by its game's date. Its day is
+        # the day it was bet, so a bet on tonight's game read as last night's.
+        return gd
     if not gd or (day and gd > day):
         return day
     return gd

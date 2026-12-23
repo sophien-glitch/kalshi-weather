@@ -444,6 +444,16 @@ def practice_only(row, cfg, shown_at=None):
     floor = (po.get("no_series_from_cents") or {}).get(series)
     if floor is not None and row["price"] is not None and float(row["price"]) * 100 >= float(floor) - 1e-9:
         return True
+    if away_game(row, po):
+        return True
+    return early_no(row, po, shown_at)
+
+
+def early_no(row, po, shown_at=None):
+    """True for an NBA No prop (practice_only.morning_series) first shown early_hours or more
+    before tip-off, or, with no start time known, before morning_before_hour Eastern."""
+    if not po or row["category"] != "props" or row["side"] != "no":
+        return False
     prefixes = tuple(po.get("morning_series") or ())
     if prefixes and str(row["ticker"]).startswith(prefixes):
         shown = shown_at or first_shown(row)
@@ -458,6 +468,22 @@ def practice_only(row, cfg, shown_at=None):
         if cut is not None and hour is not None and hour < int(cut):
             return True
     return False
+
+
+AWAY_NAME = "NBA points No with the player's team away"
+
+
+def away_game(row, po):
+    """Dec 23 (her "Yes do 1234"): NBA points No picks with the player's team away
+    (practice_only.away_series) are practice only. Since Nov 20 they won 115 of 164 when the app
+    expected 126, -$5.45 at 1 share after fees, while home games were about even (+$0.27 on 191)."""
+    if not po or row["category"] != "props" or row["side"] != "no":
+        return False
+    series = str(row["ticker"]).split("-")[0]
+    if series not in set(po.get("away_series") or ()):
+        return False
+    from .home_away import where
+    return where(row["ticker"]) == "away"
 
 
 # The game start times (market_starts), read from the run's database. storage.DB registers

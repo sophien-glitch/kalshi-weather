@@ -620,7 +620,7 @@ def practice_reason(row, cfg):
     if cat in hidden:
         return kind_name(health_kind(row))
     from .closing import (coin_flip, too_pricey, stale_odds, before_game_day, form_against, practice_series,
-                          game_start, _when)
+                          game_start, _when, early_no, away_game, AWAY_NAME)
     if cat == "props" and f"props-{side}" in hidden and tier not in ("smaller", "eight"):
         shown = (pk.get("shown_series") or {}).get(f"props-{side}") or {}
         if series not in shown:
@@ -644,6 +644,14 @@ def practice_reason(row, cfg):
         from .close_line import practice_close, NAME as CLOSE_NAME
         if practice_close(row, cfg):
             return CLOSE_NAME
+        if away_game(row, po):
+            return AWAY_NAME
+        # Dec 23 (her "Yes do 1234"): a pick kept off for being shown 12+ hours early stays in
+        # that group even when its kind is practice only. Before, a kind moved to practice (threes
+        # No, Dec 22) took in its early picks too, so its practice row counted 187 picks where its
+        # Bet now row had counted 103.
+        if early_no(row, po, row["created_at"] if "created_at" in keys else None):
+            return f"NBA No props shown {float(po.get('early_hours', 12)):g}+ hours before tip-off"
     except Exception:
         pass
     if cat == "props" and side == "no":

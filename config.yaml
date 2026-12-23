@@ -359,6 +359,9 @@ picks:
     sports_series: [KXNCAAMBGAME, KXNBAGAME]   # Dec 15, on her yes: game winners in these series are
                                 # practice only. Last 3 weeks on Bet now: men's college winners won 18 of
                                 # 50, -5.5c a share; NBA winners 12 of 27, -1.7c
+    away_series: [KXNBAPTS]     # Dec 23, her yes: NBA points No with the player's team away are practice only
+                                # (since Nov 20 won 115 of 164 when the app expected 126, -$5.45 at 1 share
+                                # after fees; home games about even, +$0.27 on 191)
     max_odds_age_hours: 3       # before the update. Dec 4: picks first flagged on odds 3-5 hours old
                                 # lost $4.14 a share over 57, 5-8 hours old $5.35 over 88; under 3
                                 # hours about even. Odds are read before games (props: odds_at_et).
