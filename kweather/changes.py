@@ -8,6 +8,12 @@ practice test), Fix (something that was wrong), Look (how the page shows things)
 """
 
 CHANGES = [
+    ("2026-12-24", "Rule", "Sportsbook game odds keep to a monthly pace, so the free plan's 500 credits last the "
+     "month: when ahead of pace, practice-only game winners and the Pinnacle check wait and the leagues that can "
+     "show on Bet now go first. When the credits are used up, the note says so and when they come back, instead "
+     "of saying the key was refused."),
+    ("2026-12-23", "Fix", "Game day: a bet that has nothing to show yet, like a player's bet before tip-off, opens "
+     "to a line saying when its stats or price will show, instead of an empty space."),
     ("2026-12-23", "Rule", "NBA points No picks with the player's team away are practice only: since Nov 20 they won "
      "115 of 164 when the app expected 126, while home games were about even. They keep counting on Record "
      "under their own name."),

@@ -18,7 +18,7 @@ from datetime import date, datetime, timedelta, timezone
 from . import college, hockey, rest
 from .flag import about, evaluate
 from .sources.kalshi import MONTHS, parse_market
-from . import pinnacle
+from . import odds_budget, pinnacle
 from .sources.odds import consensus, fetch_h2h, fetch_pinnacle, odds_key
 
 MODEL_VERSION = "sportsbook-consensus-v1"
@@ -160,6 +160,8 @@ def run_sports(up, run_id, environ=None):
     lookahead = timedelta(hours=float(sc.get("lookahead_hours", 48)))
     min_books = int(sc.get("min_books", 3))
     today_et = up.now.astimezone(EASTERN).date()
+    budget = odds_budget.status(sc, up.db, up.now) if key else None
+    told_out = False
     for lg in _leagues(up.cfg):
         name = lg["name"]
         every = float(lg.get("odds_every_hours", every_default))
@@ -207,15 +209,37 @@ def run_sports(up, run_id, environ=None):
             # don't spend another credit asking again every run.
             c["odds"] = "no game had enough sportsbooks at the last check"
             continue
+        if not rows and budget and budget["out"]:
+            # Dec 24: the month's credits are used up; asking again only gets refused.
+            c["odds"] = "credits used up this month"
+            if not told_out:
+                up.problems.append(odds_budget.out_note(up.now))
+                told_out = True
+            continue
+        if not rows and budget and budget["over"] and odds_budget.practice_league(lg, up.cfg):
+            # Dec 24 (her yes): ahead of the month's pace, so practice-only leagues wait and
+            # the leagues that can show on Bet now keep the credits.
+            c["odds"] = "waiting to save credits for Bet now leagues"
+            continue
         if not rows:
             try:
                 events, left = fetch_h2h(up.http, key, lg["odds_sport"], sc.get("odds_regions", "us"))
             except Exception as e:
                 msg = str(e)
+                if odds_budget.out_of_credits(e):
+                    odds_budget.record(up.db, up.now_iso, 0)
+                    if budget is not None:
+                        budget["out"] = True
+                    c["odds"] = "credits used up this month"
+                    if not told_out:
+                        up.problems.append(odds_budget.out_note(up.now))
+                        told_out = True
+                    continue
                 if getattr(e, "status", None) in (401, 403):
                     msg = "the odds key was refused; check the ODDS_API_KEY secret"
                 up.problems.append(f"{name}: sportsbook odds unavailable ({msg})")
                 continue
+            odds_budget.record(up.db, up.now_iso, left)
             up.db.save_raw(run_id, up.now_iso, "odds_api", lg["odds_sport"], events)
             for ev in events:
                 probs, n = consensus(ev, min_books)
@@ -223,13 +247,15 @@ def run_sports(up, run_id, environ=None):
                     up.db.x("INSERT INTO sports_odds VALUES (?,?,?,?,?,?,?,?,?)",
                             (up.now_iso, name, ev.get("id"), ev.get("commence_time"), ev["home_team"],
                              ev["away_team"], probs[ev["home_team"]], probs[ev["away_team"]], n))
-            if pinnacle.enabled(sc) and lg.get("pinnacle", True) and pinnacle.credits_ok(sc, left):
+            if (pinnacle.enabled(sc) and lg.get("pinnacle", True) and pinnacle.credits_ok(sc, left)
+                    and not (budget and budget["over"])):
                 # Practice only: Pinnacle's prices, read at the same moment (1 more credit).
                 try:
                     pev, pleft = fetch_pinnacle(up.http, key, lg["odds_sport"])
                     up.db.save_raw(run_id, up.now_iso, "odds_api_pinnacle", lg["odds_sport"], pev)
                     c["pinnacle_games"] = pinnacle.save_odds(up.db, up.now_iso, name, pev)
                     left = pleft or left
+                    odds_budget.record(up.db, up.now_iso, left)
                 except Exception as e:
                     up.problems.append(f"{name}: Pinnacle odds unavailable ({e})")
             up.db.x("INSERT OR REPLACE INTO sports_meta VALUES (?,?,?,?)",

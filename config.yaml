@@ -422,6 +422,10 @@ sports:
   # the fee is logged once at that price, 1 share, and graded. Never on Bet now.
   # Skipped while fewer than keep_credits are left this month, so real picks never run short.
   pinnacle: {enabled: true, min_ev_cents: 2, keep_credits: 100}
+  # Dec 24 (her yes): the free plan's credits a month (reset on the 1st). The app keeps to a
+  # monthly pace: when more are used than that share of the month allows, practice-only game
+  # winners (picks.practice_only.sports_series) and Pinnacle wait, so Bet now leagues go first.
+  monthly_credits: 500
   # kalshi_series: the ticker start on Kalshi. odds_sport: the league's name at the odds site.
   # Each odds check costs 1 credit, and the free plan has 500 a month. NBA every 6
   # hours, NHL every 8, the three college leagues every 12 and the NFL game-day
