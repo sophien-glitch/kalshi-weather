@@ -343,6 +343,23 @@ def before_game_day(row, po):
 FORM = re.compile(r"Last (\d+) games: \d+\+ in (\d+) of \d+")
 
 
+def practice_stopped(row, cfg, now_iso):
+    """Dec 24 (her yes to "stop" both): the name of a practice kind that no longer logs new picks,
+    or None. No props at 40 to 60¢ stop from Dec 24; props whose last games point the other way stop
+    after their opposite-side test ends (Jan 7), so that test keeps getting its picks.
+    picks.practice_stopped: {coin_flip: "2026-12-24", form_against: "2027-01-08"}."""
+    stops = ((cfg or {}).get("picks") or {}).get("practice_stopped") or {}
+    if not stops or row.get("category") != "props":
+        return None
+    day = str(now_iso or "")[:10]
+    po = ((cfg.get("picks") or {}).get("practice_only") or {})
+    if stops.get("coin_flip") and day >= str(stops["coin_flip"]) and coin_flip(row, cfg):
+        return "No props priced 40 to 60¢"
+    if stops.get("form_against") and day >= str(stops["form_against"]) and form_against(row, po):
+        return "Props whose last games point the other way"
+    return None
+
+
 def form_against(row, po):
     """True for a player prop whose recent games point the other way: the player's hit rate on
     this pick's side over the last games (from the pick's reason) is po["form_against_points"]

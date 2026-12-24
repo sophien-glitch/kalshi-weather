@@ -149,8 +149,12 @@ def top_up(up, run_id, hidden=()):
             k = "again" if (r["ticker"], r["side"]) in smaller_before else "new"
             out[k] = out.get(k, 0) + 1
 
+        from .closing import practice_stopped
         ok = [r for r in cands
-              if on_show(r) and min(r["prob"], top_prob) - r["price"] - r["fee"] > 0 and adj(r) >= min_ev]
+              if on_show(r) and min(r["prob"], top_prob) - r["price"] - r["fee"] > 0 and adj(r) >= min_ev
+              # Dec 24 (her yes): practice kinds she stopped log no new picks.
+              and not (practice_stopped(dict(r), up.cfg, up.now_iso)
+                       and not up.db.q("SELECT 1 FROM picks WHERE ticker=? AND side=?", (r["ticker"], r["side"])))]
         # Pass 1: everything expected to make 8c or more is a regular pick, however many.
         for r in ok:
             if adj(r) < regular_from or not free(r, used):

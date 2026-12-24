@@ -8,6 +8,10 @@ practice test), Fix (something that was wrong), Look (how the page shows things)
 """
 
 CHANGES = [
+    ("2026-12-24", "Rule", "No props priced 40 to 60¢ stop logging new practice picks: they lost in every split "
+     "checked since Nov 20 (−$22.37 on 384 at 1 share after fees). Props whose last games point the other way "
+     "stop after their opposite-side test ends Jan 7. New picks also save Kalshi's price to sell, so the gap "
+     "between the buy and sell price can be checked for player props."),
     ("2026-12-24", "Fix", "A bet Kalshi paid out at a set price, like a player prop it couldn't grade, says Set "
      "price and what Kalshi paid instead of Won. A test's verdict says No change when both of its sides lost "
      "after fees, and Waits for your word only when something came out ahead."),
