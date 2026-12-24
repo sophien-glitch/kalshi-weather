@@ -27,7 +27,7 @@ def _summary(db, cfg):
     try:
         from .http import Http
         from .sources.kalshi_account import KalshiAccount
-        acct = KalshiAccount(Http(), cfg["kalshi"]["base_urls"])
+        acct = KalshiAccount(Http("kalshi-weather (read-only)"), cfg["kalshi"]["base_urls"])
         fills = acct.fills(time.time() - 4 * 86400)
         for f in fills:
             t = (f.get("ticker") or f.get("market_ticker") or "")
