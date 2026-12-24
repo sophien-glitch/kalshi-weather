@@ -1042,7 +1042,15 @@ def _bet_left(r, extra=""):
 
 
 def _finished_row(r):
+    from .bets import set_price
     st, pnl = r["status"], r["pnl"] or 0
+    paid = set_price(r)
+    if paid is not None and st in ("won", "lost"):
+        # Dec 24 (her yes): Kalshi paid it out at a set price, so it's neither a win nor a loss.
+        return (f"<div class='betrow'>{_bet_left(r, E(_when(r)))}<div class='br'>"
+                f"<b class='{'won' if pnl >= 0 else 'lost'}'>{_money(pnl)}</b><br>"
+                f"<span class='pill psold'>Set price</span>"
+                f"<div class='muted'>Paid out {round(paid * 100)}¢</div></div></div>")
     if st == "won":
         pill, word = "pwon", "Won"
     elif st == "lost":
@@ -3872,7 +3880,7 @@ def _past_verdict(name, g):
     if name == "cut":
         met = g.get("cut_back") or {}
         if met:
-            return ("Your call", f"{len(met)} of its kinds met your rule to come back, and wait for your word")
+            return ("Waits for your word", f"{len(met)} of its kinds met your rule to come back")
         return ("Stays cut", "no kind met your rule to come back, so they stay cut")
     n, pnl, other = None, 0.0, None
     if name == "pinnacle":
@@ -3892,18 +3900,22 @@ def _past_verdict(name, g):
                    "halves": "ingame_half", "form": "college_form"}.get(name, name)) or {}
         n, pnl = x.get("n") or 0, x.get("pnl") or 0
     if n is None:
-        return ("Your call", "its results are below, and what happens next waits for your word")
+        return ("Waits for your word", "its results are below")
     if n < 100:
         return ("Keeps collecting", f"it had {n:,} finished picks, under the 100 it needs, so it keeps collecting")
     if other is not None:
-        better = pnl > other
-        if name == "safer":
-            return ("Your call", ("the safer line did better" if better else "the app's line did better")
-                    + " after fees, and what changes waits for your word")
-        return ("Your call", ("the waiting order did better" if better else "buying at the price did better")
-                + " after fees, and what changes waits for your word")
+        # Dec 24 (her yes): a choice only when one side came out ahead after fees; when both
+        # lost, nothing changes, and the sentence says both lost.
+        a, b = (("the safer line", "the app's line") if name == "safer"
+                else ("the waiting order", "buying at the price"))
+        if max(pnl, other) <= 0:
+            both = "both lines" if name == "safer" else "both ways"
+            less = a if pnl > other else b
+            return ("No change", f"{both} lost after fees and {less} lost less, so nothing changes")
+        best = a if pnl > other else b
+        return ("Waits for your word", f"{best} came out ahead after fees")
     if pnl > 0:
-        return ("Your call", "it came out ahead after fees, and going on Bet now waits for your word")
+        return ("Waits for your word", "it came out ahead after fees")
     return ("Stays practice", "it didn't come out ahead after fees, so it stays practice")
 
 
