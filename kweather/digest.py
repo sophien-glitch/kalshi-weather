@@ -299,16 +299,11 @@ def gather(db, cfg):
     except Exception:
         newsrc = {}
     try:
-        from .split_tests import stats as sp_stats
-        splitt = sp_stats(db, cfg)
-    except Exception:
-        splitt = {}
-    try:
         from .kind_tests import stats as kt_stats, enabled as kt_enabled
         kindt = kt_stats(db, cfg) if kt_enabled(cfg) else {}
     except Exception:
         kindt = {}
-    return {"kindt": kindt, "splitt": splitt, "closing": closing_grade, "waitp": waitp, "hourlyp": hourlyp, "hourly_live": hourly_live, "wxp": wxp, "newsrc": newsrc, "safer": safer, "sure5": sure5, "paused": paused, "proven": proven, "cut": cut, "cut_back": cut_back, "pinnacle": pin, "poly": poly, "ingame": ingame, "ingame_fav": ingame_fav, "ingame_half": ingame_half, "college_form": college_form, "reb_yes": reb_yes, "threes_one": threes_one, "startk": startk, "close": close, "closek": closek, "homeaway": homeaway, "early_late": early_late, "likely_winners": lwin, "sure_things": sure, "orders": orders, "unfilled": unfilled, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
+    return {"kindt": kindt, "closing": closing_grade, "waitp": waitp, "hourlyp": hourlyp, "hourly_live": hourly_live, "wxp": wxp, "newsrc": newsrc, "safer": safer, "sure5": sure5, "paused": paused, "proven": proven, "cut": cut, "cut_back": cut_back, "pinnacle": pin, "poly": poly, "ingame": ingame, "ingame_fav": ingame_fav, "ingame_half": ingame_half, "college_form": college_form, "reb_yes": reb_yes, "threes_one": threes_one, "startk": startk, "close": close, "closek": closek, "homeaway": homeaway, "early_late": early_late, "likely_winners": lwin, "sure_things": sure, "orders": orders, "unfilled": unfilled, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
             "results": results, "totals": totals, "open": open_n, "calibration": calibration(db),
             "bets": bets, "by_cat": by_cat, "by_kind": by_kind, "yes_props": yes_props, "kind_rows": kind_rows, "by_band": by_band, "my_combos": my_combos, "odds_meta": odds_meta,
             "closest": closest, "mine": mine, "waiting": waiting, "earlier": earlier, "starts": starts,
@@ -3793,61 +3788,6 @@ KIND_TEST_CARDS = (
 )
 
 
-def _split_row(label, x):
-    """One row of a split test: the name and its wins on the left, dollars and cents a share on the right."""
-    n = int(x.get("n") or 0)
-    if not n:
-        return (f"<div class='vrow'><span class='prm'><span class='prt'>{E(label)}</span>"
-                "<span class='prsub'>none finished yet</span></span></div>")
-    pnl = float(x.get("pnl") or 0)
-    return (f"<div class='vrow'><span class='prm'><span class='prt'>{E(label)}</span>"
-            f"<span class='prsub'>won {int(x.get('won') or 0):,} of {n:,}</span></span>"
-            f"<span class='prr'><b class='lgain {_gl(pnl)}'>{E(_money(pnl))}</b>"
-            f"<span class='prsub'>{E(_sc_even(pnl / n * 100, 'a share'))}</span></span></div>")
-
-
-def _split_card(g, key, name, note):
-    """Record (Dec 24, her yes to the drawing): a test that splits practice picks two ways, from
-    Dec 24, with Nov 20 to Dec 23 under it as what it is checking. 1 share, after the fee."""
-    from .split_tests import ROWS, START, HISTORY
-    d = (g.get("splitt") or {}).get(key) or {}
-    start, h0, h1 = (_short_day(x) for x in (START, HISTORY[0], HISTORY[1]))
-    out = [f"<div class='lbl'>{E(name)}, practice only</div><div class='card'><p class='plain tnote'>{E(note)}</p>"]
-    for when, head in (("new", f"From {start}"), ("old", f"Before the test, {h0} to {h1}")):
-        out.append(f"<div class='lbl2'>{E(head)}</div><div class='list'>")
-        out.extend(_split_row(label, (d.get(when) or {}).get(k) or {}) for k, label in ROWS[key])
-        out.append("</div>")
-    out.append("</div>")
-    return "".join(out)
-
-
-def render_depth_practice(g, cfg):
-    from .split_tests import DEPTH_NAME
-    return _split_card(g, "depth", DEPTH_NAME,
-                       "Weather practice picks split by how many shares Kalshi had on offer at the price.")
-
-
-def render_books_practice(g, cfg):
-    from .split_tests import BOOKS_NAME
-    return _split_card(g, "books", BOOKS_NAME,
-                       "NBA Yes practice picks split by how many sportsbooks priced the line.")
-
-
-def _split_headline(g, key, today=None):
-    """'Starts Dec 24 · none finished yet', then '12 finished · 50+ shares +$0.40, under 50 −$1.10'."""
-    from .split_tests import ROWS, START
-    new = ((g.get("splitt") or {}).get(key) or {}).get("new") or {}
-    (k1, l1), (k2, l2) = ROWS[key]
-    a, b = new.get(k1) or {}, new.get(k2) or {}
-    n = int(a.get("n") or 0) + int(b.get("n") or 0)
-    if not n:
-        today = today or datetime.now(EASTERN).date()
-        return f"{'Starts' if str(today) <= START else 'From'} {_short_day(START)} · none finished yet"
-    short = {"Under 50 shares": "under 50", "2 or 3 sportsbooks": "2 or 3"}
-    return (f"{n:,} finished · {l1.replace(' on offer', '')} {_money(a.get('pnl') or 0)}, "
-            f"{short.get(l2, l2)} {_money(b.get('pnl') or 0)}")
-
-
 def render_kind_tests_practice(g, cfg):
     """Record (Dec 16, on her yes): one test for each of four practice kinds, each splitting that
     kind's picks by what it saw, with each pick's practice result at 1 share after Kalshi's fee."""
@@ -3981,8 +3921,6 @@ def _past_verdict(name, g):
 
 def _practice_headline(name, g):
     """One plain line for a practice test's folded row: how it's doing in money after fees."""
-    if name in ("depth", "books"):
-        return _split_headline(g, name)
     if name == "cut":
         rows = [d for d in (g.get("cut") or {}).values() if d.get("n")]
         n, pnl = sum(d["n"] for d in rows), sum(d["pnl"] or 0 for d in rows)
@@ -4194,7 +4132,7 @@ LABEL_KEY = [("Ahead", "ahead", "100+ finished picks in its span (most kinds: 3 
 # Dec 15 (her plan v3): each idea being tested ends on a date with a verdict.
 VERDICT_DAYS = {"cut": "Dec 21", "safer": "Dec 23", "waiting": "Dec 28", "hourly": "Jan 4", "wx": "Jan 5",
                 "sure5": "Dec 19", "pinnacle": "Dec 21", "polymarket": "Dec 25", "ingame": "Jan 8", "ingamefav": "Jan 8", "rebyes": "Jan 8", "threes1": "Jan 8", "halves": "Jan 9", "form": "Jan 9",
-                "newsrc": "Jan 5", "kindt": "Jan 7", "depth": "Jan 14", "books": "Jan 14"}
+                "newsrc": "Jan 5", "kindt": "Jan 7"}
 
 
 def _gl(v):
@@ -4326,8 +4264,6 @@ def _kind_group(st):
     call, ahead, behind (judged under her rule), close (enough picks coming in to reach 100 at
     last week's pace, or already there and waiting on days) or short (not enough coming in)."""
     from .learning import RULE_PICKS
-    if st.get("stopped"):
-        return "stopped"
     lab = st.get("label") or STILL
     if lab in (BACK, MOVE):
         return "call"
@@ -4423,18 +4359,11 @@ def _krow2(st, grp, live, today, sw="", extra=""):
     span = span[0].upper() + span[1:]
     sub = (f"{span}: won {int(st.get('won') or 0):,} of {int(st.get('n') or 0):,}" if st.get("n")
            else f"{span}: no finished picks yet")
-    lab = st.get("label") or STILL
-    if grp == "stopped":
-        # Dec 24 (her yes to the drawing): a stopped kind logs no new picks, so no pace or verdict
-        # line; the pill says the day it stopped.
-        lab = f"Stopped {_short_day(st['stopped'])}"
-        body = _two_bars(st) + _cents_line(st) + extra
-    else:
-        body = (_two_bars(st) + _cents_line(st) + _pace_line(st, level=(grp == "short"))
-                + _verdict2(st, grp, live, today, sw) + extra)
+    body = (_two_bars(st) + _cents_line(st) + _pace_line(st, level=(grp == "short"))
+            + _verdict2(st, grp, live, today, sw) + extra)
     # The label sits on the name line so the bars get the row's whole width on a phone.
     return (f"<div class='vrow kbar'><span class='prm'><span class='khead'><span class='prt'>{E(name)}</span>"
-            f"{_label_pill(lab)}</span>"
+            f"{_label_pill(st.get('label') or STILL)}</span>"
             f"<span class='prsub'>{E(sub)}</span>{body}</span></div>")
 
 
@@ -4447,17 +4376,7 @@ _GROUP_HEADS = {
     "close": ("On pace for a verdict", "Reaches 100 picks at last week's pace. Nearest first."),
     "short": ("Not enough coming in to reach 100", "Too few picks come in to reach 100. Most picks first."),
     "behind": ("Judged: behind, stays practice", "100+ picks, 3 weeks, not ahead. Closest to even first."),
-    "stopped": ("Stopped: no new picks", "No new picks from the day shown. Old picks still count."),
 }
-
-
-def _short_day(s):
-    """'2026-12-24' -> 'Dec 24'."""
-    try:
-        d = date.fromisoformat(str(s)[:10])
-    except ValueError:
-        return str(s)
-    return f"{d.strftime('%b')} {d.day}"
 
 
 def _group_sort(grp):
@@ -4677,12 +4596,9 @@ def render_come_back(g, cfg, today):
          f"<p class='sub'>{E(_RULE_SUB)} Nothing goes back to Bet now until you say so.</p>"]
     if groups:
         lat = ps.get("lately") or {}
-        stops = closing.stopped_kinds(cfg, today)
-        groups = [dict(st, week=(lat.get(st["name"]) or {}).get("week"), stopped=stops.get(st["name"]))
-                  for st in groups]
+        groups = [dict(st, week=(lat.get(st["name"]) or {}).get("week")) for st in groups]
         h.append(_LEGEND)
-        h.append(_grouped([(st["name"], st) for st in groups], ("call", "close", "short", "behind", "stopped"),
-                          False, today))
+        h.append(_grouped([(st["name"], st) for st in groups], ("call", "close", "short", "behind"), False, today))
     h.append(render_open_practice(g, cfg, today))
     return "".join(h)
 
@@ -4913,7 +4829,7 @@ def _test_cards():
             ("polymarket", render_polymarket_practice), ("ingame", render_ingame_practice),
             ("ingamefav", render_ingame_fav_practice), ("rebyes", render_reb_yes_practice), ("threes1", render_threes_one_practice),
             ("halves", render_ingame_half_practice), ("form", render_college_form_practice), ("newsrc", render_new_sources_practice),
-            ("kindt", render_kind_tests_practice), ("depth", render_depth_practice), ("books", render_books_practice))
+            ("kindt", render_kind_tests_practice))
 
 
 def render_reflect(g, cfg, today):

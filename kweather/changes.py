@@ -8,9 +8,6 @@ practice test), Fix (something that was wrong), Look (how the page shows things)
 """
 
 CHANGES = [
-    ("2026-12-24", "New", "Record shows kinds that no longer take new practice picks under their own heading, Stopped: no new picks, "
-     "with the day each stopped. Two new practice tests start, both with a verdict Jan 14: weather where 50+ "
-     "shares are on offer, and NBA Yes props with 4+ sportsbooks. Each shows Nov 20 to Dec 23 as what it checks."),
     ("2026-12-24", "Rule", "No props priced 40 to 60¢ stop logging new practice picks: they lost in every split "
      "checked since Nov 20 (−$22.37 on 384 at 1 share after fees). Props whose last games point the other way "
      "stop after their opposite-side test ends Jan 7. New picks also save Kalshi's price to sell, so the gap "

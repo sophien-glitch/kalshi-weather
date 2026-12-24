@@ -360,17 +360,6 @@ def practice_stopped(row, cfg, now_iso):
     return None
 
 
-STOP_NAMES = {"coin_flip": "No props priced 40 to 60¢", "form_against": "Props whose last games point the other way"}
-
-
-def stopped_kinds(cfg, today):
-    """{practice kind's Record name: the day it stopped} for the stops in picks.practice_stopped
-    that have started by `today` (a date or 'YYYY-MM-DD'). Record shows them under Stopped."""
-    stops = ((cfg or {}).get("picks") or {}).get("practice_stopped") or {}
-    day = str(today)[:10]
-    return {STOP_NAMES[k]: str(v)[:10] for k, v in stops.items() if k in STOP_NAMES and v and day >= str(v)[:10]}
-
-
 def form_against(row, po):
     """True for a player prop whose recent games point the other way: the player's hit rate on
     this pick's side over the last games (from the pick's reason) is po["form_against_points"]
