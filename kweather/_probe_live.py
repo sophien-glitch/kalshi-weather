@@ -26,7 +26,9 @@ def _summary(db, cfg):
         m = re.search(r"<script type='application/json' id='gddata'>([\s\S]*?)</script>", html)
         gd = json.loads(m.group(1)) if m else {}
         g = [G["sport"] + "|" + str(G["id"]) + "|" + str(G["date"]) for G in gd.get("games", [])][:36]
-        js = ("import('" + os.path.abspath("functions/api/gameday.js") + "').then(async m=>{const r=await m.onRequestGet({request:{url:"
+        import shutil
+        shutil.copy("functions/api/gameday.js", "/tmp/pgx/gd.mjs")
+        js = ("import('/tmp/pgx/gd.mjs').then(async m=>{const r=await m.onRequestGet({request:{url:"
               "'https://x/api/gameday?g='+encodeURIComponent(process.argv[1])}});console.log(await r.text());})")
         p = subprocess.run(["node", "--input-type=module", "-e", js, ",".join(g)], capture_output=True, text=True, timeout=120)
         out.append(html)
