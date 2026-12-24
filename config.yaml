@@ -327,6 +327,10 @@ picks:
                                # and goes back to Bet now only once she says so
                                # (Dec 15, her rule: 100 picks over 3 weeks, ahead after fees. Was 14 days
                                # and 30 picks; NBA threes No came back under that after 57 picks)
+  # Dec 24 (her yes to the practice list): these practice kinds log no new picks from the day given.
+  # No props at 40 to 60c lost in every split checked (Nov 20 to Dec 23, -$22.37 on 384 at 1 share).
+  # Props whose last games point the other way stop after their opposite-side test ends Jan 7.
+  practice_stopped: {coin_flip: "2026-12-24", form_against: "2027-01-08"}
   coin_flip:                   # No player props priced in this range stay off Bet now (practice only).
     low_cents: 40              # Dec 2: since Nov 20 these won 28 of 62 when their prices implied 31,
     high_cents: 60             # -$4.27 a share, the only losing range (80c+ +$9.37 over 219, 60-80c +$1.78 over 188)
