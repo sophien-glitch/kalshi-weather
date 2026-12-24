@@ -8,6 +8,9 @@ practice test), Fix (something that was wrong), Look (how the page shows things)
 """
 
 CHANGES = [
+    ("2026-12-24", "Fix", "A bet Kalshi paid out at a set price, like a player prop it couldn't grade, says Set "
+     "price and what Kalshi paid instead of Won. A test's verdict says No change when both of its sides lost "
+     "after fees, and Waits for your word only when something came out ahead."),
     ("2026-12-24", "Rule", "Sportsbook game odds keep to a monthly pace, so the free plan's 500 credits last the "
      "month: when ahead of pace, practice-only game winners and the Pinnacle check wait and the leagues that can "
      "show on Bet now go first. When the credits are used up, the note says so and when they come back, instead "

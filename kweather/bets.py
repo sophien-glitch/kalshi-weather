@@ -455,6 +455,11 @@ def account_bets(account, res, cities, now_utc, days):
         row = _account_row(t, side, side_price(g, side), n, g["fee"], status, pnl, res, cities, day)
         if status == "sold":
             row["sold_price"] = exit_price(g, side)
+        elif result not in ("yes", "no") and not row.get("city"):
+            # Dec 24 (her yes): Kalshi paid this one out at a set price (it couldn't grade it a
+            # win or a loss, like a player who didn't play). Its money counts as it is; the page
+            # says Set price and what Kalshi paid, not Won or Lost.
+            row["settled_value"] = SET_PRICE + f"{(r if side == 'yes' else 1 - r):.2f}"
         out.append(row)
     for t, g in sorted(per.items()):
         if t in seen:
@@ -474,6 +479,20 @@ def account_bets(account, res, cities, now_utc, days):
     for i, row in enumerate(out, start=1):
         row["line"] = i
     return out
+
+
+SET_PRICE = "set "   # settled_value prefix for a bet Kalshi paid out at a set price
+
+
+def set_price(r):
+    """What Kalshi paid a share on the side held, for a bet it paid out at a set price, else None."""
+    v = (r["settled_value"] if "settled_value" in r.keys() else None) if hasattr(r, "keys") else None
+    if isinstance(v, str) and v.startswith(SET_PRICE):
+        try:
+            return float(v[len(SET_PRICE):])
+        except ValueError:
+            return None
+    return None
 
 
 def _account_row(ticker, side, price, contracts, fees, status, pnl, res, cities, when):
@@ -780,7 +799,7 @@ def summary(db):
     done = [r for r in rows if r["status"] in ("won", "lost", "sold")]
 
     def tot(rs):
-        return {"n": len(rs), "won": sum(1 for r in rs if r["status"] == "won"),
+        return {"n": len(rs), "won": sum(1 for r in rs if r["status"] == "won" and set_price(r) is None),
                 # Won, or sold early for more than it cost: both count as coming out ahead.
                 "ahead": sum(1 for r in rs if (r["pnl"] or 0) > 0),
                 "pnl": round(sum(r["pnl"] or 0 for r in rs), 2),

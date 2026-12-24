@@ -59,7 +59,8 @@ def test_pinnacle_under_100_keeps_collecting():
 def test_safer_after_its_date_names_the_better_line():
     g = _g("2026-12-24", safer={"n": 1029, "safer_pnl": -9.44, "pick_pnl": -33.33})
     pill, words = digest._past_verdict("safer", g)
-    assert pill == "Your call" and "safer line did better" in words
+    # Dec 24 (her yes): both lines lost, so the verdict is no change and says both lost.
+    assert pill == "No change" and "both lines lost" in words and "safer line lost less" in words
 
 
 def test_january_verdicts_are_not_past_in_december():
