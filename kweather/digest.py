@@ -308,7 +308,13 @@ def gather(db, cfg):
         kindt = kt_stats(db, cfg) if kt_enabled(cfg) else {}
     except Exception:
         kindt = {}
-    return {"kindt": kindt, "splitt": splitt, "closing": closing_grade, "waitp": waitp, "hourlyp": hourlyp, "hourly_live": hourly_live, "wxp": wxp, "newsrc": newsrc, "safer": safer, "sure5": sure5, "paused": paused, "proven": proven, "cut": cut, "cut_back": cut_back, "pinnacle": pin, "poly": poly, "ingame": ingame, "ingame_fav": ingame_fav, "ingame_half": ingame_half, "college_form": college_form, "reb_yes": reb_yes, "threes_one": threes_one, "startk": startk, "close": close, "closek": closek, "homeaway": homeaway, "early_late": early_late, "likely_winners": lwin, "sure_things": sure, "orders": orders, "unfilled": unfilled, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
+    try:
+        from . import combo_test as _ct
+        combot = _ct.stats(db)
+    except Exception as e:
+        print(f"  note: combo test skipped: {type(e).__name__}")
+        combot = {}
+    return {"kindt": kindt, "splitt": splitt, "combot": combot, "closing": closing_grade, "waitp": waitp, "hourlyp": hourlyp, "hourly_live": hourly_live, "wxp": wxp, "newsrc": newsrc, "safer": safer, "sure5": sure5, "paused": paused, "proven": proven, "cut": cut, "cut_back": cut_back, "pinnacle": pin, "poly": poly, "ingame": ingame, "ingame_fav": ingame_fav, "ingame_half": ingame_half, "college_form": college_form, "reb_yes": reb_yes, "threes_one": threes_one, "startk": startk, "close": close, "closek": closek, "homeaway": homeaway, "early_late": early_late, "likely_winners": lwin, "sure_things": sure, "orders": orders, "unfilled": unfilled, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
             "results": results, "totals": totals, "open": open_n, "calibration": calibration(db),
             "bets": bets, "by_cat": by_cat, "by_kind": by_kind, "yes_props": yes_props, "kind_rows": kind_rows, "by_band": by_band, "my_combos": my_combos, "odds_meta": odds_meta,
             "closest": closest, "mine": mine, "waiting": waiting, "earlier": earlier, "starts": starts,
@@ -3854,6 +3860,40 @@ def _split_headline(g, key, today=None):
             f"{short.get(l2, l2)} {_money(b.get('pnl') or 0)}")
 
 
+def render_combo_test(g, cfg):
+    """Record (Dec 25, her "sure" to the drawing): every Kalshi combo the app priced, scored at
+    Kalshi's Yes price when first checked, 1 share after the fee, in two rows by whether Kalshi's
+    price was at or below the app's chance. Each game counts once a day."""
+    from .combo_test import NAME, START, VERDICT
+    d = g.get("combot") or {}
+    if not d:
+        return ""
+    rows = [("Span", f"Every combo since {_short_day(d.get('first') or START)}"),
+            ("Price", "Kalshi's Yes, first check, 1 share, after fees"),
+            ("Counts", "One per game a day, no same-game combos")]
+    out = [f"<div class='lbl'>{E(NAME)}, practice only</div><div class='card'>",
+           "<div class='list'>" + "".join(f"<div class='vrow'><span class='prm'><span class='prsub'>{E(k)}</span>"
+                                          f"<span class='prt'>{E(v)}</span></span></div>" for k, v in rows) + "</div>",
+           "<div class='list'>"]
+    for key, label in (("low", "Kalshi's price at or below the app's chance"),
+                       ("high", "Kalshi's price above the app's chance")):
+        x = d.get(key) or {}
+        n = int(x.get("n") or 0)
+        sub = f"{x.get('priced') or 0:,} priced · " + (
+            f"won {x['won']:,} of {n:,} · the app's chance said {x['exp']:.1f}" if n else "none finished yet")
+        right = ""
+        if n:
+            pnl = float(x.get("pnl") or 0)
+            right = (f"<span class='prr'><b class='lgain {_gl(pnl)}'>{E(_money(pnl))}</b>"
+                     f"<span class='prsub'>{E(_sc_even(pnl / n * 100, 'a share'))}</span></span>")
+        out.append(f"<div class='vrow'><span class='prm'><span class='prt'>{E(label)}</span>"
+                   f"<span class='prsub'>{E(sub)}</span></span>{right}</div>")
+    out.append("</div>")
+    out.append(f"<p class='plain'>Verdict {E(VERDICT)}, both rows together: do combos win as often as the "
+               "app's chance says?</p></div>")
+    return "".join(out)
+
+
 def render_kind_tests_practice(g, cfg):
     """Record (Dec 16, on her yes): one test for each of four practice kinds, each splitting that
     kind's picks by what it saw, with each pick's practice result at 1 share after Kalshi's fee."""
@@ -3949,6 +3989,15 @@ def _past_verdict(name, g):
             return ("Waits for your word", f"{len(met)} of its kinds met your rule to come back")
         return ("Stays cut", "no kind met your rule to come back, so they stay cut")
     n, pnl, other = None, 0.0, None
+    if name == "combos":
+        a = (g.get("combot") or {}).get("all") or {}
+        n = int(a.get("n") or 0)
+        if n < 100:
+            return ("Keeps collecting", f"it had {n:,} finished combos, under the 100 it needs, so it keeps collecting")
+        if a.get("won", 0) >= a.get("exp", 0):
+            return ("Waits for your word", "combos won at least as often as the app's chance said, so its cheap "
+                    "combos could make money")
+        return ("No change", "combos won less often than the app's chance said, so its cheap combos stay as they are")
     if name == "pinnacle":
         rows = [x for x in (g.get("pinnacle") or {}).values() if x.get("n")]
         n, pnl = sum(x["n"] for x in rows), sum(x["pnl"] or 0 for x in rows)
@@ -3992,6 +4041,12 @@ def _practice_headline(name, g):
     """One plain line for a practice test's folded row: how it's doing in money after fees."""
     if name in ("depth", "books"):
         return _split_headline(g, name)
+    if name == "combos":
+        a = (g.get("combot") or {}).get("all") or {}
+        if not a.get("n"):
+            return f"{a.get('priced') or 0:,} priced · none finished yet"
+        return (f"{a['n']:,} finished · won {a['won']:,}, the app's chance said {a['exp']:.1f} · "
+                f"{_money(a.get('pnl') or 0)}")
     if name == "cut":
         rows = [d for d in (g.get("cut") or {}).values() if d.get("n")]
         n, pnl = sum(d["n"] for d in rows), sum(d["pnl"] or 0 for d in rows)
@@ -4204,7 +4259,7 @@ LABEL_KEY = [("Ahead", "ahead", "100+ finished picks in its span (most kinds: 3 
 # Dec 15 (her plan v3): each idea being tested ends on a date with a verdict.
 VERDICT_DAYS = {"cut": "Dec 21", "safer": "Dec 23", "waiting": "Dec 28", "hourly": "Jan 4", "wx": "Jan 5",
                 "sure5": "Dec 19", "pinnacle": "Dec 21", "polymarket": "Jan 8", "ingame": "Jan 8", "ingamefav": "Jan 8", "rebyes": "Jan 8", "threes1": "Jan 8", "halves": "Jan 9", "form": "Jan 9",
-                "newsrc": "Jan 5", "kindt": "Jan 7", "depth": "Jan 14", "books": "Jan 14"}
+                "newsrc": "Jan 5", "kindt": "Jan 7", "depth": "Jan 14", "books": "Jan 14", "combos": "Jan 8"}
 
 
 def _gl(v):
@@ -4461,7 +4516,9 @@ _GROUP_HEADS = {
     "call_live": (MOVE, "Not ahead after 100+ picks. Waits for your word."),
     "ahead": ("Judged: ahead, stays on Bet now", "100+ picks, 3 weeks, ahead after fees."),
     "close": ("On pace for a verdict", "Reaches 100 picks at last week's pace. Nearest first."),
-    "short": ("Not enough coming in to reach 100", "Too few picks come in to reach 100. Most picks first."),
+    # Dec 25 (her yes to the drawing): "too few come in to reach 100" clashed with rows that show a
+    # date for 100 more than REACH_WEEKS away (women's college: Jun 4).
+    "short": ("Not on pace for a verdict", f"At last week's pace, 100 picks is more than {REACH_WEEKS} weeks away."),
     "behind": ("Judged: behind, stays practice", "100+ picks, 3 weeks, not ahead. Closest to even first."),
     "stopped": ("Stopped: no new picks", "No new picks from the day shown. Old picks still count."),
 }
@@ -4948,7 +5005,8 @@ def _test_cards():
             ("polymarket", render_polymarket_practice), ("ingame", render_ingame_practice),
             ("ingamefav", render_ingame_fav_practice), ("rebyes", render_reb_yes_practice), ("threes1", render_threes_one_practice),
             ("halves", render_ingame_half_practice), ("form", render_college_form_practice), ("newsrc", render_new_sources_practice),
-            ("kindt", render_kind_tests_practice), ("depth", render_depth_practice), ("books", render_books_practice))
+            ("kindt", render_kind_tests_practice), ("depth", render_depth_practice), ("books", render_books_practice),
+            ("combos", render_combo_test))
 
 
 def render_reflect(g, cfg, today):

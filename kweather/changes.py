@@ -8,6 +8,11 @@ practice test), Fix (something that was wrong), Look (how the page shows things)
 """
 
 CHANGES = [
+    ("2026-12-25", "Rule", "Women's college basketball, college football and NHL winners are judged as one kind: "
+     "19 picks between them, so a verdict around March instead of 2027. Record's \"Not enough coming in\" "
+     "heading now reads \"Not on pace for a verdict\"."),
+    ("2026-12-25", "Test", "Kalshi combos at their real price: every combo the app priced, scored at Kalshi's Yes "
+     "price when first checked, 1 share after the fee, each game once a day. Verdict Jan 8."),
     ("2026-12-25", "Rule", "Bet now shows the 8 likeliest small-gain picks you can bet, counted after practice "
      "picks and ones you hold drop out, and says how many more passed. Before, practice picks filled most "
      "of the 8."),
