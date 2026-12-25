@@ -37,7 +37,7 @@ class PicksFirst(unittest.TestCase):
     def test_yes_props_note_says_which_show_and_why(self):
         # Dec 14: no share count here. Dec 15: threes Yes 75c+ moved to practice, on her yes.
         # Dec 16: one Practice only list names threes Yes and the game winners.
-        self.assertIn("Yes player props other than NBA points Yes and NBA rebounds Yes (NBA threes Yes among them)", self.page)
+        self.assertIn("Yes player props other than NBA points Yes and NBA rebounds Yes at 86¢ and up (NBA threes Yes among them)", self.page)
         self.assertNotIn("threes Yes at 75", self.page)
         self.assertIn("men&#x27;s college basketball and NBA game winners (your Dec 15 yes)", self.page)
         self.assertNotIn("lost money so far", self.page)
