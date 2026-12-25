@@ -104,8 +104,11 @@ def _summary(db, cfg):
             idx[(nm, stat, line)].append((start, sorted(rd)))
         pb = defaultdict(list); pm = Counter()
         for r in rows:
-            lab = str(r["label"] or "")
-            m = re.match(r"(.+?):\s*(\d+)\+", lab)
+            lab = str(r["label"] or ""); why = str(r["reason"] or "")
+            if pm["shown"] < 2:
+                pm["shown"] += 1; P("LABEL", lab[:80], "|", why[-160:])
+            m = (re.search(r"On Kalshi it's \"(.+?): (\d+)\+", why) or re.search(r"\), ([A-Z][\w\.'\- ]+?) (?:stays under|gets|gains|has|throws|runs|catches) (\d+)", why)
+                 or re.match(r"(.+?):\s*(\d+)\+", lab))
             if not m:
                 pm["nolabel"] += 1; continue
             nm, n = norm_name(m.group(1)), int(m.group(2))
