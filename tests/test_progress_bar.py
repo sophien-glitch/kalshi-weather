@@ -136,7 +136,7 @@ class ComeBackGroups(unittest.TestCase):
                                      "Behind more"])
         heads = re.findall(r"<div class='ghead'>([^<]+)</div>", html)
         self.assertEqual(heads, ["Can come back · 1", "On pace for a verdict · 2",
-                                 "Not enough coming in to reach 100 · 2", "Judged: behind, stays practice · 2"])
+                                 "Not on pace for a verdict · 2", "Judged: behind, stays practice · 2"])
         self.assertNotIn("more kinds</summary>", html)
         self.assertEqual(html.count("class='pbar'"), 14)
         self.assertNotIn("Enough to judge", html)
