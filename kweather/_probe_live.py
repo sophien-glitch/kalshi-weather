@@ -15,24 +15,18 @@ TTZqtAx2csG88eAacyKiEUQ/5CRKuIvnxwELs17p7FFRAgMBAAE=
 """
 
 def _summary(db, cfg):
-    import traceback
-    from datetime import datetime
+    import os, traceback
     out = []
     def P(*a):
         out.append(" ".join(str(x) for x in a))
     try:
         from . import digest, page_check
-        g = digest.gather(db, cfg)
-        today = datetime.now(digest.EASTERN).date()
-        for name, fn in (("BNKINDS", lambda: digest.render_kinds_on_bet_now(g, cfg, today)),
-                         ("KEPT", lambda: digest.render_started_keep(g, cfg)),
-                         ("CLOSE", lambda: digest.render_close_line(g, cfg)),
-                         ("HOMEAWAY", lambda: digest.render_home_away(g, cfg)),
-                         ("EARLYLATE", lambda: digest.render_early_late(g, cfg))):
-            try:
-                P(name, page_check.page_text(fn() or "EMPTY"))
-            except Exception:
-                P(name, "ERR", traceback.format_exc()[-500:])
+        os.makedirs("/tmp/pgx", exist_ok=True)
+        digest.write_digest(db, cfg, "/tmp/pgx/today.html")
+        h = open("/tmp/pgx/today.html").read()
+        i = h.find("Kinds on Bet now</div>")
+        j = h.find("Bet now picks kept after the game starts", i)
+        P("BNKINDS", page_check.page_text(h[i:j]) if i >= 0 else "MISSING")
     except Exception:
         P("ERR", traceback.format_exc()[-800:])
     return "\n".join(out)
