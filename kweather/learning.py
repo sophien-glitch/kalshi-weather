@@ -621,13 +621,17 @@ def practice_reason(row, cfg):
         return kind_name(health_kind(row))
     from .closing import (coin_flip, too_pricey, stale_odds, before_game_day, form_against, practice_series,
                           game_start, _when, early_no, away_game, AWAY_NAME)
+    floor_name = None
     if cat == "props" and f"props-{side}" in hidden and tier not in ("smaller", "eight"):
         shown = (pk.get("shown_series") or {}).get(f"props-{side}") or {}
         if series not in shown:
             return kind_name(health_kind(row))
         floor = shown.get(series) if isinstance(shown, dict) else None
-        if floor:
-            return f"{kind_name(health_kind(row))} under {round(float(floor) * 100)}¢"
+        if floor and float(row["price"] or 0) < float(floor) - 1e-9:
+            # Dec 25 (her yes to the drawing): a pick under the lowest price goes to its own row only
+            # when no other practice rule keeps it off, so no pick counts in two rows. Before, this
+            # came first and took in every pick kept off Bet now, at any price (255 rebounds Yes).
+            floor_name = f"{kind_name(health_kind(row))} under {round(float(floor) * 100)}¢"
     try:
         if cat == "sports" and practice_series(row, po):
             return kind_name(health_kind(row))
@@ -654,6 +658,8 @@ def practice_reason(row, cfg):
             return f"NBA No props shown {float(po.get('early_hours', 12)):g}+ hours before tip-off"
     except Exception:
         pass
+    if floor_name:
+        return floor_name
     if cat == "props" and side == "no":
         if series in (po.get("no_series") or ()):
             return kind_name(health_kind(row))

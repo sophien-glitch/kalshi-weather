@@ -8,6 +8,11 @@ practice test), Fix (something that was wrong), Look (how the page shows things)
 """
 
 CHANGES = [
+    ("2026-12-25", "Rule", "Bet now shows the 8 likeliest small-gain picks you can bet, counted after practice "
+     "picks and ones you hold drop out, and says how many more passed. Before, practice picks filled most "
+     "of the 8."),
+    ("2026-12-25", "Rule", "NBA rebounds Yes shows on Bet now only at 86 to 92¢. Under 86¢ it lost: 117 picks, "
+     "−$1.23 at 1 share after fees over Dec 5 to 24. Those picks get their own practice row."),
     ("2026-12-25", "Rule", "NBA rebounds Yes goes back on Bet now at 1 share: in practice it won 370 of 424 over the "
      "last 3 weeks, +$5.27 at 1 share after fees. On days whose first NBA game starts before 2 PM, the app also "
      "reads the sportsbook odds at 9 AM, so morning games get fresh odds."),

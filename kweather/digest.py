@@ -108,8 +108,8 @@ def gather(db, cfg):
         earlier = [p for p in earlier if (p["ticker"], p["side"]) not in back]
         picks = list(picks) + [p for p in keep if p["flagged"] == 1]
     lk = cfg["picks"].get("likely") or {}
-    likely = db.q("""SELECT * FROM evaluations WHERE run_id=? AND flagged=2
-                     ORDER BY prob DESC, ev_cents DESC LIMIT ?""", (rid, int(lk.get("show", 8))))
+    likely, likely_more = cap_likely(db.q("""SELECT * FROM evaluations WHERE run_id=? AND flagged=2
+                     ORDER BY prob DESC, ev_cents DESC""", (rid,)), cfg, my_positions(db), int(lk.get("show", 8)))
     # Dec 19 fix: a likely pick kept after its start goes back with the likely picks.
     likely = list(likely) + [p for p in keep if p["flagged"] == 2]
     # Dec 19 (her yes): points Yes lines close to the player's recent average get 1 share.
@@ -312,6 +312,7 @@ def gather(db, cfg):
             "results": results, "totals": totals, "open": open_n, "calibration": calibration(db),
             "bets": bets, "by_cat": by_cat, "by_kind": by_kind, "yes_props": yes_props, "kind_rows": kind_rows, "by_band": by_band, "my_combos": my_combos, "odds_meta": odds_meta,
             "closest": closest, "mine": mine, "waiting": waiting, "earlier": earlier, "starts": starts,
+            "likely_more": likely_more,
             "finished_picks": db.q("SELECT ticker, side, pnl_dollars FROM picks WHERE result IN ('won','lost')"),
             # Dec 17: picks Kalshi settled at a set price (player out, game cancelled), left out of records.
             "void_n": db.q("SELECT COUNT(*) n FROM picks WHERE result='void'")[0]["n"],
@@ -4541,6 +4542,15 @@ def _live_kinds(g, cfg):
             continue
         out[k] = {"name": kind_name(k), "n": 0, "won": 0, "pnl": 0.0, "avg_cents": 0.0, "live": True,
                   "label": STILL, "behind": False, "kept_off": None}
+    # Dec 25 (her yes to the drawing): a kind shown only from a lowest price names its price range.
+    pk = cfg.get("picks") or {}
+    top = int(float((pk.get("practice_only") or {}).get("max_entry_cents", 93))) - 1
+    for k, st in list(out.items()):
+        cat, series, side = (k.split("|") + ["", "", ""])[:3]
+        shown = (pk.get("shown_series") or {}).get(f"{cat}-{side}") or {}
+        floor = shown.get(series) if isinstance(shown, dict) else None
+        if cat == "props" and floor:
+            out[k] = dict(st, name=f"{st['name']}, {round(float(floor) * 100)} to {top}¢")
     return out
 
 
@@ -5504,6 +5514,23 @@ def _held_count(mine, p):
     return float(m.get("open") or 0) + float(m.get("waiting") or 0)
 
 
+def cap_likely(rows, cfg, mine, show):
+    """Dec 25 (her yes to the drawing): Bet now shows the `show` likeliest small-gain picks she can
+    bet, counted after practice-only, hidden and held picks are dropped. Before, the cap came first,
+    so practice kinds filled it (Dec 25 9 AM: 61 passed, 2 showed). Held ones all stay, for You have.
+    Returns (rows kept, how many more passed than shown). Rows come likeliest first."""
+    held, bet = set(), []
+    for i, n in enumerate(rows):
+        if is_hidden(n, cfg):
+            continue
+        if _have(mine or {}, n):
+            held.add(i)
+        elif not closing.practice_only(n, cfg):
+            bet.append(i)
+    keep = held | set(bet[:max(0, show)])
+    return [n for i, n in enumerate(rows) if i in keep], max(0, len(bet) - max(0, show))
+
+
 def _have(mine, p):
     """Goes under You have: you bet this pick, or the same player, stat and side at another line."""
     return _bet_on(mine, p) or bool(_held_other_line(mine, p))
@@ -5815,6 +5842,7 @@ def render_picks(g, cfg, today):
     # Dec 7 (UX): sort and fold-all sit in one small menu instead of two rows of buttons.
     h.append(tools_menu(len(plan) > 1))
     cls_of = {"now": "notbet", "have": "bet", "skip": "skip"}
+    more, more_said = int(g.get("likely_more") or 0), False
     for d, groups in plan:
         nn, nh = len(groups["now"]), len(groups["have"])
         new = sum(1 for p, k in groups["now"] if _is_new(p))
@@ -5823,6 +5851,11 @@ def render_picks(g, cfg, today):
                  + f"<span class='dc'{'' if nh else ' hidden'}><span class='havec'>{nh}</span> you have</span>"
                  + f"<span class='dc'{'' if new else ' hidden'}><span class='newc'>{new}</span> new</span>")
         h.append(f"<div class='day{'' if nn else ' segoff'}' data-segday='picks'>{_day_head(d, today, words)}")
+        if more and nn and not more_said:
+            # Dec 25 (her yes to the drawing): say how many more passed than the cap shows.
+            more_said = True
+            h.append(f"<p class='sub morenote' data-pane='picks:now'>{more} more passed. "
+                     f"Showing the {int(((cfg.get('picks') or {}).get('likely') or {}).get('show', 8))} likeliest.</p>")
         for v in ("now", "have", "skip"):
             h.append(f"<div class='sortable {cls_of[v]}' data-pane='picks:{v}'{'' if v == 'now' else ' hidden'}>")
             for p, k in sorted(groups[v], key=lambda c: pick_order(c[0], _game_start_ms(g, c[0]["ticker"]), now_ms)
