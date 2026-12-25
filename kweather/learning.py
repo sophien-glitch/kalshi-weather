@@ -41,7 +41,8 @@ NAMES = {"KXNFLRECYDS": "NFL receiving yards", "KXNFLRSHYDS": "NFL rushing yards
          "KXNHLGAME": "NHL game winners", "KXNCAAMBGAME": "Men's college basketball winners",
          "KXNCAAWBGAME": "Women's college basketball winners", "KXNCAAFGAME": "College football winners",
          "KXATPMATCH": "Men's tennis winners", "KXWTAMATCH": "Women's tennis winners",
-         "KXNFLYDS": "NFL yards and catches", "KXNFLYDSY": "NFL yards", "KXNBAREBAST": "NBA rebounds and assists", "KXBBGAME": "Basketball game winners"}
+         "KXNFLYDS": "NFL yards and catches", "KXNFLYDSY": "NFL yards", "KXNBAREBAST": "NBA rebounds and assists", "KXBBGAME": "Basketball game winners",
+         "KXSMGAME": "Women's college basketball, college football and NHL winners"}
 
 # Dec 17 (her yes to the plan for kinds that can't reach 100 picks): a few small kinds that behave
 # alike count as one kind everywhere (Record, tags, shares, the learning step). Each merged kind
@@ -54,10 +55,14 @@ MERGED = {"props|KXNFLRECYDS|no": "props|KXNFLYDS|no", "props|KXNFLRSHYDS|no": "
           "props|KXNFLRECYDS|yes": "props|KXNFLYDSY|yes", "props|KXNFLRSHYDS|yes": "props|KXNFLYDSY|yes",
           "props|KXNFLPASSYDS|yes": "props|KXNFLYDSY|yes",
           "props|KXNBAREB|no": "props|KXNBAREBAST|no", "props|KXNBAAST|no": "props|KXNBAREBAST|no",
-          "sports|KXNBAGAME": "sports|KXBBGAME", "sports|KXNCAAMBGAME": "sports|KXBBGAME"}
+          "sports|KXNBAGAME": "sports|KXBBGAME", "sports|KXNCAAMBGAME": "sports|KXBBGAME",
+          # Dec 25 (her yes to the drawing): three game-winner kinds too small to reach 100 picks alone
+          # (19 picks between them) are judged as one, so the verdict comes around March, not 2027.
+          "sports|KXNCAAWBGAME": "sports|KXSMGAME", "sports|KXNCAAFGAME": "sports|KXSMGAME",
+          "sports|KXNHLGAME": "sports|KXSMGAME"}
 MEMBERS = {"KXNFLYDS": ("KXNFLRECYDS", "KXNFLRSHYDS", "KXNFLREC", "KXNFLPASSYDS"),
            "KXNFLYDSY": ("KXNFLRECYDS", "KXNFLRSHYDS", "KXNFLPASSYDS"), "KXNBAREBAST": ("KXNBAREB", "KXNBAAST"),
-           "KXBBGAME": ("KXNBAGAME", "KXNCAAMBGAME")}
+           "KXBBGAME": ("KXNBAGAME", "KXNCAAMBGAME"), "KXSMGAME": ("KXNCAAWBGAME", "KXNCAAFGAME", "KXNHLGAME")}
 
 
 def merge_key(kind):
@@ -86,7 +91,8 @@ SPAN_6W_DAYS = 42
 SPANS = {"Basketball game winners": "6w", "NBA props on sportsbook odds over 3 hours old": "6w",
          "Props whose last games point the other way": "6w",
          "Women's college basketball winners": "all", "NHL game winners": "all",
-         "College football winners": "all", "Kalshi combos": "all"}
+         "College football winners": "all", "Kalshi combos": "all",
+         "Women's college basketball, college football and NHL winners": "all"}
 
 
 def span_of(name):

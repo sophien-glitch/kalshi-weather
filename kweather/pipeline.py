@@ -604,6 +604,14 @@ class Updater:
             self.problems.append(f"Couldn't check results ({e})")
         self.tick("Results (settling)")
         try:
+            # Dec 25 (her "sure"): every combo the app priced, scored at Kalshi's real price.
+            from . import combo_test
+            combo_test.collect(self.db)
+            self.counts["_combo_test"] = combo_test.settle(self.db, self.kalshi, self.now)
+        except Exception as e:
+            self.problems.append(f"Combo test: couldn't check results ({e})")
+        self.tick("Combo test")
+        try:
             self.prune_raw()
         except Exception as e:
             self.problems.append(f"Couldn't clear old raw replies ({e})")
