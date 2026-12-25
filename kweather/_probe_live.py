@@ -15,24 +15,14 @@ oUHMsDBtfq7uNb3VRErLZJlhIv2SqRQdj74D/ToSnHWFAgMBAAE=
 """
 
 def _summary(db, cfg):
-    import copy, os, re, traceback
-    from . import digest, page_check
+    from .learning import practice_reason
     out = []
-    try:
-        os.makedirs("/tmp/pgx", exist_ok=True)
-        c = copy.deepcopy(cfg); c["picks"]["likely"]["show"] = 500
-        digest.write_digest(db, c, "/tmp/pgx/b.html"); h = open("/tmp/pgx/b.html").read()
-        i = h.find("<section id='picks'>"); k = h.find("</section>", i)
-        t = page_check.page_text(h[i:k])
-        seen = []
-        for m in re.finditer(r"([A-Z][A-Za-z\.'\- ]{2,40} \([A-Za-z \.]+\)): (\d+\+ [a-z]+)", t):
-            if m.group(0) not in seen: seen.append(m.group(0))
-        out.append("BNNAMES " + " ;; ".join(seen))
-        out.append("BNHEAD " + t[:400])
-        rid = db.q("SELECT MAX(run_id) m FROM evaluations")[0]["m"]
-        out.append("BNRUN %s %s" % (rid, db.q("SELECT started_at FROM runs WHERE id=?", (rid,))[0]["started_at"]))
-    except Exception:
-        out.append("ERR " + traceback.format_exc()[-800:])
+    rid = db.q("SELECT MAX(run_id) m FROM evaluations")[0]["m"]
+    rs = db.q("SELECT ticker, side, prob, ev_cents, price FROM evaluations WHERE run_id=? AND flagged=2 ORDER BY prob DESC, ev_cents DESC", (rid,))
+    allp = {(r["ticker"], r["side"]): r for r in db.q("SELECT * FROM picks")}
+    for i, r in enumerate(rs):
+        p = allp.get((r["ticker"], r["side"]))
+        out.append("RK %d %s %s %.4f %.2f %s %s" % (i + 1, r["ticker"], r["side"], r["prob"], r["ev_cents"], r["price"], practice_reason(p, cfg) if p else "nopick"))
     return "\n".join(out)
 
 
