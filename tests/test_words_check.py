@@ -101,7 +101,9 @@ class EmptyStates(unittest.TestCase):
                    digest.render_safer_practice, digest.render_sure5_practice, digest.render_hourly_practice):
             html = fn({}, self.cfg)
             if html:
-                w = self._ok(html)
+                # Dec 25: hourly weather's real-price rows say "since Dec 21", so check as of today's build.
+                self.assertEqual([p for p in text_problems(html, date(2026, 12, 25)) if "isn't there" not in p], [])
+                w = page_text(html)
                 self.assertTrue("Nothing logged yet." in w or "Nothing finished yet" in w or "Verdict due" in w,
                                 fn.__name__)
 

@@ -47,11 +47,16 @@ def books_side(r, cfg):
     if n is None or n < 2:
         return None
     try:
-        if practice_reason(r, cfg) is None:
+        if practice_reason(r, cfg) is None and not str(r["ticker"]).startswith(STILL_COUNTED):
             return None
     except Exception:
         return None
     return "many" if n >= MIN_BOOKS else "few"
+
+
+# Dec 25 (her yes): NBA rebounds Yes went back on Bet now, but this test started with it as a
+# practice kind, so its picks keep counting here and the Nov 20 to Dec 23 rows stay the same.
+STILL_COUNTED = ("KXNBAREB-",)
 
 
 def _blank():

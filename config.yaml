@@ -248,6 +248,8 @@ picks:
                                # implied about 81, about +6c a share after fees; rebounds Yes lost about 7c
                                # NBA threes Yes 75c+ (on Bet now Dec 7) moved to practice Dec 15, on her
                                # yes: won 150 of 178 over the last 3 weeks, -1.6c a share after the fee
+      KXNBAREB: 0              # NBA rebounds Yes back on Bet now Dec 25, on her yes: practice won 370 of 424
+                               # over the last 3 weeks, +$5.27 at 1 share after fees (+1.2c a share); 1 share
   # Thin-market warning on a pick: buy and sell prices this far apart (cents),
   # or fewer contracts than this traded so far.
   thin:
@@ -529,7 +531,7 @@ props:
   # Practice only (Dec 11 to Dec 25): Polymarket's price for the same NBA player, stat and
   # line, read free with no account and noted beside each NBA prop pick. A price counts only
   # when Polymarket's best buy and sell are within max_spread_cents. Never changes Bet now.
-  polymarket: {enabled: true, since: "2026-12-11", until: "2026-12-25", max_spread_cents: 10, series_id: "10345", late_minutes: 120}
+  polymarket: {enabled: true, since: "2026-12-11", until: "2027-01-08", max_spread_cents: 10, series_id: "10345", late_minutes: 120}
   # The app's chance on a No (under) has run high: across 189 settled No props it
   # said 82%, they won 76%, Kalshi's prices said 71%. This keeps 70% of the app's
   # gap over Kalshi's price on a No (1 = trust it fully). Yes props are untouched.
@@ -599,6 +601,8 @@ props:
       enabled: true
       odds_at_et: ["12:00", "15:00", "18:00", "21:00"]  # read prop odds at the first update after each (Eastern),
       odds_every_hours: 18     # and otherwise at most this often: about 4 reads a day
+      early_read_et: "09:00"   # Dec 25, on her yes: one more read on days whose first game starts
+      early_game_before_et: "14:00"  # before 2 PM ET (Christmas, holidays, some weekends)
       # Dec 14, on her yes: 9 PM read added so 10 and 10:30 PM tip-offs have odds under 3 hours old
       # (max_odds_age_hours). Dec 1-14 used 41 NBA and 22 NFL reads; the extra read adds roughly
       # 300 games a month, still well inside the free plan's 2,500.

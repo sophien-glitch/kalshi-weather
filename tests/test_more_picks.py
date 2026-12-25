@@ -153,7 +153,7 @@ class PageOrder(unittest.TestCase):
         self.assertNotIn("data-tab='combos'", page)   # Dec 15: combos are a part of Picks now
         self.assertIn("Did the likely ones win?", page)
         self.assertIn("Your real money first", page)
-        self.assertIn("Yes player props other than NBA points Yes", page)   # Dec 16: one Practice only list
+        self.assertIn("Yes player props other than NBA points Yes and NBA rebounds Yes", page)   # Dec 16: one Practice only list
         self.assertIn("class='tabs'", page)
         self.assertIn("/api/prices", page)
         days = page[a:page.index("id='mine'")].split("<div class='day")[1:]

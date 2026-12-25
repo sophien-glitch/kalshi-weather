@@ -82,7 +82,8 @@ class Cards(unittest.TestCase):
             self.assertIn(want, text)
         f = digest._fold_practice(h, digest._practice_headline("depth", G), "Jan 14")
         self.assertIn("Verdict Jan 14", f)
-        self.assertLess(f.index("split by how many shares"), f.index("From Dec 24"), "the note stays on top")
+        body = f[f.index("</summary>"):]
+        self.assertLess(body.index("split by how many shares"), body.index("From Dec 24"), "the note stays on top")
         self.assertNotIn("How it's measured", f)
 
     def test_nba_card_and_headlines(self):
