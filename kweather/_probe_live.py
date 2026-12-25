@@ -38,6 +38,11 @@ def _summary(db, cfg):
                 return "bet"
             ws = [why(n) for n in rs]
             out.append("RUN %s %s flagged2=%d bettable=%d top8=%s" % (rid, st, len(rs), ws.count("bet"), ws[:8]))
+            if rr is runs[0]:
+                for n, w in zip(rs, ws):
+                    if w == "bet": out.append("BET %s %s %.3f %s" % (n["ticker"], n["side"], n["prob"], n["price"]))
+                pk = db.q("SELECT ticker, side, price, prob, flagged FROM evaluations WHERE run_id=? AND flagged=1", (rid,))
+                for n in pk: out.append("PICK1 %s %s %.3f %s" % (n["ticker"], n["side"], n["prob"], n["price"]))
         os.makedirs("/tmp/pgx", exist_ok=True)
         digest.write_digest(db, cfg, "/tmp/pgx/a.html"); h = open("/tmp/pgx/a.html").read()
         i = h.find("<section id='picks'>"); k = h.find("</section>", i)
