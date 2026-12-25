@@ -103,9 +103,11 @@ class Polymarket(unittest.TestCase):
         html = render_polymarket_practice(g, CFG)
         self.assertIn("Polymarket higher than Kalshi", html)
         self.assertIn("Won 1 of 1", html)
-        self.assertIn("Dec 11 to Dec 25", html)
-        self.assertEqual(_practice_headline("polymarket", g),
-                         "2 finished · Polymarket higher +$4.66, the rest −$4.17")
+        self.assertIn("Dec 11 to Dec 25", html)   # from its settings (config.yaml runs to Jan 8 since Dec 25)
+        self.assertIn("goes by the check close to tip-off", html)
+        # Judged on the check close to tip-off (here the same picks stand in for it).
+        self.assertEqual(_practice_headline("polymarket", dict(g, poly=dict(st, _late=st))),
+                         "2 checked close to tip-off · Polymarket higher +$4.66, the rest −$4.17")
 
         _POLY.clear()
         _POLY.update(got)

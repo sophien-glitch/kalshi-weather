@@ -17,7 +17,7 @@ class ShownSeries(unittest.TestCase):
         self.assertFalse(is_hidden(self.pick("KXNBAPTS-26DEC06SASSAC-SASCASTLE5-20"), self.cfg))
 
     def test_other_yes_props_still_hidden(self):
-        for t in ("KXNBAREB-26DEC06SASSAC-SASCASTLE5-6", "KXNBAAST-26DEC06SASSAC-SASCASTLE5-4",
+        for t in ("KXNBAAST-26DEC06SASSAC-SASCASTLE5-4",
                   "KXNFLRECYDS-26DEC06KCLAR-KCKELCE87-50"):
             self.assertTrue(is_hidden(self.pick(t), self.cfg), t)
 
@@ -59,3 +59,16 @@ class ShownSeries(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReboundsYesBack(unittest.TestCase):
+    def test_rebounds_yes_shows_at_one_share_since_dec_25(self):
+        # Dec 25, her yes: practice won 370 of 424 over 3 weeks, +$5.27 at 1 share after fees.
+        from kweather.config import load_config
+        from kweather.digest import kind_shares
+        from kweather.learning import kind_live
+        cfg = load_config()
+        self.assertTrue(kind_live("props|KXNBAREB|yes", cfg))
+        self.assertEqual(kind_shares(cfg, "props", "KXNBAREB", "yes"), (1, True))
+        self.assertFalse(kind_live("props|KXNBAAST|yes", cfg))
+

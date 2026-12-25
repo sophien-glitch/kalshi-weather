@@ -8,6 +8,14 @@ practice test), Fix (something that was wrong), Look (how the page shows things)
 """
 
 CHANGES = [
+    ("2026-12-25", "Rule", "NBA rebounds Yes goes back on Bet now at 1 share: in practice it won 370 of 424 over the "
+     "last 3 weeks, +$5.27 at 1 share after fees. On days whose first NBA game starts before 2 PM, the app also "
+     "reads the sportsbook odds at 9 AM, so morning games get fresh odds."),
+    ("2026-12-25", "Test", "The Polymarket second opinion runs to Jan 8 and is judged on the check close to "
+     "tip-off, the only split that came out ahead by Dec 25."),
+    ("2026-12-25", "Fix", "Record names each row's real span: a row whose picks start after its span would begin "
+     "says Since and the day, and test cards say which picks they count. A kind more than 6 months from 100 "
+     "picks says so instead of a date with no year."),
     ("2026-12-24", "New", "Record shows kinds that no longer take new practice picks under their own heading, Stopped: no new picks, "
      "with the day each stopped. Two new practice tests start, both with a verdict Jan 14: weather where 50+ "
      "shares are on offer, and NBA Yes props with 4+ sportsbooks. Each shows Nov 20 to Dec 23 as what it checks."),

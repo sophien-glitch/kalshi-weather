@@ -325,12 +325,47 @@ def last_read_time(now, times):
     return best
 
 
+def read_times(db, lg, now):
+    """The league's set odds-read times for today ("HH:MM" US Eastern): odds_at_et, plus
+    early_read_et when today's first game starts before early_game_before_et (Dec 25, her yes:
+    on Christmas the first NBA game tipped at noon, the same time as the first read, so the
+    morning's picks sat on last night's odds). Game starts come from the last saved sportsbook
+    lines, which look 30 hours ahead."""
+    times = list(lg.get("odds_at_et") or [])
+    early, before = lg.get("early_read_et"), lg.get("early_game_before_et")
+    if not (early and before and times) or db is None:
+        return times
+    try:
+        from zoneinfo import ZoneInfo
+        et = ZoneInfo("America/New_York")
+    except Exception:
+        et = timezone(timedelta(hours=-5))
+    today = now.astimezone(et).date()
+    try:
+        rows = db.q("""SELECT DISTINCT start FROM props_lines WHERE league=? AND start IS NOT NULL AND fetched_at=(
+                         SELECT MAX(fetched_at) FROM props_lines WHERE league=?)""", (lg.get("name"), lg.get("name")))
+    except Exception:
+        return times
+    bh, bm = (int(x) for x in str(before).split(":"))
+    for r in rows:
+        try:
+            t = datetime.fromisoformat(str(r["start"]).replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        if t.tzinfo is None:
+            t = t.replace(tzinfo=timezone.utc)
+        t = t.astimezone(et)
+        if t.date() == today and (t.hour, t.minute) < (bh, bm):
+            return sorted(set(times) | {str(early)})
+    return times
+
+
 def odds_since(now, lg, every):
     """The oldest saved fetch of a league's prop odds still worth reusing, as a UTC ISO string
     (props_lines.fetched_at is UTC and compared as text): odds read in the last `every` hours
     and not before the latest of the league's odds_at_et times that has passed."""
     cutoff = now - timedelta(hours=every)
-    at = last_read_time(now, lg.get("odds_at_et"))
+    at = last_read_time(now, lg.get("odds_today_et") or lg.get("odds_at_et"))
     if at is not None and at > cutoff:
         cutoff = at
     return cutoff.astimezone(timezone.utc).isoformat(timespec="seconds")
@@ -370,6 +405,7 @@ def run_props(up, run_id, environ=None):
         # Dec 4: NBA prop odds read at set times before games (odds_at_et) as well as every
         # odds_every_hours; picks first flagged on odds 3 to 8 hours old lost the most.
         lg_every = float(lg.get("odds_every_hours", every))
+        lg["odds_today_et"] = read_times(up.db, lg, up.now)   # the page's "next read" uses these too
         since = odds_since(up.now, lg, lg_every)
         c = out["leagues"].setdefault(name, {"markets": 0, "compared": 0, "picks": 0})
         info = None

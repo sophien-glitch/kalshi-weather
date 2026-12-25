@@ -2425,7 +2425,8 @@ def odds_read_words(p, cfg):
     times = []
     for lg in ((cfg.get("props") or {}).get("leagues") or []):
         if lg.get("name") == "NBA":
-            times = sorted(tuple(int(x) for x in str(s).split(":")) for s in (lg.get("odds_at_et") or []))
+            times = sorted(tuple(int(x) for x in str(s).split(":"))
+                           for s in (lg.get("odds_today_et") or lg.get("odds_at_et") or []))
     later = [x for x in times if x > (et.hour, et.minute)]
     nxt = (f"at {_clock_words(*later[0])}" if later
            else (f"tomorrow at {_clock_words(*times[0])}" if times else "at the next update"))
@@ -3286,7 +3287,7 @@ def render_hourly_practice(g, cfg):
     out = ["<div class='lbl'>Hourly weather, practice only</div><div class='card'>",
            "<p class='muted'>Buys the favored side of each hourly band, 1 share, after the fee. "
            "Miami, NYC, Chicago, LA. Never bet.</p>",
-           f"<div class='vrow'><span class='prm'><span class='prt'>At the price you'd pay</span>"
+           f"<div class='vrow'><span class='prm'><span class='prt'>At the price you'd pay, since {_short_day(HOURLY_LIVE_SINCE)}</span>"
            f"<span class='prsub'>Each hour logged once at Kalshi's price to buy, in the hour before it "
            f"closes. {E(_verdict_words('hourly', g))}</span></span>{_label_pill(_test_label(n_live, _day_span(live) if n_live else 0, live.get('pnl'), need=HOURLY_DAYS))}</div>"]
     if n_live:
@@ -3674,7 +3675,11 @@ def render_polymarket_practice(g, cfg):
            "player prop pick, it also looks up Polymarket's price for the same player, stat and line, free and "
            "with no account. Below, the app's own prop picks are split by what Polymarket said, with each "
            "pick's practice result after Kalshi's fee. If picks Polymarket priced higher win clearly more, "
-           "it could become a filter. It doesn't change Bet now.</p>"]
+           "it could become a filter. It doesn't change Bet now.</p>"
+           # Dec 25 (her yes): extended to Jan 8 and judged on the check close to tip-off, the only
+           # split ahead by Dec 25.
+           "<p class='plain'>Its verdict on Jan 8 goes by the check close to tip-off: the picks Polymarket "
+           "priced higher than Kalshi then, at 1 share after the fee.</p>"]
     late = d.get("_late") or {}
     names = (("higher", "Polymarket higher than Kalshi"), ("lower", "Polymarket the same or lower"),
              ("thin", "On Polymarket but barely trading"), ("none", "Not on Polymarket"))
@@ -3955,6 +3960,9 @@ def _past_verdict(name, g):
     elif name == "hourly":
         x = g.get("hourly_live") or {}
         n, pnl = x.get("n") or 0, x.get("pnl") or 0
+    elif name == "polymarket":
+        x = ((g.get("poly") or {}).get("_late") or {}).get("higher") or {}
+        n, pnl = x.get("n") or 0, x.get("pnl") or 0
     elif name in ("sure5", "ingame", "ingamefav", "rebyes", "threes1", "halves", "form"):
         x = g.get({"ingamefav": "ingame_fav", "rebyes": "reb_yes", "threes1": "threes_one",
                    "halves": "ingame_half", "form": "college_form"}.get(name, name)) or {}
@@ -4055,11 +4063,12 @@ def _practice_headline(name, g):
                     else "Starts with the next threes Yes pick on the 1+ line")
         return f"{n:,} finished · won {d['won']:,} · {_money_word(pnl)} at 1 share"
     elif name == "polymarket":
-        d = g.get("poly") or {}
-        hi, rest = d.get("higher") or {}, [d.get(k) or {} for k in ("lower", "thin", "none")]
+        # Dec 25 (her yes): judged on the check close to tip-off.
+        d = (g.get("poly") or {}).get("_late") or {}
+        hi, rest = d.get("higher") or {}, [d.get(k) or {} for k in ("lower", "thin")]
         n = (hi.get("n") or 0) + sum(x.get("n") or 0 for x in rest)
         if n:
-            return (f"{n:,} finished · Polymarket higher {_money(hi.get('pnl'))}, "
+            return (f"{n:,} checked close to tip-off · Polymarket higher {_money(hi.get('pnl'))}, "
                     f"the rest {_money(sum(x.get('pnl') or 0 for x in rest))}")
         pnl = 0
     elif name == "newsrc":
@@ -4193,7 +4202,7 @@ LABEL_KEY = [("Ahead", "ahead", "100+ finished picks in its span (most kinds: 3 
 
 # Dec 15 (her plan v3): each idea being tested ends on a date with a verdict.
 VERDICT_DAYS = {"cut": "Dec 21", "safer": "Dec 23", "waiting": "Dec 28", "hourly": "Jan 4", "wx": "Jan 5",
-                "sure5": "Dec 19", "pinnacle": "Dec 21", "polymarket": "Dec 25", "ingame": "Jan 8", "ingamefav": "Jan 8", "rebyes": "Jan 8", "threes1": "Jan 8", "halves": "Jan 9", "form": "Jan 9",
+                "sure5": "Dec 19", "pinnacle": "Dec 21", "polymarket": "Jan 8", "ingame": "Jan 8", "ingamefav": "Jan 8", "rebyes": "Jan 8", "threes1": "Jan 8", "halves": "Jan 9", "form": "Jan 9",
                 "newsrc": "Jan 5", "kindt": "Jan 7", "depth": "Jan 14", "books": "Jan 14"}
 
 
@@ -4396,7 +4405,7 @@ def _verdict2(st, grp, live, today, sw=""):
         else:
             trend = "Waiting for its first finished pick." if not n else (
                 "Shrinking: more leave than come in." if nx < n else
-                f"Growing, but too slowly to reach 100 in {_span_words(st)[5:]}." if nx > n
+                f"Growing, but too slowly to reach 100 in {_span_len_words(st)}." if nx > n
                 else "Holding steady, under 100.")
         txt, cls = lead + trend, "prsub"
     return f"<span class='{cls}'>{E(txt.strip())}</span>"
@@ -4414,12 +4423,18 @@ def _reach_words(st, today):
     except ValueError:
         return f"At last week's pace it reaches 100 in about {_pl(weeks, 'week')}."
     unit = "game week" if st.get("weekly") else "week"
+    if weeks > REACH_MONTHS_WEEKS:
+        # Dec 25 (her yes): a date more than 6 months out read like a past date with no year.
+        return f"At last {unit}'s pace it needs more than 6 months to reach 100."
     return f"At last {unit}'s pace it reaches 100 around {t.strftime('%b')} {t.day}."
+
+
+REACH_MONTHS_WEEKS = 26
 
 
 def _krow2(st, grp, live, today, sw="", extra=""):
     name = st["name"] + (f" · {sw}" if sw else "")
-    span = _span_words(st)
+    span = _span_words(st, today)
     span = span[0].upper() + span[1:]
     sub = (f"{span}: won {int(st.get('won') or 0):,} of {int(st.get('n') or 0):,}" if st.get("n")
            else f"{span}: no finished picks yet")
@@ -4449,6 +4464,14 @@ _GROUP_HEADS = {
     "behind": ("Judged: behind, stays practice", "100+ picks, 3 weeks, not ahead. Closest to even first."),
     "stopped": ("Stopped: no new picks", "No new picks from the day shown. Old picks still count."),
 }
+
+
+HOURLY_LIVE_SINCE = "2026-12-21"   # Dec 21 (her "start it now"): hourly weather logged at Kalshi's real ask
+
+
+def _span_head(txt):
+    """Dec 25 (her yes): a test card's first line says what span it counts."""
+    return f"<div class='lbl2 tspan'>{E(txt)}</div>"
 
 
 def _short_day(s):
@@ -4568,7 +4591,8 @@ def render_started_keep(g, cfg):
     mins, cents = started_hold(cfg)
     n = int(d.get("n") or 0)
     lab = _test_label(n, 21, d.get("pnl"))
-    out = [f"<div class='lbl'>{E(NAME)}</div><div class='card'>"
+    from .started_keep import SINCE as _KS
+    out = [f"<div class='lbl'>{E(NAME)}</div><div class='card'>{_span_head(f'Every pick since {_short_day(_KS)}')}"
            f"<div class='vrow'><span class='prm'><span class='prt'>Kept up to {mins} minutes in</span>"]
     if n:
         out.append(_test_lines(d, each=True))   # Dec 21 (her "5) okay"): dollars first, like the other test cards
@@ -4618,7 +4642,8 @@ def render_close_line(g, cfg):
     moved = settings(cfg).get("practice_from")
     if moved and n:
         lab = "Behind"   # Dec 21 (her "3) yes"): judged early, far behind, so practice only
-    out = [f"<div class='lbl'>{E(NAME)}</div><div class='card'>"
+    from .close_line import SINCE as _CS
+    out = [f"<div class='lbl'>{E(NAME)}</div><div class='card'>{_span_head(f'Every pick since {_short_day(_CS)}')}"
            f"<div class='vrow'><span class='prm'><span class='prt'>Average under {_close_ratio(cfg):g} times the line</span>"]
     out.append(_test_lines(d, each=True))
     if d.get("open"):
@@ -4633,9 +4658,9 @@ def render_home_away(g, cfg):
     """Record (Dec 19, her yes): NBA points No split by whether the player's team is at home
     (home_away.py), every logged pick since Nov 20, 1 share after the fee, judged at 100 each."""
     from .learning import RULE_PICKS
-    from .home_away import NAME
+    from .home_away import NAME, SINCE as _HS
     d = g.get("homeaway") or {}
-    out = [f"<div class='lbl'>{E(NAME)}</div><div class='card'>"]
+    out = [f"<div class='lbl'>{E(NAME)}</div><div class='card'>{_span_head(f'Every pick since {_short_day(_HS)}')}"]
     for k, title in (("home", "Player's team at home"), ("away", "Player's team away")):
         x = d.get(k) or {}
         n = int(x.get("n") or 0)
@@ -5649,7 +5674,7 @@ def _when_picks_come(cfg):
     times = []
     for lg in ((cfg.get("props") or {}).get("leagues") or []):
         if lg.get("name") == "NBA" and lg.get("enabled", True):
-            times = list(lg.get("odds_at_et") or [])
+            times = list(lg.get("odds_today_et") or lg.get("odds_at_et") or [])
     def clock(t):
         hh, mm = (int(x) for x in str(t).split(":"))
         if hh == 12 and mm == 0:
@@ -6290,19 +6315,42 @@ def _practice_list(cfg):
     return out[0].upper() + out[1:]
 
 
-def _span_words(st):
+def _span_words(st, today=None):
     """Dec 16: 'last 6 game weeks' for a football kind, else 'last 3 weeks'. Dec 17 (her yes):
-    'last 6 weeks' or 'every pick since Dec 1' for the kinds that count a longer span."""
+    'last 6 weeks' or 'every pick since Dec 1' for the kinds that count a longer span. Dec 25
+    (her yes): 'since Dec 21' while a kind's first finished pick is newer than the start of its
+    span, so the label never names more time than its picks cover."""
     st = st or {}
+    try:
+        d = date.fromisoformat(str(st.get("first"))[:10])
+    except ValueError:
+        d = None
     if st.get("span") == "all":
+        return f"every pick since {d.strftime('%b')} {d.day}" if d else "every pick so far"
+    if d and not st.get("weekly"):
+        if today is None:
+            today = datetime.now(EASTERN).date()
         try:
-            d = date.fromisoformat(str(st.get("first"))[:10])
-            return f"every pick since {d.strftime('%b')} {d.day}"
+            today = date.fromisoformat(str(today)[:10])
         except ValueError:
-            return "every pick so far"
-    if st.get("span") == "6w":
-        return "last 6 weeks"
-    return "last 6 game weeks" if st.get("weekly") else "last 3 weeks"
+            today = None
+        days = 42 if st.get("span") == "6w" else 21
+        if today and d > today - timedelta(days=days):
+            return f"since {d.strftime('%b')} {d.day}"
+    return _span_len_words(st, last=True)
+
+
+def _span_len_words(st, last=False):
+    """'3 weeks', '6 weeks' or '6 game weeks': the length of a kind's span, whatever its picks cover."""
+    st = st or {}
+    w = "6 weeks" if st.get("span") == "6w" else ("6 game weeks" if st.get("weekly") else "3 weeks")
+    return f"last {w}" if last else w
+
+
+def _over_span(st):
+    """'over the last 3 weeks' or 'since Dec 21', for a sentence."""
+    w = _span_words(st)
+    return w if w.startswith("since") else f"over the {w}"
 
 
 def _your_call_lines(g, cfg):
@@ -6313,11 +6361,11 @@ def _your_call_lines(g, cfg):
     ps = (g.get("practice_sum") or {}).get("groups") or {}
     for st in sorted(ps.values(), key=lambda st: -st["n"]):
         if st.get("label") == BACK:
-            out.append((BACK, f"{st['name']} is ahead after fees over the {_span_words(st)} ({_stat_words(st)}). "
+            out.append((BACK, f"{st['name']} is ahead after fees {_over_span(st)} ({_stat_words(st)}). "
                         "It stays practice only until you say."))
     for k, st in sorted(_live_kinds(g, cfg).items(), key=lambda kv: -kv[1]["n"]):
         if st.get("label") == MOVE:
-            out.append((MOVE, f"{st['name']} is behind after fees over the {_span_words(st)} ({_stat_words(st)}). "
+            out.append((MOVE, f"{st['name']} is behind after fees {_over_span(st)} ({_stat_words(st)}). "
                         "Your rule says practice; it stays on Bet now at 1 share until you decide."))
     return out
 
