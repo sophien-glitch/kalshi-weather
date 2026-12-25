@@ -24,8 +24,10 @@ def _summary(db, cfg):
         digest.write_digest(db, c, "/tmp/pgx/b.html"); h = open("/tmp/pgx/b.html").read()
         i = h.find("<section id='picks'>"); k = h.find("</section>", i)
         t = page_check.page_text(h[i:k])
-        for m in re.finditer(r"([A-Z][\w\.'\- ]+ \([A-Za-z \.]+\)): (\S+ [a-z ]+?) New \S* ?(NBA|NFL) · ([\d:]+ [AP]M) (\w+).*?· (\d+)% chance.*?Buy (Yes|No) (\d) shares? pay up to (\d+)¢.*?About (\S+) a share on average", t):
-            out.append("BNROW " + " | ".join(m.groups()))
+        seen = []
+        for m in re.finditer(r"([A-Z][A-Za-z\.'\- ]{2,40} \([A-Za-z \.]+\)): (\d+\+ [a-z]+)", t):
+            if m.group(0) not in seen: seen.append(m.group(0))
+        out.append("BNNAMES " + " ;; ".join(seen))
         out.append("BNHEAD " + t[:400])
         rid = db.q("SELECT MAX(run_id) m FROM evaluations")[0]["m"]
         out.append("BNRUN %s %s" % (rid, db.q("SELECT started_at FROM runs WHERE id=?", (rid,))[0]["started_at"]))
