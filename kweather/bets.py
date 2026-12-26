@@ -255,6 +255,10 @@ class Resolver:
         self.db, self.kalshi, self.now_iso = db, kalshi, now_iso
         self.kinds = kinds or Kinds(db, kalshi)
         self.fetched = set()
+        # Dec 26: markets read from Kalshi in this run, with their live prices. A second look at the
+        # same market (grading checks the result first, then builds the row) used to get the saved
+        # copy, which has no prices, so open bets lost their sell price.
+        self.live = {}
         self.unreachable = None
         self.backfilled = 0
 
@@ -294,6 +298,7 @@ class Resolver:
                 ms = [parse_market(m) for m in self.kalshi.event_markets(event_ticker)]
                 for m in ms:
                     self._save(m)
+                    self.live[m["ticker"]] = m
                 if ms:
                     return ms
             except Exception as e:
@@ -301,6 +306,8 @@ class Resolver:
         return cached
 
     def market(self, ticker):
+        if ticker in self.live:
+            return self.live[ticker]
         cached = self._cached("ticker=?", (ticker,))
         if cached and cached[0]["result"] in ("yes", "no") and not (
                 cached[0]["_legs_unknown"] and is_combo_ticker(ticker)):
@@ -315,6 +322,7 @@ class Resolver:
                 m = parse_market(self.kalshi.market(ticker))
                 if m.get("ticker"):
                     self._save(m)
+                    self.live[ticker] = m
                     return m
             except Exception as e:
                 if getattr(e, "status", None) == 404:
@@ -324,6 +332,7 @@ class Resolver:
                             m = parse_market(self.kalshi.historical_market(ticker))
                             if m.get("ticker"):
                                 self._save(m)
+                                self.live[ticker] = m
                                 return m
                     except Exception:
                         pass
