@@ -2834,8 +2834,8 @@ def _verdict_card(b, g=None):
         h.append(f"<tr><th>{name}</th>{cell(wk(rs))}{cell(rs)}</tr>")
     h.append(f"<tr class='vsum'><th>All your bets</th>{cell(wk(fin))}{cell(fin)}</tr></tbody></table>"
              "<p class='muted'>Real money from your Kalshi account, after Kalshi's fees. Last 7 days counts "
-             "bets by the day of their game. Practice numbers further down are pretend, 1 share each, and say "
-             "so.</p></div>")
+             "bets by the day of their game. Practice numbers further down are 1 share each at Kalshi's real price, "
+             "after fees, and say so.</p></div>")
     return "".join(h)
 
 
@@ -3557,7 +3557,7 @@ def render_ingame_half_practice(g, cfg):
            "game, once the second half starts (3rd quarter for the NBA and women's college, 2nd half for men's "
            "college, overtime too), each update reads ESPN's chance that a team wins, then Kalshi's price for that "
            "team right after. The first time ESPN's chance is at least 5 points above the cost of a share, fee "
-           "included, the app saves a pretend 1-share bet at that price. It's graded after Kalshi's fee once the "
+           "included, the app logs a 1-share practice bet at that price. It's graded after Kalshi's fee once the "
            "game settles. A look back over Nov 25 to Dec 19 found second halves +$3.90 on 112 games, but that slice "
            "was found after the fact, so this tests it fresh. It doesn't change Bet now.</p>")
     out = [f"<div class='lbl'>{E(NAME)}, practice only</div><div class='card'>"]
@@ -3578,7 +3578,7 @@ def render_college_form_practice(g, cfg):
     d = g.get("college_form") or {}
     how = ("<h3>How it's measured</h3><p class='plain'>Before each men's and women's college basketball game, the "
            "app compares the two teams' last 10 games: how many points each won or lost by, on average. When a "
-           "team's average is at least 5 points better than its opponent's, the app saves a pretend 1-share bet on "
+           "team's average is at least 5 points better than its opponent's, the app logs a 1-share practice bet on "
            "that team at Kalshi's first price of game day, graded after Kalshi's fee. A look back over this season "
            "through Dec 19 found these +$13.43 on 494 games, while buying every college team at the price lost $9.03 "
            "on 1,423. It doesn't change Bet now.</p>")
@@ -3601,7 +3601,7 @@ def render_ingame_fav_practice(g, cfg):
     lo, hi = round(LO * 100), round(HI * 100)
     out = [f"<div class='lbl'>{E(NAME)}, practice only</div><div class='card'>",
            "<p class='plain'>During every live NBA, men's and women's college basketball game, the first time a "
-           f"team's price to win is {lo} to {hi}¢ the app saves a pretend 1-share bet on that team at that price. "
+           f"team's price to win is {lo} to {hi}¢ the app logs a 1-share practice bet on that team at that price. "
            "It's graded after Kalshi's fee once the game settles. This is the kind that did best in your own bets "
            "since Nov 20. It doesn't change Bet now.</p>"]
     if not d.get("logged"):
@@ -4645,7 +4645,7 @@ def render_kinds_on_bet_now(g, cfg, today=None):
     body = _grouped(list(kinds.items()), ("call", "ahead", "close", "short"), True, today,
                     lambda k, st: sws[k], extra)
     return ("<div class='lbl'>Kinds on Bet now</div>"
-            f"<p class='sub'>{len(kinds)} kinds show on Bet now. How the picks you see are doing, pretend 1 share "
+            f"<p class='sub'>{len(kinds)} kinds show on Bet now. How the picks you see are doing, 1 share "
             "each, after the fee, grouped the same way.</p>" + body)
 
 
@@ -5151,7 +5151,7 @@ def render_practice(g, cfg):
     stake = int(cfg["picks"]["paper_stake"])
     today = _today(g)
     out = ["<section id='record'><h2>Record</h2>"
-           "<p class='sub'>Your real money first. Then practice: a pretend 1-share bet on every pick, graded "
+           "<p class='sub'>Your real money first. Then practice: a 1-share bet on every pick at Kalshi's real price, graded "
            "when the game or day ends. That record is how you know which picks to trust.</p>"]
     out.append("<div class='lbl'>Your money</div>")
     b = g.get("bets") or {}
@@ -5176,7 +5176,7 @@ def render_practice(g, cfg):
         out.append("<details class='fold2'><summary><b>Results by type, all time</b><span>Weather, sports, "
                    "crypto and the rest, after fees</span></summary>" + render_bets(b, cfg, part="bytype")
                    + "</details>")
-    out.append("<div class='lbl'>Practice</div><p class='sub'>Pretend bets on every pick, 1 share each, after "
+    out.append("<div class='lbl'>Practice</div><p class='sub'>A practice bet on every pick, 1 share each at Kalshi's real price, after "
                "Kalshi's fee. No real money. Each pick counts once, under the rule that keeps it off Bet now "
                "today. What changed after last night is on <a href='#reflect'>Reflect</a>.</p>")
     if not t["n"]:
@@ -5228,8 +5228,8 @@ def render_practice(g, cfg):
             tests.append((_month_day_key(due), _fold_practice(html, line, due, past)))
     tests.sort(key=lambda x: x[0])
     exp = [render_longshot(g), render_tennis(g), render_tennis_gaps(g)]
-    out.append(f"<div class='lbl'>Ideas being tested</div><p class='sub'>Each tries an idea with pretend money "
-               "before it goes on Bet now, and ends on a date with a verdict. Soonest first.</p>"
+    out.append(f"<div class='lbl'>Ideas being tested</div><p class='sub'>Each tries an idea at 1 share, Kalshi's real "
+               "price after fees, before it goes on Bet now, and ends on a date with a verdict. Soonest first.</p>"
                f"<div class='ptests'>{''.join(x[1] for x in tests)}"
                "<details class='fold2'><summary><b>Experiments</b><span>Long-shot No and tennis</span></summary>"
                f"{''.join(exp)}</details></div>")
@@ -5370,7 +5370,7 @@ def render_longshot(g):
     s = g.get("longshot")
     out = ["<h3>Long-shot No test</h3><p class='muted'>Practice only, never a pick, and never bet for you. "
            "From 4 to 8 PM the day before, when a temperature range for the next day costs 1 to 4¢ Yes, the "
-           "app logs a pretend No bet, counted here at 1 share. Traders report these win about 99 times in 100 for "
+           "app logs a 1-share practice No bet at Kalshi's price. Traders report these win about 99 times in 100 for "
            "about 1¢ each, but one loss can wipe out weeks of gains. This shows which is true here.</p>"]
     if not s or not s["logged"]:
         out.append("<p class='plain'>None logged yet.</p>")
@@ -5391,7 +5391,7 @@ def render_tennis(g):
     """The tennis comeback test: pretend bets only, kept out of the picks and the record above."""
     rows = g.get("tennis") or []
     out = ["<h3>Tennis comeback test</h3><p class='muted'>Practice only, never a pick. When a player "
-           "who was 60% or more before the match loses the first set, the app logs a pretend bet on "
+           "who was 60% or more before the match loses the first set, the app logs a 1-share practice bet on "
            "them at that moment. It checks at each update, so it only catches some of these.</p>"]
     done = [r for r in rows if r["result"]]
     if not rows:
@@ -5421,7 +5421,7 @@ def render_tennis_gaps(g):
     rows = g.get("tennis_gaps") or []
     out = ["<h3>Tennis ratings check</h3><p class='muted'>Practice only, never a pick. Before a match, when "
            "Tennis Abstract's player ratings give someone at least 15 points more than Kalshi's price, the "
-           "app logs a pretend bet on them. The ratings don't know about injuries or news, so a gap often "
+           "app logs a 1-share practice bet on them. The ratings don't know about injuries or news, so a gap often "
            "means the market knows something. This shows whether the gaps pay.</p>"]
     if not rows:
         out.append("<p class='plain'>None logged yet. Most of the tennis tour is off until late December.</p>")

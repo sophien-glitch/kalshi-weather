@@ -8,6 +8,8 @@ practice test), Fix (something that was wrong), Look (how the page shows things)
 """
 
 CHANGES = [
+    ("2026-12-26", "Look", "Practice is described the same way everywhere on Record, its tests and Bet now's kinds: 1 "
+     "share at Kalshi's real price, after fees. A check keeps the older wording from coming back."),
     ("2026-12-26", "Fix", "A bet keeps its result once it has settled. On Dec 26 Kalshi's account data stopped "
      "listing the payouts for 22 of your Nov 3 to 4 bets, so they read as open and left your totals. "
      "They count again, graded by how each market ended."),
