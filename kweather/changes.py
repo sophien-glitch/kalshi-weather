@@ -8,6 +8,13 @@ practice test), Fix (something that was wrong), Look (how the page shows things)
 """
 
 CHANGES = [
+    ("2026-12-26", "Rule", "An NBA or NFL No pick whose sportsbook odds were read before a key teammate was ruled "
+     "out moves to Skipped and practice, with the teammate's name. It comes back after the next odds read if "
+     "it still passes."),
+    ("2026-12-26", "Fix", "Your 71 oldest bets count again: Kalshi moved their trades to its archive, and the app "
+     "now reads the archive too, each trade once."),
+    ("2026-12-26", "Look", "A pick priced from recent games now says \"No sportsbook line close to this one yet\" "
+     "instead of saying no sportsbook lists the player."),
     ("2026-12-26", "Look", "Practice is described the same way everywhere on Record, its tests and Bet now's kinds: 1 "
      "share at Kalshi's real price, after fees. A check keeps the older wording from coming back."),
     ("2026-12-26", "Fix", "A bet keeps its result once it has settled. On Dec 26 Kalshi's account data stopped "

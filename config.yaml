@@ -362,6 +362,9 @@ picks:
     game_day_series: [KXNFL]    # NFL props seen before game day (Eastern). Dec 5: picks first shown more than
                                 # a day ahead won 60 of 79 vs about 61 priced, -$2.33 a share; on game day
                                 # 64 of 74 vs about 58, +$5.11. Prices barely moved before kickoff.
+    late_mate_series: [KXNBA, KXNFL]   # Dec 26, her "Yes to all": NBA and NFL No props whose sportsbook odds
+                                # were read before a key teammate was ruled out wait for the next odds read
+                                # (Samaje Perine's No, priced on odds read before Chase Brown was ruled out)
     odds_series: [KXNBA]        # NBA props whose sportsbook odds were read more than this many hours
     sports_series: [KXNCAAMBGAME, KXNBAGAME]   # Dec 15, on her yes: game winners in these series are
                                 # practice only. Last 3 weeks on Bet now: men's college winners won 18 of

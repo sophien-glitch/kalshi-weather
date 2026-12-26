@@ -388,6 +388,19 @@ class LeagueInfo:
                 out.append((r["player"], k))
         return out
 
+    def late_mates_out(self, norm, stat, lines_read):
+        """Key teammates (see key_mates_out) first listed Out after the sportsbook odds were read at
+        `lines_read`, by name. Dec 26 (her "Yes to all"): the books may not have caught up with that
+        news, so a No pick on those odds waits for the next read."""
+        if not lines_read:
+            return []
+        names = []
+        for name, mate in self.key_mates_out(norm, stat):
+            seen = self.db.q("SELECT first_seen FROM injury_seen WHERE league=? AND norm=?", (self.league, mate))
+            if seen and seen[0]["first_seen"] > lines_read:
+                names.append(name)
+        return names
+
     # ---------- what's different tonight (see context.py) ----------
 
     def team_games(self, team, limit=25):

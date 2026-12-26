@@ -318,6 +318,15 @@ class Resolver:
                     return m
             except Exception as e:
                 if getattr(e, "status", None) == 404:
+                    # Dec 26 (her "Yes to all"): an older settled market moves to Kalshi's archive.
+                    try:
+                        if hasattr(self.kalshi, "historical_market"):
+                            m = parse_market(self.kalshi.historical_market(ticker))
+                            if m.get("ticker"):
+                                self._save(m)
+                                return m
+                    except Exception:
+                        pass
                     return cached[0] if cached else None
                 self.unreachable = str(e)
         return cached[0] if cached else None
@@ -380,6 +389,17 @@ def account_bets(account, res, cities, now_utc, days):
     settlements = account.settlements(since)
     # Fills start a month earlier, so bets placed before the window still add up.
     fills = account.fills(since - 30 * 86400)
+    if hasattr(account, "historical_fills"):
+        # Dec 26 (her "Yes to all"): Kalshi moves older fills to its archive, so 71 of her Nov 3
+        # bets dropped out of the live list. Add the archived ones, each fill once.
+        def fkey(f):
+            return f.get("fill_id") or (f.get("trade_id"), f.get("order_id"), f.get("ts") or f.get("created_time"))
+        have = {fkey(f) for f in fills}
+        try:
+            old = account.historical_fills(since - 30 * 86400)
+        except Exception:
+            old = []
+        fills = list(fills) + [f for f in old if fkey(f) not in have]
     per = {}
     for f in fills:
         t = (f.get("ticker") or f.get("market_ticker") or "").upper()

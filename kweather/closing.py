@@ -387,6 +387,23 @@ def form_against(row, po):
     return side_rate <= float(row["price"]) - float(pts) / 100
 
 
+LATE_MATE_RE = re.compile(r"News after these odds were read: (.+?) (?:is|are) out\.")
+
+
+def late_mate(row, po):
+    """The teammates' names (a true value) for a No player prop in po["late_mate_series"] whose
+    reason says a key teammate was ruled out after its sportsbook odds were read, else ''. Dec 26
+    (her "Yes to all"): Samaje Perine's No was priced on odds read before Chase Brown was ruled out.
+    Goes by this run's reason, so the pick comes back after the next odds read if it still passes."""
+    prefixes = tuple(po.get("late_mate_series") or ())
+    keys = row.keys() if hasattr(row, "keys") else []
+    if (not prefixes or row["side"] != "no" or not str(row["ticker"]).startswith(prefixes)
+            or "reason" not in keys or not row["reason"]):
+        return ""
+    m = LATE_MATE_RE.search(str(row["reason"]))
+    return m.group(1).strip() if m else ""
+
+
 def practice_series(row, po):
     """True for a game winner whose series is in po['sports_series'] (see practice_only)."""
     series = str(row["ticker"] or "").split("-")[0]
@@ -443,6 +460,8 @@ def practice_only(row, cfg, shown_at=None):
     - props and games costing picks.practice_only.max_entry_cents or more, price plus fee
       (too_pricey; Dec 13: practice picks at 93 to 96c after the fee won 54 of 62 when prices
       implied about 58, -7.0c a share; 86 to 93c +1.3c over 486).
+    - No player props in picks.practice_only.late_mate_series (NBA, NFL) whose sportsbook odds were
+      read before a key teammate was ruled out (late_mate; Dec 26, her "Yes to all").
     - game winners in picks.practice_only.sports_series (Dec 15, on her yes: over the last 3
       weeks on Bet now, men's college basketball winners won 18 of 50, -5.5c a share, and NBA
       winners 12 of 27, -1.7c).
@@ -459,6 +478,8 @@ def practice_only(row, cfg, shown_at=None):
     if po and row["category"] == "props" and before_game_day(row, po):
         return True
     if po and row["category"] == "props" and form_against(row, po):
+        return True
+    if po and row["category"] == "props" and late_mate(row, po):
         return True
     if row["category"] == "props" and row["side"] == "yes":
         from .close_line import practice_close   # Dec 21 (her "3) yes"): close to average is practice now

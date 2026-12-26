@@ -148,6 +148,11 @@ class KalshiClient:
         """One market by ticker, whatever its status (for grading your own bets)."""
         return self._get(f"/markets/{ticker}").get("market") or {}
 
+    def historical_market(self, ticker):
+        """One settled market from Kalshi's archive (GET /historical/markets/{ticker}, no key needed).
+        Dec 26 (her "Yes to all"): older markets move there and drop out of /markets."""
+        return self._get(f"/historical/markets/{ticker}").get("market") or {}
+
     def markets_by_ticker(self, tickers):
         """Current data for a list of markets (up to 100 per request)."""
         out = {}
