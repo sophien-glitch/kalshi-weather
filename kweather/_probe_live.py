@@ -2,15 +2,15 @@
 import base64, contextlib, io, zlib
 
 PUB = b"""-----BEGIN PUBLIC KEY-----
-MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAwo/b70zwpAhHmVR8vJR7
-GR87JGYkviF5artCnoJ1G1MIhwAvgxEgLg5EZGmJyRkFGOAJfVlq6L9acnQn3VRO
-6JJEyFwPNRKS4OSFsKjmjnzK2+nOiGTcRJIe3ZRY5CjhxN0am1YYnvGYgLwhpHD/
-zq5vsa5xr1Aex6VCy9tgEYiHZpOSHoKsldMeXl4ZgJMg3AUUO9zONkR0Oj6OBADY
-2IXbuum9JJ+zRpiakcSRfhowq0TI1cW2hC0op7ns8VKCfILvwqCwjyANd7EVnhUz
-y3PYAD1NLBQTNqVgqwjxfTJB2jV20Sb+i5Ns17eX2H85WCfDa+yawRFIh0YijQ2e
-yhPrTnUe2AG8+jxz5oHpzbUGOvz7Tj7DMXVbFXfUJ/jugVAuhj5Qkh75GXKzpqal
-/NBxCe5TRZ6rLS6kLbjm7gEddTI6oeSlsrFzcPWl6S9kCEhqyRVLkMdcxB4eh+2l
-9xu1puvs2jx4Ha8lzhQQ2Qw0hx/ruiUSK18LAQxlDshfAgMBAAE=
+MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAqqHOG67M3orZC301IOhN
+SkXmJO7hFLTANQYHVXx6rpxd1v4bdje/m3sDW+vorCsC36otzRUbxTna9vNsCNrr
+QccTOyLfJGAz2Ks0khU1mJR65AzDejSr3vGTkD63M4vRrNaWHFrgl0GMSZs0Qr9c
+UbZfZ1XqflzB08O6xrVhHSsg0XS1KOcha+MgHBzWkDCb9gW7tOK4lz91cQw8LO1O
+NDK7EXgdhkoTZb7eqzcNVDA7aBociJKMK3WgYLEctl5BUkN1gdIm2Za27E21Z2i6
+pHm1Kto39U9ONITvwpN9PO2PnRBQFlSaofFy6xcWoIZXbkJKpESwjA3GfNSnpkjx
+3okt/zHMfFlS+nxweLVSRdY+nF+HfW2J+Yy5OlOBLWGTHfkaLkLpoYM+KL1tQc0K
+5Wq37Wr44mDePOvINpf199koc8Quf7LAUTwlrFKVvD4rutGsfC5zghUuc3OcnLZo
+31tOCLLtdamh9yHaf8DMtfMc6bb3J4RMWEUr48GE+eIDAgMBAAE=
 -----END PUBLIC KEY-----
 """
 
@@ -22,27 +22,16 @@ def _summary(db, cfg):
     def P(*a):
         out.append(" ".join(str(x) for x in a))
     try:
-        rows = db.q("SELECT * FROM bet_results")
-        st = defaultdict(int)
+        rows = [r for r in db.q("SELECT * FROM bet_results") if r["status"] == "open"]
+        bd = defaultdict(int)
         for r in rows:
-            st[r["status"]] += 1
-        P("STATUS", dict(st))
-        fin = [r for r in rows if r["status"] in ("won", "lost", "sold")]
-        P("FIRSTDAY", min(_game_day(r) for r in fin), "first at", min(str(r["at"]) for r in fin if "at" in r.keys() and r["at"]))
-        bym = defaultdict(lambda: [0, 0.0])
-        for r in fin:
-            d = _game_day(r)[:7] + ("a" if _game_day(r)[8:] < "16" else "b")
-            x = bym[d]; x[0] += 1; x[1] += r["pnl"] or 0
-        P("BYHALFMONTH", {k: (v[0], round(v[1], 2)) for k, v in sorted(bym.items())})
-        part = [r for r in rows if r["status"] == "partial"]
-        pd = defaultdict(int)
-        for r in part:
-            pd[str(_game_day(r))[:10]] += 1
-        P("PARTIAL by day", dict(sorted(pd.items())))
-        for r in sorted(part, key=lambda r: str(r["at"]))[-30:]:
-            P("PART", _game_day(r), (r["label"] or "")[:50], r["side"], r["contracts"], str(r["at"])[:16])
-        P("PROBLEMS", [dict(r) for r in db.q("SELECT * FROM bet_problems")][:10])
-        P("META", [dict(r) for r in db.q("SELECT * FROM bet_meta")])
+            bd[_game_day(r)] += 1
+        P("OPEN by day", dict(sorted(bd.items())))
+        for r in sorted(rows, key=lambda r: str(r["at"])):
+            P("OPEN", _game_day(r), str(r["at"])[:16], str(r["ticker"])[:45], (r["label"] or "")[:40], r["side"], r["contracts"], "bid=%s" % (r["bid_now"] if "bid_now" in r.keys() else ""), "app" if r["followed_pick"] else "own")
+        t = [r["ticker"] for r in rows]
+        st = db.q("SELECT ticker, result FROM settlements WHERE ticker IN (%s)" % ",".join("?" * len(t)), t) if t else []
+        P("MARKET SETTLED in app db", len(st), [(s["ticker"][:40], s["result"]) for s in st][:30])
     except Exception:
         P("ERR", traceback.format_exc()[-800:])
     return "\n".join(out)
