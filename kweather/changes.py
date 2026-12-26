@@ -8,6 +8,11 @@ practice test), Fix (something that was wrong), Look (how the page shows things)
 """
 
 CHANGES = [
+    ("2026-12-26", "Test", "NBA and NFL game spreads and totals at Kalshi's real price, from Dec 28: every game, "
+     "1 share on the side the sportsbooks favor, each kind judged on its own, with the picks 5¢ or more "
+     "ahead shown apart. NFL is saved the same way but won't reach 100 this season. Bet now doesn't change."),
+    ("2026-12-26", "New", "Same-game combos: the app saves each leg and its price when it first checks a combo, so "
+     "they can be graded leg by leg after Kalshi stops listing them."),
     ("2026-12-26", "Fix", "Open bets show their sell price again. Since a Dec 26 update the app looked each market "
      "up twice and kept the copy without prices."),
     ("2026-12-26", "Fix", "Bet now shows its cards again when more than 8 picks pass. Since Dec 25 the \"more "

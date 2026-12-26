@@ -441,6 +441,11 @@ def run_props(up, run_id, environ=None):
                 up.problems.append(f"{name} props: sportsbook odds unavailable ({msg})")
                 events = None
             if events is not None:
+                try:   # Dec 26 (her yes): game spreads and totals for the practice test (game_lines.py)
+                    from .game_lines import save_lines
+                    save_lines(up.db, name, events, up.now_iso)
+                except Exception as e:
+                    up.problems.append(f"{name}: game spreads and totals not saved ({str(e)[:80]})")
                 try:   # practice only: Novig's own price for the same props (new_sources.py)
                     from .new_sources import save_novig
                     save_novig(up, name, events)

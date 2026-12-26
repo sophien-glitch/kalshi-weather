@@ -83,6 +83,16 @@ def _et_day(ts):
         return None
 
 
+def save_legs(db, ticker, combo, legs_by_ticker, now_iso):
+    """Saves each leg's market, side and Kalshi bid and ask, once per combo (the first check wins)."""
+    rows = []
+    for leg in combo.get("legs") or []:
+        lm = legs_by_ticker.get(leg.get("market_ticker")) or {}
+        rows.append((ticker, leg.get("market_ticker"), leg.get("side"), lm.get("yes_bid"), lm.get("yes_ask"), now_iso))
+    db.many("INSERT OR IGNORE INTO combo_leg_prices VALUES (?,?,?,?,?,?)", rows)
+    return len(rows)
+
+
 def run_combos(up, run_id):
     cc = up.cfg.get("combos") or {}
     out = {"mine": 0, "scanned": 0, "priced": 0, "same_game": 0, "picks": 0, "markup": None}
@@ -136,6 +146,10 @@ def run_combos(up, run_id):
         up.db.x("INSERT INTO combo_checks VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                 (run_id, up.now_iso, t, 1 if m["_mine"] else 0, p["legs"], p["priced"],
                  1 if p["same_game"] else 0, p["chance"], m["yes_ask"], m["yes_bid"], p["label"]))
+        if p["same_game"] or m["_mine"]:
+            # Dec 26 (her yes): each leg and its price at the first check, so a same-game combo can
+            # still be graded leg by leg after Kalshi stops listing it.
+            save_legs(up.db, t, m, legs_by_ticker, up.now_iso)
         if p["chance"] is None:
             continue
         out["priced"] += 1

@@ -754,3 +754,17 @@ kind_tests:                        # Dec 16, on her yes: one test for each of fo
   nflfav: {enabled: true}          # NFL rushing yards Yes: the player's team's point spread
   otherside: {enabled: true, max_checks: 60}   # props whose last games point the other way: the other side's price
   poly93: {enabled: true}          # NBA props and winners at 93c+ with the fee: Polymarket's chance
+
+# Dec 26 (her "Yes and yes and yes"): NBA and NFL game spreads and totals at Kalshi's real price, a
+# practice test (game_lines.py). Every game: 1 share on the side the sportsbooks favor in Kalshi's main
+# spread and total markets, read within window_hours of the start on lines no older than
+# max_line_age_hours. Picks bar_cents or more ahead after the fee are shown apart. Bet now doesn't change.
+game_lines:
+  enabled: true
+  start: "2026-12-28"
+  window_hours: 3
+  max_line_age_hours: 3.5
+  bar_cents: 5
+  leagues:
+    NBA: {spread_series: KXNBASPREAD, total_series: KXNBATOTAL, sd_spread: 12, sd_total: 18}
+    NFL: {spread_series: KXNFLSPREAD, total_series: KXNFLTOTAL, sd_spread: 13.5, sd_total: 13.5}
