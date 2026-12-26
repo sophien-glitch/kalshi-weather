@@ -1,0 +1,21 @@
+{
+"ev_last": "SELECT e.category,e.city,e.ticker,e.side,e.market_date,MAX(e.evaluated_at) AS evaluated_at,e.prob,e.price,e.fee,e.ev_cents,e.contracts_available,e.flagged,substr(e.skip_reason,1,30) AS skip,e.model_version,e.odds_at FROM evaluations e LEFT JOIN market_starts s ON s.ticker=e.ticker WHERE e.category IN ('props','sports') AND s.start IS NOT NULL AND substr(e.evaluated_at,1,19)<substr(s.start,1,19) GROUP BY e.ticker,e.side",
+"ev_first": "SELECT e.category,e.ticker,e.side,e.market_date,MIN(e.evaluated_at) AS evaluated_at,e.prob,e.price,e.fee,e.ev_cents,e.contracts_available,e.flagged,e.model_version,e.odds_at FROM evaluations e LEFT JOIN market_starts s ON s.ticker=e.ticker WHERE e.category IN ('props','sports') AND e.price IS NOT NULL AND s.start IS NOT NULL AND substr(e.evaluated_at,1,19)<substr(s.start,1,19) GROUP BY e.ticker,e.side",
+"ev_picks": "SELECT e.ticker,e.side,e.evaluated_at,e.prob,e.price,e.fee,e.ev_cents,e.flagged,e.odds_at FROM evaluations e JOIN picks p ON p.ticker=e.ticker AND p.side=e.side",
+"wx_blend": "SELECT * FROM weather_blend",
+"wx_snap": "SELECT run_id,fetched_at,city,series,ticker,market_date,label,strike_type,floor,cap,yes_bid,yes_ask,no_bid,no_ask,yes_ask_size,no_ask_size,volume FROM market_snapshots WHERE category='weather'",
+"sp_snap_last": "SELECT city,series,m.ticker,event_ticker,market_date,label,MAX(fetched_at) AS fetched_at,yes_bid,yes_ask,no_bid,no_ask,yes_ask_size,no_ask_size,volume FROM market_snapshots m JOIN market_starts s ON s.ticker=m.ticker WHERE category='sports' AND substr(fetched_at,1,19)<substr(s.start,1,19) GROUP BY m.ticker",
+"members": "SELECT run_id,MIN(fetched_at) AS fetched_at,city,market_date,ensemble,COUNT(*) n,AVG(high_f) mean,AVG(high_f*high_f)-AVG(high_f)*AVG(high_f) var FROM forecast_members GROUP BY run_id,city,market_date,ensemble",
+"point": "SELECT * FROM point_forecasts",
+"official": "SELECT * FROM official_forecasts",
+"obs": "SELECT * FROM observations",
+"sports_odds": "SELECT * FROM sports_odds",
+"ingame": "SELECT * FROM ingame_snaps",
+"evcount": "SELECT category,substr(evaluated_at,1,10) d,COUNT(*) n,SUM(flagged>0) f,COUNT(DISTINCT ticker) t FROM evaluations GROUP BY 1,2",
+"skips": "SELECT category,CASE WHEN skip_reason LIKE 'expected gain%' THEN 'edge too small' WHEN skip_reason LIKE 'price%' THEN 'price range' WHEN skip_reason LIKE 'only %' THEN 'too few shares' ELSE substr(skip_reason,1,45) END r,COUNT(*) n FROM evaluations GROUP BY 1,2",
+"rawsize": "SELECT source,COUNT(*) n,SUM(LENGTH(body)) b,MIN(fetched_at) a,MAX(fetched_at) z FROM raw_responses GROUP BY source",
+"snapcount": "SELECT category,series,COUNT(*) n,COUNT(DISTINCT ticker) t,MIN(fetched_at) a,MAX(fetched_at) z FROM market_snapshots GROUP BY 1,2",
+"linecount": "SELECT league,stat,COUNT(*) n,COUNT(DISTINCT fetched_at) f,MIN(fetched_at) a,MAX(fetched_at) z FROM props_lines GROUP BY 1,2",
+"combosum": "SELECT same_game,legs,COUNT(*) n,COUNT(DISTINCT ticker) t,AVG(yes_ask/legs_prob) m,MIN(checked_at) a,MAX(checked_at) z FROM combo_checks WHERE legs_prob>0 AND yes_ask>0 AND legs=legs_priced GROUP BY 1,2",
+"injuries": "SELECT * FROM injury_reports"
+}

@@ -9,14 +9,18 @@ permissions:
 jobs:
   audit:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with: {python-version: "3.12"}
-      - uses: actions/cache/restore@v6
+      - if: startsWith(inputs.mode, 'scan') == false
+        uses: actions/cache/restore@v6
         with:
           path: data/weather.db
           key: weather-db-audit-none
           restore-keys: weather-db-
-      - run: python audit_tmp/export.py "${{ inputs.mode }}"
+      - if: startsWith(inputs.mode, 'scan') == false
+        run: python audit_tmp/export.py "${{ inputs.mode }}"
+      - if: startsWith(inputs.mode, 'scan')
+        run: pip install -q requests && python "audit_tmp/${{ inputs.mode }}.py"
