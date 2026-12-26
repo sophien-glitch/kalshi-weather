@@ -143,7 +143,7 @@ class WholePage(unittest.TestCase):
 
     def test_practice_numbers_say_their_span(self):
         r = self.rec
-        self.assertIn("Pretend bets on every pick, 1 share each, after Kalshi's fee. No real money.", r)
+        self.assertIn("A practice bet on every pick, 1 share each at Kalshi's real price, after Kalshi's fee. No real money.", r)
         self.assertIn("Your rule has three parts: 100 or more finished picks, 3 weeks of tracking", r)
         self.assertIn("Most kinds count only their last 3 weeks of picks", r)
         for m in re.finditer(r"<div class='lbl2'>([^<]+)</div>", r):

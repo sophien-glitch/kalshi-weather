@@ -64,7 +64,7 @@ class Catches(unittest.TestCase):
                 "<section id='record'><div class='lbl'>Practice</div>"
                 "<details><summary>Still waiting · 9</summary></details></section></main>")
         p = " | ".join(text_problems(page, TODAY, None, (8, [4, 3, 2])))
-        for want in ("'contract'", "Add 0 more", "fell 0¢", "future: 'Since Dec 30'", "isn't at 1 share",
+        for want in ("'contract'", "Add 0 more", "fell 0¢", "future: 'Since Dec 30'", "isn't at 1 share", "says pretend",
                      "isn't there: 'Old list'", "Still waiting says 8 but its parts add to 9",
                      "Still waiting shows 9"):
             self.assertIn(want, p)

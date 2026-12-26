@@ -198,6 +198,10 @@ def text_problems(html, today=None, practice_open=None, waiting=None):
             problems.append(f"a date in the future: '{m.group(0)}'")
     for m in re.finditer(r"pretend[^.]{0,40}?\b([2-9]|\d{2,}) shares", words):
         problems.append(f"a practice line isn't at 1 share: '{m.group(0)}'")
+    # Dec 26 (her "Let's do all the things you suggest"): practice is graded at Kalshi's real price, so
+    # the page never calls it pretend (her Dec 21 words: no "pretend" vs practice distinction).
+    for m in re.finditer(r"\b[Pp]retend\w*", words):
+        problems.append(f"says pretend; practice is at Kalshi's real price: '{words[max(0, m.start() - 30):m.end() + 30]}'")
     if practice_open is not None:
         m = re.search(r"(\d+) practice-only picks? still to play", words)
         r = re.search(r"Open practice picks · (\d+)", words)
