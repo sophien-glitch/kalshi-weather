@@ -6346,7 +6346,9 @@ function show(g,v){
  document.querySelectorAll('[data-pane^="'+g+':"]').forEach(function(p){p.hidden=p.dataset.pane!==g+':'+v;});
  var any=false;
  document.querySelectorAll('[data-segday="'+g+'"]').forEach(function(d){
-  var box=d.querySelector('[data-pane="'+g+':'+v+'"]'),has=!!(box&&box.querySelector('[data-live]:not([hidden])'));
+  /* Dec 26 (her yes): look in every part of the day for this view. Since Dec 25 the "more passed" note
+     came first, holds no cards, and hid the whole day while the button still said 10. */
+  var has=!!d.querySelector('[data-pane="'+g+':'+v+'"] [data-live]:not([hidden])');
   d.classList.toggle('segoff',!has);if(has&&!d.hidden)any=true;});
  document.querySelectorAll('[data-segnone="'+g+'"]').forEach(function(n){n.hidden=n.dataset.v!==v||any;});
 }
