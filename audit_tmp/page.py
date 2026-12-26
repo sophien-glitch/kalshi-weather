@@ -11,7 +11,7 @@ with contextlib.redirect_stdout(log), contextlib.redirect_stderr(log):
         from kweather.digest import write_digest
         from kweather.http import Http
         from kweather.kinds import same_market
-        from kweather.sources.kalshi import Kalshi, parse_market
+        from kweather.sources.kalshi import KalshiClient as Kalshi, parse_market
         from kweather.storage import DB
         import kweather.sources.kalshi as K
         db, cfg = DB("data/weather.db"), load_config()
