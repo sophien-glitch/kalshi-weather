@@ -8,6 +8,8 @@ practice test), Fix (something that was wrong), Look (how the page shows things)
 """
 
 CHANGES = [
+    ("2026-12-26", "Fix", "Bet now shows its cards again when more than 8 picks pass. Since Dec 25 the \"more "
+     "passed\" note above the list hid the whole day, so the button said 10 and the list said nothing to bet."),
     ("2026-12-26", "Rule", "An NBA or NFL No pick whose sportsbook odds were read before a key teammate was ruled "
      "out moves to Skipped and practice, with the teammate's name. It comes back after the next odds read if "
      "it still passes."),
