@@ -1,4 +1,5 @@
-"""Optional: reads your own Kalshi fills, settlements and waiting orders with a view-only API key.
+"""Optional: reads your own Kalshi fills (recent and archived), settlements and waiting orders with a
+view-only API key.
 
 Read-only by design:
 - The only HTTP method in this file is GET. There is no POST, PUT or DELETE.
@@ -24,7 +25,7 @@ from urllib.parse import urlparse
 
 from ..http import HttpError
 
-ALLOWED_PATHS = ("/portfolio/fills", "/portfolio/settlements", "/portfolio/orders")
+ALLOWED_PATHS = ("/portfolio/fills", "/portfolio/settlements", "/portfolio/orders", "/historical/fills")
 KEY_ID_ENV = "KALSHI_API_KEY_ID"
 KEY_ENV = "KALSHI_PRIVATE_KEY"
 KEY_FILE_ENV = "KALSHI_PRIVATE_KEY_FILE"
@@ -120,6 +121,11 @@ class KalshiAccount:
 
     def fills(self, min_ts):
         return self._paged("/portfolio/fills", "fills", min_ts)
+
+    def historical_fills(self, min_ts):
+        """Your older fills, which Kalshi moves out of /portfolio/fills into its archive (Dec 26, her
+        "Yes to all": 71 of her Nov 3 bets dropped out of the live lists). Read only."""
+        return self._paged("/historical/fills", "fills", min_ts)
 
     def settlements(self, min_ts):
         return self._paged("/portfolio/settlements", "settlements", min_ts)

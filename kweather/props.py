@@ -43,6 +43,13 @@ SPREAD_K = {"points": 1.45, "rebounds": 1.05, "assists": 1.0, "threes": 0.95,
             "passing_yards": 4.2, "rushing_yards": 3.9, "receiving_yards": 4.0, "receptions": 0.95}
 
 
+
+def late_words(names):
+    """'News after these odds were read: Chase Brown is out' (closing.late_mate reads it back)."""
+    names = list(names)[:3]
+    who = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+    return f"News after these odds were read: {who} {'is' if len(names) == 1 else 'are'} out"
+
 def estimate_over(line, p_over, floor, k):
     """The chance of going over `floor`, stretched from a book's chance of going
     over `line`, treating the player's total as a bell curve around the player's
@@ -625,7 +632,7 @@ def run_props(up, run_id, environ=None):
                     m2 = dict(m, label=label, no_ask_size=m.get("yes_bid_size"), starts_at=start_s)
                     src = (f"{nbooks} sportsbooks" if nbooks else "the sportsbooks' consensus line")
                     if kind == "recent":
-                        how = "No sportsbook lists this player. Leaning on recent games and Kalshi's own price"
+                        how = "No sportsbook line close to this one yet. Leaning on recent games and Kalshi's own price"
                     elif estimated:
                         how = (f"Estimated from the sportsbooks' line of {line:g} {words} (no book has {over}+ "
                                "exactly, so this is a rougher guess)")
@@ -700,6 +707,13 @@ def run_props(up, run_id, environ=None):
                             # Books already know about tonight's game, and it cuts against this side.
                             e.update(flagged=0, reason=None,
                                      skip_reason=f"tonight's game works against it; needs {bar + ctx_extra:g}¢")
+                        late = (info.late_mates_out(who, stat_key, lines_read)
+                                if (info and kind != "recent" and e["side"] == "no" and e["flagged"] == 1) else [])
+                        if late:
+                            # Dec 26 (her "Yes to all"): a key teammate ruled out after these odds were read.
+                            # Practice only (closing.late_mate) until the next odds read.
+                            e["reason"] = (e.get("reason") or "") + f" {late_words(late)}."
+                            c["late_mate"] = c.get("late_mate", 0) + 1
                         if mates and e["side"] == "no" and e["flagged"] == 1 and e["ev_cents"] < bar + tm_extra:
                             # An under with a key teammate out needs a bigger cushion.
                             e.update(flagged=0, reason=None,

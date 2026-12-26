@@ -356,6 +356,8 @@ _DROP_PHRASES = {
     "pricey": ("its price is now {c}¢ or more with the fee", "their price is now {c}¢ or more with the fee"),
     "coin": ("its No price is now 40 to 60¢", "their No price is now 40 to 60¢"),
     "form": ("the player's latest games now point the other way", "the players' latest games now point the other way"),
+    "mate": ("a key teammate was ruled out after its odds were read",
+             "a key teammate was ruled out after their odds were read"),
     "kind": ("its kind is practice only now", "their kind is practice only now"),
 }
 
@@ -380,6 +382,13 @@ def practice_drop(p, cfg):
             return ("coin", "Dropped off: No price now 40 to 60¢, a practice-only range",
                     "A No priced 40 to 60¢ is practice only, because those have lost in practice. It comes back to "
                     "Bet now if the price moves out of that range.")
+        mate = closing.late_mate(p, po) if p["category"] == "props" else ""
+        if mate:
+            # Dec 26 (her "Yes to all"): the coordinator's wording for Samaje Perine and Chase Brown.
+            verb = "were" if " and " in mate else "was"
+            return ("mate", f"Dropped off: {mate} {verb} ruled out after these odds were read",
+                    f"{mate} {verb} ruled out after these odds were read. Back after the next odds read if it "
+                    "still passes.")
         if p["category"] == "props" and closing.form_against(p, po):
             return ("form", "Dropped off: the player's latest games now point the other way",
                     "The player's latest games now point against this pick, and picks like that are practice "
@@ -2187,6 +2196,10 @@ def _coin_flip_note(cfg):
     if po.get("game_day_series"):
         leagues = " and ".join(x[2:] if x.startswith("KX") else x for x in po["game_day_series"])
         bits.append(f"{leagues} props before game day (they come back on game day)")
+    if po.get("late_mate_series"):
+        leagues = " and ".join(x[2:] if x.startswith("KX") else x for x in po["late_mate_series"])
+        bits.append(f"{leagues} No props whose sportsbook odds were read before a key teammate was ruled out "
+                    "(they come back after the next odds read)")
     if po.get("form_against_points") is not None:
         bits.append(f"player props whose last games point the other way (hit rate {float(po['form_against_points']):g}+ "
                     "points below the price)")
