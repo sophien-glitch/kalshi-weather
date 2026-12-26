@@ -136,6 +136,10 @@ CREATE TABLE IF NOT EXISTS injury_reports (
   fetched_at TEXT, league TEXT, source TEXT, posted TEXT, norm TEXT, player TEXT, team_name TEXT,
   status TEXT, note TEXT
 );
+CREATE TABLE IF NOT EXISTS combo_leg_prices (
+  ticker TEXT, leg_ticker TEXT, side TEXT, leg_bid REAL, leg_ask REAL, checked_at TEXT,
+  PRIMARY KEY (ticker, leg_ticker)
+);
 CREATE TABLE IF NOT EXISTS combo_checks (
   run_id INTEGER, checked_at TEXT, ticker TEXT, mine INTEGER, legs INTEGER, legs_priced INTEGER,
   same_game INTEGER, legs_prob REAL, yes_ask REAL, yes_bid REAL, label TEXT

@@ -314,7 +314,13 @@ def gather(db, cfg):
     except Exception as e:
         print(f"  note: combo test skipped: {type(e).__name__}")
         combot = {}
-    return {"kindt": kindt, "splitt": splitt, "combot": combot, "closing": closing_grade, "waitp": waitp, "hourlyp": hourlyp, "hourly_live": hourly_live, "wxp": wxp, "newsrc": newsrc, "safer": safer, "sure5": sure5, "paused": paused, "proven": proven, "cut": cut, "cut_back": cut_back, "pinnacle": pin, "poly": poly, "ingame": ingame, "ingame_fav": ingame_fav, "ingame_half": ingame_half, "college_form": college_form, "reb_yes": reb_yes, "threes_one": threes_one, "startk": startk, "close": close, "closek": closek, "homeaway": homeaway, "early_late": early_late, "likely_winners": lwin, "sure_things": sure, "orders": orders, "unfilled": unfilled, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
+    try:
+        from . import game_lines as _gls
+        glines = _gls.stats(db, cfg) if _gls.settings(cfg).get("enabled") else {}
+    except Exception as e:
+        print(f"  note: spreads and totals test skipped: {type(e).__name__}")
+        glines = {}
+    return {"glines": glines, "kindt": kindt, "splitt": splitt, "combot": combot, "closing": closing_grade, "waitp": waitp, "hourlyp": hourlyp, "hourly_live": hourly_live, "wxp": wxp, "newsrc": newsrc, "safer": safer, "sure5": sure5, "paused": paused, "proven": proven, "cut": cut, "cut_back": cut_back, "pinnacle": pin, "poly": poly, "ingame": ingame, "ingame_fav": ingame_fav, "ingame_half": ingame_half, "college_form": college_form, "reb_yes": reb_yes, "threes_one": threes_one, "startk": startk, "close": close, "closek": closek, "homeaway": homeaway, "early_late": early_late, "likely_winners": lwin, "sure_things": sure, "orders": orders, "unfilled": unfilled, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
             "results": results, "totals": totals, "open": open_n, "calibration": calibration(db),
             "bets": bets, "by_cat": by_cat, "by_kind": by_kind, "yes_props": yes_props, "kind_rows": kind_rows, "by_band": by_band, "my_combos": my_combos, "odds_meta": odds_meta,
             "closest": closest, "mine": mine, "waiting": waiting, "earlier": earlier, "starts": starts,
@@ -2211,6 +2217,8 @@ def _coin_flip_note(cfg):
         leagues = " and ".join(s[2:] if s.startswith("KX") else s for s in po["odds_series"])
         bits.append(f"{leagues} props while their sportsbook odds are more than {hrs:g} hours old "
                     "(they come back after the next odds read)")
+    if (cfg.get("game_lines") or {}).get("enabled"):
+        bits.append("game spreads and totals (a test)")
     if not bits:
         return ""
     return ("<b>Not shown</b>: " + "; ".join(bits) + ". These are practice only, still graded on Record. ")
@@ -3907,6 +3915,74 @@ def render_combo_test(g, cfg):
     return "".join(out)
 
 
+GL_NAMES = {"NBA": "NBA game spreads and totals at Kalshi's real price", "NFL": "NFL game spreads and totals"}
+
+
+def _gl_rows(x, kind_name):
+    """A kind's row and, inside it, the picks 5c or more ahead (the ones Bet now would use)."""
+    out = []
+    for label, y, sub in ((kind_name, x, ""), ("5¢ or more ahead", x.get("big") or {}, "the ones Bet now would use")):
+        n = int(y.get("n") or 0)
+        txt = (f"won {y['won']:,} of {n:,}" if n else "none finished yet") + (
+            f" · {x['open']} waiting" if y is x and x.get("open") else "") + (f" · {sub}" if sub else "")
+        right = (f"<span class='prr'>{_prac_money(y.get('pnl'))}</span>" if n else "")
+        out.append(f"<div class='vrow'><span class='prm'><span class='prt'>{E(label)}</span>"
+                   f"<span class='prsub'>{E(txt)}</span></span>{right}</div>")
+    return out
+
+
+def _render_game_lines(g, league):
+    d = g.get("glines") or {}
+    x = d.get(league)
+    if not x:
+        return ""
+    rows = [("Counts", "Every game: the side the sportsbooks favor, 1 share at Kalshi's price, after fees"),
+            ("Odds", "Sportsbook game lines from SportsGameOdds, in the same read as player odds")]
+    if league == "NFL":
+        rows.append(("Verdict", "Under 100 before the season ends, so none this season"))
+    else:
+        rows.append(("Verdict", "Each kind at 100 finished picks and 3 weeks"))
+    out = [f"<div class='lbl'>{E(GL_NAMES[league])}, practice only</div><div class='card'>",
+           "<div class='list'>" + "".join(f"<div class='vrow'><span class='prm'><span class='prsub'>{E(k)}</span>"
+                                          f"<span class='prt'>{E(v)}</span></span></div>" for k, v in rows) + "</div>",
+           "<div class='list'>"]
+    for kind, word in (("spread", "spreads"), ("total", "totals")):
+        out += _gl_rows(x.get(kind) or {}, f"{league} {word}")
+    out.append("</div></div>")
+    return "".join(out)
+
+
+def render_game_lines_nba(g, cfg):
+    """Record (Dec 26, her yes): NBA spreads and totals on every game at Kalshi's real price."""
+    return _render_game_lines(g, "NBA")
+
+
+def render_game_lines_nfl(g, cfg):
+    """Record (Dec 26, her yes): NFL saved the same way, shown on its own (no verdict this season)."""
+    return _render_game_lines(g, "NFL")
+
+
+def _game_lines_headline(g, league):
+    d = g.get("glines") or {}
+    x = d.get(league) or {}
+    n = sum(int((x.get(k) or {}).get("n") or 0) for k in ("spread", "total"))
+    if not n:
+        st = d.get("_start")
+        try:
+            day = date.fromisoformat(str(st))
+            if day > _today(g):
+                return f"Starts {day.strftime('%b %-d')}"
+        except (TypeError, ValueError, KeyError):
+            pass
+        return "Saving · none finished yet"
+    pnl = sum(float((x.get(k) or {}).get("pnl") or 0) for k in ("spread", "total"))
+    won = sum(int((x.get(k) or {}).get("won") or 0) for k in ("spread", "total"))
+    return f"{n:,} finished · won {won:,} · {_money_word(pnl)} at 1 share"
+
+
+TEST_PILLS = {"gamelinesnfl": "Saving results"}
+
+
 def render_kind_tests_practice(g, cfg):
     """Record (Dec 16, on her yes): one test for each of four practice kinds, each splitting that
     kind's picks by what it saw, with each pick's practice result at 1 share after Kalshi's fee."""
@@ -4054,6 +4130,8 @@ def _practice_headline(name, g):
     """One plain line for a practice test's folded row: how it's doing in money after fees."""
     if name in ("depth", "books"):
         return _split_headline(g, name)
+    if name in ("gamelines", "gamelinesnfl"):
+        return _game_lines_headline(g, "NFL" if name == "gamelinesnfl" else "NBA")
     if name == "combos":
         a = (g.get("combot") or {}).get("all") or {}
         if not a.get("n"):
@@ -4161,7 +4239,7 @@ def _practice_headline(name, g):
     return f"{n:,} finished · {_money_word(pnl)}"
 
 
-def _fold_practice(html, line, due=None, past=None):
+def _fold_practice(html, line, due=None, past=None, tag=None):
     """A practice card folded to one row: its name, its verdict date and a one-line headline; tap to open.
     Dec 22: once the date has passed, the pill says the verdict ("Verdict: stays cut")."""
     import re as _re
@@ -4171,7 +4249,7 @@ def _fold_practice(html, line, due=None, past=None):
     if past:
         pill = f" <i class='vdue'>Verdict: {E(past[0].lower())}</i>"
     else:
-        pill = f" <i class='vdue'>Verdict {E(due)}</i>" if due else ""
+        pill = f" <i class='vdue'>Verdict {E(due)}</i>" if due else (f" <i class='vdue'>{E(tag)}</i>" if tag else "")
     # Dec 17 (her yes to "How it's measured"): results first; the method text moves under its own
     # heading at the end of the card. Not a fold of its own, since a fold inside this fold is the
     # kind of nesting she dislikes.
@@ -5019,7 +5097,8 @@ def _test_cards():
             ("ingamefav", render_ingame_fav_practice), ("rebyes", render_reb_yes_practice), ("threes1", render_threes_one_practice),
             ("halves", render_ingame_half_practice), ("form", render_college_form_practice), ("newsrc", render_new_sources_practice),
             ("kindt", render_kind_tests_practice), ("depth", render_depth_practice), ("books", render_books_practice),
-            ("combos", render_combo_test))
+            ("combos", render_combo_test), ("gamelines", render_game_lines_nba),
+            ("gamelinesnfl", render_game_lines_nfl))
 
 
 def render_reflect(g, cfg, today):
@@ -5238,7 +5317,7 @@ def render_practice(g, cfg):
                 past = _past_verdict(name, g)
             except Exception:
                 past = None
-            tests.append((_month_day_key(due), _fold_practice(html, line, due, past)))
+            tests.append((_month_day_key(due), _fold_practice(html, line, due, past, TEST_PILLS.get(name))))
     tests.sort(key=lambda x: x[0])
     exp = [render_longshot(g), render_tennis(g), render_tennis_gaps(g)]
     out.append(f"<div class='lbl'>Ideas being tested</div><p class='sub'>Each tries an idea at 1 share, Kalshi's real "

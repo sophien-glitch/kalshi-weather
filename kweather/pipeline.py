@@ -612,6 +612,13 @@ class Updater:
             self.problems.append(f"Combo test: couldn't check results ({e})")
         self.tick("Combo test")
         try:
+            # Dec 26 (her "Yes and yes and yes"): NBA and NFL spreads and totals at Kalshi's real price.
+            from . import game_lines
+            self.counts["_game_lines"] = game_lines.run(self, run_id)
+        except Exception as e:
+            self.problems.append(f"Spreads and totals test: skipped ({str(e)[:120]})")
+        self.tick("Spreads and totals test")
+        try:
             self.prune_raw()
         except Exception as e:
             self.problems.append(f"Couldn't clear old raw replies ({e})")
