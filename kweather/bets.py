@@ -453,6 +453,7 @@ def account_bets(account, res, cities, now_utc, days):
         else:
             status, n = ("won" if (r >= 0.5) == (side == "yes") else "lost"), abs(held)
         row = _account_row(t, side, side_price(g, side), n, g["fee"], status, pnl, res, cities, day)
+        row["_final"] = True   # Kalshi listed its payout: the market is settled
         if status == "sold":
             row["sold_price"] = exit_price(g, side)
         elif result not in ("yes", "no") and not row.get("city"):
@@ -466,6 +467,20 @@ def account_bets(account, res, cities, now_utc, days):
             continue
         if g["first"] and g["first"].timestamp() < since and abs(g["net"]) <= 0.005:
             continue  # closed out before the window
+        r = _market_result(res, t) if abs(g["net"]) > 0.005 else None
+        if r is not None:
+            # Dec 26 (her yes): Kalshi's settlement list stopped including some older payouts
+            # (22 bets from Nov 3 to 4) while their trades were still listed, so they read as
+            # open and left the totals. When the market itself has settled, grade it the same
+            # way a listed settlement is graded.
+            held = g["net"]
+            side = "yes" if held > 0 else "no"
+            row = _account_row(t, side, side_price(g, side), abs(held), g["fee"],
+                               "won" if (r >= 0.5) == (side == "yes") else "lost",
+                               g["cash"] - g["fee"] + held * r, res, cities, g["last"])
+            row["_final"] = True
+            out.append(row)
+            continue
         if abs(g["net"]) > 0.005:
             side = "yes" if g["net"] > 0 else "no"
             out.append(_account_row(t, side, side_price(g, side), abs(g["net"]), g["fee"], "open",
@@ -482,6 +497,52 @@ def account_bets(account, res, cities, now_utc, days):
 
 
 SET_PRICE = "set "   # settled_value prefix for a bet Kalshi paid out at a set price
+
+
+def _market_result(res, ticker):
+    """1.0 or 0.0 when the market itself has settled Yes or No (the app's saved copy, or Kalshi's
+    market page), else None. Used for a bet whose payout Kalshi's settlement list no longer shows."""
+    if not TICKER_RE.match(ticker or ""):
+        return None
+    try:
+        m = res.market(ticker)
+    except Exception:
+        return None
+    result = (m or {}).get("result")
+    return 1.0 if result == "yes" else 0.0 if result == "no" else None
+
+
+def keep_settled(db, out, now_iso):
+    """Dec 26 (her yes): a bet keeps its result once it has settled. Every settled bet is saved in
+    bet_kept; on later reads, a saved bet that Kalshi no longer lists, or now lists only as open or
+    partial, comes back as it was saved. One row per market, so nothing counts twice."""
+    by = {}
+    for b in out:
+        by[b.get("ticker")] = b
+    for b in out:
+        if b.pop("_final", False) and b.get("status") in ("won", "lost", "sold") and b.get("ticker"):
+            db.x("INSERT OR REPLACE INTO bet_kept (ticker, row_json, kept_at) VALUES (?,?,?)",
+                 (b["ticker"], json.dumps(b), now_iso))
+    back = 0
+    for r in db.q("SELECT ticker, row_json FROM bet_kept"):
+        cur = by.get(r["ticker"])
+        if cur is not None and cur.get("status") not in ("open", "partial"):
+            continue
+        try:
+            row = json.loads(r["row_json"])
+        except ValueError:
+            continue
+        row.pop("_final", None)
+        if cur is not None:
+            out[out.index(cur)] = row
+        else:
+            out.append(row)
+        by[r["ticker"]] = row
+        back += 1
+    db.commit()
+    for i, row in enumerate(out, start=1):
+        row["line"] = i
+    return out, back
 
 
 def set_price(r):
@@ -564,7 +625,9 @@ def grade_bets(db, kalshi, cfg, now_utc, root, bets_path=None, account=None, env
         else:
             try:
                 out = account_bets(account, res, cities, now_utc, int(bc.get("account_days") or 120))
+                out, kept = keep_settled(db, out, now_iso)
                 summary = _store(db, out, problems, now_iso, res, source="account")
+                summary["kept"] = kept
                 try:
                     if hasattr(account, "resting_orders"):
                         summary["waiting_orders"] = save_orders(db, account, kalshi, res, now_iso)

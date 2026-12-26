@@ -8,6 +8,9 @@ practice test), Fix (something that was wrong), Look (how the page shows things)
 """
 
 CHANGES = [
+    ("2026-12-26", "Fix", "A bet keeps its result once it has settled. On Dec 26 Kalshi's account data stopped "
+     "listing the payouts for 22 of your Nov 3 to 4 bets, so they read as open and left your totals. "
+     "They count again, graded by how each market ended."),
     ("2026-12-25", "Rule", "Women's college basketball, college football and NHL winners are judged as one kind: "
      "19 picks between them, so a verdict around March instead of 2027. Record's \"Not enough coming in\" "
      "heading now reads \"Not on pace for a verdict\"."),

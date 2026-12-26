@@ -65,6 +65,9 @@ CREATE TABLE IF NOT EXISTS bet_results (
 );
 CREATE TABLE IF NOT EXISTS bet_problems (id INTEGER PRIMARY KEY, problem TEXT);
 CREATE TABLE IF NOT EXISTS bet_meta (source TEXT, updated_at TEXT);
+-- Dec 26 (her yes): each of your bets once it has settled, so it keeps its result when
+-- Kalshi's account lists stop including older payouts.
+CREATE TABLE IF NOT EXISTS bet_kept (ticker TEXT PRIMARY KEY, row_json TEXT, kept_at TEXT);
 CREATE TABLE IF NOT EXISTS unfilled_orders (
   order_id TEXT, ticker TEXT, title TEXT, side TEXT, price REAL, unfilled REAL, created TEXT, ended TEXT,
   read_at TEXT
