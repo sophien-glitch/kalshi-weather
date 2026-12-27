@@ -11,7 +11,7 @@ CHANGES = [
     ("2026-12-27", "Look", "Picks, How this works: one list of the practice-only kinds, a row each with Record's name "
      "and label, then the rules that count somewhere else. Record's 40 to 60¢ row is now Props bet No at 40 to 60¢."),
     ("2026-12-27", "New", "A tab check on every update: if Picks or Reflect say something different from Record about "
-     "a practice kind, the update isn't published and the last good page stays up."),
+     "a practice-only kind, the update isn't published and the last good page stays up."),
     ("2026-12-27", "Look", "Reflect: what went live today and yesterday, open, and the five days before under their own "
      "heading."),
     ("2026-12-27", "Look", "Clearer wording: thin markets say no shares have traded yet, Skipped names Kalshi's fee and "
