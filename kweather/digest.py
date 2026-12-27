@@ -83,7 +83,7 @@ def gather(db, cfg):
     pick_sql = """SELECT e.*, p.price AS logged_price, p.prob AS logged_prob, p.created_at AS logged_at,
                     p.run_id AS logged_run, p.tier AS tier, w.app_yes, w.market_yes,
                     k.yes_bid AS k_yes_bid, k.yes_ask AS k_yes_ask, k.no_bid AS k_no_bid,
-                    k.no_ask AS k_no_ask, k.volume AS k_volume
+                    k.no_ask AS k_no_ask, k.volume AS k_volume, k.twin_yes_ask AS k_twin_ask
                     FROM evaluations e JOIN picks p ON p.ticker=e.ticker AND p.side=e.side
                     LEFT JOIN weather_blend w ON w.run_id=e.run_id AND w.ticker=e.ticker
                     LEFT JOIN pick_marks k ON k.ticker=e.ticker
@@ -839,7 +839,7 @@ details.prow[data-kb=ahead]::before{background:var(--good)}details.prow[data-kb=
 .prkr{font-size:12px;color:var(--mute)}.prkr.behind{color:var(--warn)}.sortable.bet .prkr,.sortable.skip .prkr{display:none}.prmine{margin-top:3px}.prmine .mine{font-size:12px;padding:1px 8px}
 .prr{display:flex;flex-direction:column;align-items:flex-end;gap:4px;text-align:right;font-weight:400}
 .prr .side{white-space:nowrap}
-.edge{font-size:12px;font-weight:700;color:var(--good);white-space:nowrap}.leavg{flex-basis:100%;font-size:12px;font-weight:400;color:var(--mute)}.lexp{font-size:12px;color:var(--mute);margin:6px 0 0}
+.edge{font-size:12px;font-weight:700;color:var(--good);white-space:nowrap}.leavg{flex-basis:100%;font-size:12px;font-weight:400;color:var(--mute)}.twin{flex-basis:100%;font-size:12px;color:var(--mute)}.twover{color:var(--warn);font-weight:600}.lexp{font-size:12px;color:var(--mute);margin:6px 0 0}
 .pick.stale .edge{color:var(--warn)}.pick.stale .lc{text-decoration:line-through}
 .pbody{padding:2px 0 14px}.pbody .stats{margin-top:10px}
 .flags{display:flex;gap:4px;flex-wrap:wrap;margin-top:3px}.prl3 .flags{display:inline-flex;margin:0 0 0 6px;vertical-align:1px}
@@ -915,7 +915,7 @@ small{font-size:12px}
 .vrow>.prm{display:flex;flex-direction:column;flex:1;min-width:0}.vrow>.prm>.prt{overflow-wrap:normal;word-break:normal}
 .vrow>.ktag,.vrow>.vp,.vrow>.prr{flex:none}.prsub.callw{color:var(--warn)}
 .vrow.kbar{align-items:flex-start}.pbar{display:block;height:8px;border-radius:4px;background:var(--line);margin:8px 0 3px;overflow:hidden}
-.pbar i{display:block;height:100%;border-radius:4px;background:var(--accent)}.brow{display:grid;grid-template-columns:5.8em 1fr auto 1.1em;align-items:center;gap:8px;font-size:12px;margin-top:4px}.brow .pbar{margin:0}.brow .bl{color:var(--mute)}.brow .bv{font-variant-numeric:tabular-nums;white-space:nowrap}.brow .bf{grid-column:2/4;font-weight:600}.ck{text-align:center;font-weight:700}.ckm{color:var(--ink)}.prsub.pace{color:var(--mute);margin-top:6px}.klegend{font-size:12px;color:var(--mute);margin:2px 0 8px}.klegend .ck{margin-left:6px}.brow .ck,.brow .bf{font-size:12px}.khead{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}.khead>.ktag{flex:none}.ghead{font-size:15px;font-weight:650;margin:18px 0 2px}.ghead+.sub{margin-top:0}
+.pbar i{display:block;height:100%;border-radius:4px;background:var(--accent)}span.brow{display:grid;grid-template-columns:5.8em 1fr auto 1.1em;align-items:center;gap:8px;font-size:12px;margin-top:4px}.brow .pbar{margin:0}.brow .bl{color:var(--mute)}.brow .bv{font-variant-numeric:tabular-nums;white-space:nowrap}.brow .bf{grid-column:2/4;font-weight:600}.ck{text-align:center;font-weight:700}.ckm{color:var(--ink)}.prsub.pace{color:var(--mute);margin-top:6px}.klegend{font-size:12px;color:var(--mute);margin:2px 0 8px}.klegend .ck{margin-left:6px}.brow .ck,.brow .bf{font-size:12px}.khead{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}.khead>.ktag{flex:none}.ghead{font-size:15px;font-weight:650;margin:18px 0 2px}.ghead+.sub{margin-top:0}
 .prsub.won{color:var(--good);font-weight:600}.prsub.lost{color:var(--bad);font-weight:600}
 .kkeys{display:flex;flex-direction:column;gap:6px;margin:4px 0 14px}.kkey{display:flex;gap:10px;align-items:baseline;font-size:12px;color:var(--mute)}
 .kkey .ktag{flex:none;min-width:112px}
@@ -974,6 +974,7 @@ details.brow .prsub{font-size:12px}
 .vtab td{text-align:right;width:31%}.vtab td b{display:block;font-size:18px;font-weight:700}
 .vtab td small{display:block;font-size:12px;color:var(--mute)}
 .vtab tr.vsum th,.vtab tr.vsum td{border-bottom:0;padding-top:11px}.vtab tr.vsum td b{font-size:18px}
+.vtab tr.vsub th{padding-left:14px;font-size:12px}.vtab tr.vsub th small{display:block;font-weight:400;color:var(--mute);font-size:12px}.vtab tr.vsub td b{font-size:15px}
 .rwhy{display:block;font-size:12px;font-weight:650;color:var(--warn);margin-bottom:2px}.rflag .prsub+.prsub{margin-top:2px}
 .fsum .tcount{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}
 .fsum .tcount b{display:block;font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
@@ -1068,13 +1069,36 @@ def _bet_left(r, extra=""):
             f"<div class='muted'>{E(_paid(r))}{' · ' if _paid(r) and extra else ''}{extra}</div></div>")
 
 
+def _bought_words(r):
+    """Dec 27 (audit fix 3): 'Bought Dec 26, 4:58 PM ET, 28 min after the start', or '' when the
+    time isn't known. The start part is left out when the game's start isn't known."""
+    at = dict(r).get("bought_at")
+    if not at:
+        return ""
+    try:
+        t = datetime.fromisoformat(str(at)).astimezone(EASTERN)
+    except ValueError:
+        return ""
+    out = f"Bought {t.strftime('%b')} {t.day}, {t.strftime('%I:%M %p').lstrip('0')} ET"
+    try:
+        st = closing.game_start(r["ticker"])
+    except Exception:
+        st = None
+    if st:
+        mins = round((t - st).total_seconds() / 60)
+        h, m = divmod(abs(mins), 60)
+        span = (f"{h} hr {m} min" if h and m else f"{h} hr" if h else f"{m} min")
+        out += f", {span} {'after' if mins > 0 else 'before'} the start" if mins else ", at the start"
+    return out
+
+
 def _finished_row(r):
     from .bets import set_price
     st, pnl = r["status"], r["pnl"] or 0
     paid = set_price(r)
     if paid is not None and st in ("won", "lost"):
         # Dec 24 (her yes): Kalshi paid it out at a set price, so it's neither a win nor a loss.
-        return (f"<div class='betrow'>{_bet_left(r, E(_when(r)))}<div class='br'>"
+        return (f"<div class='betrow'>{_bet_left(r, E(_bought_words(r) or _when(r)))}<div class='br'>"
                 f"<b class='{'won' if pnl >= 0 else 'lost'}'>{_money(pnl)}</b><br>"
                 f"<span class='pill psold'>Set price</span>"
                 f"<div class='muted'>Paid out {round(paid * 100)}¢</div></div></div>")
@@ -1093,7 +1117,7 @@ def _finished_row(r):
     val = ""
     if st in ("won", "lost") and r["city"] and r["settled_value"]:
         val = f"<div class='muted'>High was {E(_deg(r['settled_value']))}</div>"
-    return (f"<div class='betrow'>{_bet_left(r, E(_when(r)))}<div class='br'>"
+    return (f"<div class='betrow'>{_bet_left(r, E(_bought_words(r) or _when(r)))}<div class='br'>"
             f"<b class='{'won' if pnl >= 0 else 'lost'}'>{_money(pnl)}</b><br>"
             f"<span class='pill {pill}'>{E(word)}</span>{val}</div></div>")
 
@@ -1514,7 +1538,7 @@ def _open_row(r, adv, dates=None, today=None):
     who = "From app pick" if r["followed_pick"] else "Your own"
     if r["status"] == "waiting":
         who += " · order waiting to fill"
-    when = 'Last traded ' + E(_when(r)) if _when(r) else ''
+    when = E(_bought_words(r)) or ('Last traded ' + E(_when(r)) if _when(r) else '')
     facts = [f"<div><b>{E(_paid(r).replace('Paid ', '')) or '–'}</b><span>You paid</span></div>",
              f"<div><b class='ls'>{now}</b><span class='lgain'>{gain or 'now'}</span></div>"]
     if be is not None and a.get("decided") != "won":
@@ -2490,6 +2514,21 @@ def started_hold(cfg):
     return [int(pc.get("started_keep_minutes", 30)), int(pc.get("started_keep_cents", 3))]
 
 
+def _twin_words(p, side, limit):
+    """Dec 27 (audit fix 2, her yes): Kalshi sells each player bet in two versions, standard and
+    injury-protected. Yes picks show both prices; the protected one is flagged when it costs more
+    than the pay-up-to limit. No picks stay as they are (the protected No pays less on an early exit)."""
+    keys = p.keys() if hasattr(p, "keys") else []
+    tw = p["k_twin_ask"] if "k_twin_ask" in keys else None
+    if side != "yes" or tw is None or not (0 < tw < 1) or limit is None:
+        return ""
+    tc = round(tw * 100)
+    prot = (f"<b class='twover'>Injury-protected {tc}¢, over your limit</b>" if tc > limit
+            else f"Injury-protected {tc}¢")
+    return (f"<span class='twin' data-twin='{tc}'>Standard <span class='lc'>{_c(p['price'])}</span>"
+            f" · {prot}</span>")
+
+
 def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropped=False, start_ms=None,
                kind=None, game=None, kind_rec=None, audit=None):
     """One pick as a one-line row (kind, what, the app's chance against Kalshi's, side, price
@@ -2562,6 +2601,7 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
                  f" data-thin='{float(oc.get('thin_edge_cents', 5)):g}'>"
                  f"{n} share{'' if n == 1 else 's'}</span><span class='plim'>pay up to {limit}¢</span>")
     prac = kind in ("pick", "small", "likely") and _practice_now(p, cfg)
+    twin_html = _twin_words(p, side, limit if order else None) if not (dropped or prac) else ""
     if prac:
         # Dec 15 (her audit): a practice-only pick (one you hold, or one in Record's practice list)
         # never shows a Buy box or Add more: nothing to buy here.
@@ -2592,6 +2632,7 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
          f"<span class='prl3'><span class='edge le'>{E(action) if action else (why[1] if why else _dropped_words(p['ev_cents'], *_avail_need(p, cfg)) if dropped else _edge_words(p['ev_cents'], p))}</span>"
          + (f"<span class='leavg'>{_avg_words(p['ev_cents'])}</span>" if not (action or dropped) and (p['ev_cents'] or 0) > 0
             else "<span class='leavg' hidden></span>")
+         + twin_html
          + (f"<span class='flags'>{flag_html}</span>" if flag_html else "")
          + drop_html + "<span class='flags fstart' hidden><span class='flag flag-started'></span></span>"
          "<span class='nmore' hidden></span></span>"
@@ -2853,11 +2894,30 @@ def _verdict_card(b, g=None):
          f"<th>Since {E(since)}</th></tr></thead><tbody>"]
     for name, rs in rows:
         h.append(f"<tr><th>{name}</th>{cell(wk(rs))}{cell(rs)}</tr>")
+        if rs is app and app:
+            # Dec 27 (audit fix 6, her yes): the app-picks total stays; two lines under it split
+            # bets bought within 3 cents of the app's price, dearer or cheaper, from the rest.
+            near, far = app_price_split(app)
+            for nm, sub, rs2 in (("At the app's price", "within 3¢", near),
+                                 ("At another price", "more than 3¢ off", far)):
+                h.append(f"<tr class='vsub'><th>{nm}<small>{sub}</small></th>{cell(wk(rs2))}{cell(rs2)}</tr>")
     h.append(f"<tr class='vsum'><th>All your bets</th>{cell(wk(fin))}{cell(fin)}</tr></tbody></table>"
              "<p class='muted'>Real money from your Kalshi account, after Kalshi's fees. Last 7 days counts "
              "bets by the day of their game. Practice numbers further down are 1 share each at Kalshi's real price, "
              "after fees, and say so.</p></div>")
     return "".join(h)
+
+
+def app_price_split(app):
+    """App-pick bets bought within 3 cents of the pick's own price either way, and the rest.
+    A bet with no saved pick price counts as near (it can't be shown to be off)."""
+    near, far = [], []
+    for r in app:
+        ap = dict(r).get("app_price")
+        off = (ap is not None and r["price"] is not None
+               and round(abs(r["price"] - ap) * 100, 6) > 3)
+        (far if off else near).append(r)
+    return near, far
 
 
 def _record_mine(g, cfg):
@@ -3743,8 +3803,6 @@ NEW_SOURCE_CARDS = (
     ("flow", "Kalshi trade flow", "In the hour before the pick showed, were more shares bought on the pick's side?",
      (("with", "Most buying on the pick's side"), ("against", "Most buying on the other side"),
       ("mixed", "Buying split"), ("quiet", "Hardly any trades"))),
-    ("novig", "Novig's price", "Novig, a sports exchange, priced the same player prop (cut removed).",
-     (("higher", "Novig's chance beats Kalshi's price"), ("lower", "Novig's chance the same or lower"))),
     ("nflverse", "NFL usage trend", "The player's share of snaps or targets over their last 3 games against their season.",
      (("with", "Trend points the pick's way"), ("against", "Trend points the other way"),
       ("steady", "No clear trend"), ("none", "No usage data"))),
@@ -3752,7 +3810,7 @@ NEW_SOURCE_CARDS = (
 
 
 def render_new_sources_practice(g, cfg):
-    """Record: the five new outside sources (Dec 15), each splitting the app's own picks by what
+    """Record: the four outside sources (Dec 15; Novig removed Dec 27), each splitting the app's own picks by what
     it said, with each pick's practice result after Kalshi's fee. Practice only."""
     from .new_sources import settings, enabled
     if not enabled(cfg):
@@ -3765,7 +3823,7 @@ def render_new_sources_practice(g, cfg):
         except ValueError:
             return str(s)
     out = ["<div class='lbl'>New sources, practice only</div><div class='card'>",
-           f"<p class='plain'>From {day(st.get('since'))} to about {day(st.get('until'))}, five free outside "
+           f"<p class='plain'>From {day(st.get('since'))} to about {day(st.get('until'))}, four free outside "
            "sources are noted beside the app's own picks. Each splits the picks by what it said, with each pick's "
            "practice result after Kalshi's fee. A source earns a place only if its picks win clearly more over "
            "about 100 finished picks. None of this changes Bet now.</p>"]
@@ -4221,8 +4279,8 @@ def _practice_headline(name, g):
         pnl = 0
     elif name == "newsrc":
         d = g.get("newsrc") or {}
-        n = sum(x.get("n") or 0 for k in ("flow", "novig", "refs", "nflverse") for x in (d.get(k) or {}).values())
-        n_open = sum(x.get("open") or 0 for k in ("flow", "novig", "refs", "nflverse") for x in (d.get(k) or {}).values())
+        n = sum(x.get("n") or 0 for k in ("flow", "refs", "nflverse") for x in (d.get(k) or {}).values())
+        n_open = sum(x.get("open") or 0 for k in ("flow", "refs", "nflverse") for x in (d.get(k) or {}).values())
         if n:
             return f"{_pl(n, 'check')} on finished picks · results due about Jan 5"
         return f"Checking · {n_open} picks noted, none finished yet" if n_open else "Starts with the next picks"

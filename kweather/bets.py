@@ -522,6 +522,10 @@ def account_bets(account, res, cities, now_utc, days):
             out.append(row)
     for i, row in enumerate(out, start=1):
         row["line"] = i
+        # Dec 27 (audit fix 3): when you first bought it, from your earliest fill.
+        g = per.get(row.get("ticker"))
+        if g and g.get("first"):
+            row["bought_at"] = g["first"].isoformat()
     return out
 
 
@@ -769,18 +773,23 @@ def _store(db, out, problems, now_iso, res, source):
     if res.unreachable:
         problems.append(f"Couldn't reach Kalshi to check some bets ({res.unreachable[:120]}); "
                         "they'll be checked on the next run.")
-    picks = {(p["ticker"], p["side"]) for p in db.q("SELECT ticker, side FROM picks")}
+    picks = {}
+    for p in db.q("SELECT ticker, side, price FROM picks ORDER BY created_at"):
+        picks.setdefault((p["ticker"], p["side"]), p["price"])
     db.x("DELETE FROM bet_results")
     for b in out:
-        b["followed_pick"] = 1 if (same_market(b.get("ticker")), b.get("side")) in picks else 0
+        k = (same_market(b.get("ticker")), b.get("side"))
+        b["followed_pick"] = 1 if k in picks else 0
+        b["app_price"] = picks.get(k)
         db.x("""INSERT OR REPLACE INTO bet_results (key, source, line, day, city, label, ticker, side,
                 price, contracts, fees, sold_price, status, pnl, settled_value, followed_pick, note,
-                problem, graded_at, kind, legs, bid_now, title, at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                problem, graded_at, kind, legs, bid_now, title, at, bought_at, app_price)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
              (b["key"], b["source"], b["line"], b.get("day"), b.get("city"), b.get("label"),
               b.get("ticker"), b.get("side"), b.get("price"), b.get("contracts"), b.get("fees"),
               b.get("sold_price"), b["status"], b.get("pnl"), b.get("settled_value"),
               b["followed_pick"], b.get("note"), b.get("problem"), now_iso, b.get("kind"), b.get("legs"),
-              b.get("bid_now"), b.get("title"), b.get("at")))
+              b.get("bid_now"), b.get("title"), b.get("at"), b.get("bought_at"), b.get("app_price")))
     db.x("DELETE FROM bet_problems")
     for p in problems:
         db.x("INSERT INTO bet_problems (problem) VALUES (?)", (p,))

@@ -8,6 +8,16 @@ practice test), Fix (something that was wrong), Look (how the page shows things)
 """
 
 CHANGES = [
+    ("2026-12-27", "New", "A small locked copy of your results (picks, results, your bets and the tests) is saved "
+     "in your GitHub every Monday and kept 90 days, beside the full weekly backup."),
+    ("2026-12-27", "Look", "Record: under App picks you bet, two lines split bets bought within 3¢ of the app's price "
+     "from those bought further off. The App picks total doesn't change."),
+    ("2026-12-27", "Look", "Yes player picks show both of Kalshi's versions, standard and injury-protected, with the "
+     "protected price flagged when it's over your pay-up-to limit. No picks stay as they are."),
+    ("2026-12-27", "Look", "My bets says when you first bought each bet and how long before or after the game "
+     "started."),
+    ("2026-12-27", "Fix", "My bets in Chrome: bet names no longer break one letter to a line."),
+    ("2026-12-27", "Moved", "Novig is no longer read. Since it was added it never saved a single line, so nothing is lost."),
     ("2026-12-27", "Fix", "Waiting-order test: a waiting order no longer pays a fee Kalshi doesn't charge. Kalshi "
      "charges no fee on a posted order for player props, so the test now counts none there."),
     ("2026-12-26", "Test", "NBA and NFL game spreads and totals at Kalshi's real price, from Dec 28: every game, "

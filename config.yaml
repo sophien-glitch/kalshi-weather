@@ -732,7 +732,7 @@ email:
 game_day:
   new_bets_live: true   # Dec 15: a bet placed between updates joins Game day within a minute when its game is on today's list (reads ESPN's scoreboard for today's games each update)
 
-# Practice only (Dec 15 to about Jan 5, on her "Add all 5"): five outside sources noted beside
+# Practice only (Dec 15 to about Jan 5, on her "Add all 5"): four outside sources (Novig removed Dec 27) noted beside
 # the app's own picks, to learn whether any of them points to winners. None changes Bet now.
 # Results show on Record > Behind the scenes > Practice tests "New sources".
 new_sources:
@@ -740,7 +740,6 @@ new_sources:
   since: "2026-12-15"
   until: "2027-01-05"
   flow: {enabled: true, minutes: 60, min_contracts: 10, max_checks: 40}   # Kalshi's public trades in the hour before a pick shows
-  novig: {enabled: true}           # Novig's price, from the props odds reads the app already makes
   refs: {enabled: true, after_et: "09:30", url: "https://official.nba.com/referee-assignments/"}  # crews, private page only
   afd:                             # National Weather Service forecaster notes, by office
     enabled: true

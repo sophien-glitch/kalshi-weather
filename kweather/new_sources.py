@@ -3,8 +3,7 @@ picks, to learn whether any of them picks winners. None of them changes Bet now.
 
 1. Kalshi trade flow: in the hour before a pick first shows up, were more contracts bought on
    the pick's side or the other side? Kalshi's public trade list, free, read only.
-2. Novig: the price Novig (a sports exchange) shows for the same player prop, from the
-   SportsGameOdds reads the app already makes for props. No extra key or cost.
+2. Novig: removed Dec 27 (audit fix): its prices never saved once, so it noted nothing.
 3. NBA referee crews: the crew working each NBA game, from the league's daily assignments page,
    kept for her private page only (the league allows private, non-commercial use) and never
    printed in the public run log.
@@ -48,7 +47,7 @@ CREATE TABLE IF NOT EXISTS nfl_usage (
   tgt_season REAL, tgt_last3 REAL, fetched_day TEXT);
 """
 
-SOURCES = ("flow", "novig", "refs", "nflverse")
+SOURCES = ("flow", "refs", "nflverse")
 _MONTHS = {m: i + 1 for i, m in enumerate("JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split())}
 _TICKER_DAY = re.compile(r"-(\d{2})(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)(\d{2})([A-Z]*)")
 _LABEL_PLAYER = re.compile(r"^(.*?)(?:\s*\([^)]*\))?\s+\d+\+\s")
@@ -170,69 +169,7 @@ def check_flow(up):
     return n
 
 
-# ---------------------------------------------------------------- 2. Novig
-def novig_lines(event, book="novig"):
-    """{(player, sportsbook stat, line): Novig's over chance, cut removed} for one game."""
-    odds = event.get("odds") or {}
-    out = {}
-    for oid, o in odds.items():
-        if o.get("betTypeID") != "ou" or o.get("sideID") != "over" or o.get("periodID") != "game":
-            continue
-        ent = o.get("statEntityID") or o.get("playerID")
-        if not ent or ent in ("all", "home", "away"):
-            continue
-        under = odds.get(o.get("opposingOddID") or oid.replace("-over", "-under")) or {}
-        b = (o.get("byBookmaker") or {}).get(book) or {}
-        u = (under.get("byBookmaker") or {}).get(book) or {}
-        if not b or not u or not b.get("available", True) or not u.get("available", True):
-            continue
-        line, uline = _num(b.get("overUnder")), _num(u.get("overUnder"))
-        po, pu = american_to_prob(b.get("odds")), american_to_prob(u.get("odds"))
-        if line is None or line != uline or not po or not pu:
-            continue
-        who = norm_name(_player_name(event, o.get("playerID") or ent))
-        out[(who, o.get("statID"), line)] = po / (po + pu)
-    return out
-
-
-def save_novig(up, league, events):
-    """Called from the props step with the SportsGameOdds games it just read."""
-    if not enabled(up.cfg, "novig"):
-        return 0
-    setup(up.db)
-    up.db.x("DELETE FROM novig_lines WHERE fetched_at < ?", ((up.now - timedelta(days=2)).isoformat(),))
-    rows = []
-    for ev in events or []:
-        for (who, stat, line), p in novig_lines(ev).items():
-            rows.append((up.now_iso, league, who, stat, line, round(p, 4)))
-    up.db.many("INSERT INTO novig_lines VALUES (?,?,?,?,?,?)", rows)
-    return len(rows)
-
-
-def check_novig(up):
-    rate = float((up.cfg.get("picks") or {}).get("fee_rate", 0.07))
-    since = (up.now - timedelta(hours=20)).isoformat()
-    book = {}
-    for r in up.db.q("SELECT * FROM novig_lines WHERE fetched_at >= ? ORDER BY fetched_at", (since,)):
-        book[(r["player"], r["stat"], r["line"])] = r["p_over"]   # newest wins
-    if not book:
-        return 0
-    ss = _series_stats(up.cfg)
-    n = 0
-    for p in _new_picks(up.db, up.cfg, "novig", ("props",)):
-        key = prop_key(p["ticker"], p["label"], ss)
-        if not key:
-            continue
-        po = book.get((key[0], SGO_STATS.get(key[1], key[1]), key[2]))
-        if po is None:
-            continue
-        chance = po if p["side"] == "yes" else 1 - po
-        price = p["price"] or 0
-        v = "higher" if chance >= price + fee_per_contract(price, 1, rate) else "lower"
-        _note(up.db, "novig", p, up.now_iso, round(chance, 4), v)
-        n += 1
-    return n
-
+# 2. Novig was removed Dec 27 (audit fix, her go-ahead): its prices never saved once.
 
 # ---------------------------------------------------------------- 3. NBA referee crews
 NBA_TEAMS = {
@@ -532,7 +469,7 @@ def run(up):
         return {"ended": until}
     setup(up.db)
     out = {}
-    steps = (("flow", check_flow), ("novig", check_novig), ("refs_read", fetch_refs), ("refs", check_refs),
+    steps = (("flow", check_flow), ("refs_read", fetch_refs), ("refs", check_refs),
              ("afd", fetch_afd), ("nfl_read", fetch_nfl_usage), ("nflverse", check_nfl))
     for name, fn in steps:
         base = name.split("_")[0].replace("nfl", "nflverse") if name.endswith("_read") else name

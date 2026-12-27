@@ -168,8 +168,14 @@ class DB:
         self._add_columns("bet_results", {"bid_now": "REAL"})  # what an open bet sells for right now
         # The market's own question, and when it settled or you last traded it.
         self._add_columns("bet_results", {"title": "TEXT", "at": "TEXT"})
+        # Dec 27 (audit fix 3): when you first bought, kept for good (not the last trade).
+        self._add_columns("bet_results", {"bought_at": "TEXT"})
+        # Dec 27 (audit fix 6): the app pick's own price, to split bets bought near it from the rest.
+        self._add_columns("bet_results", {"app_price": "REAL"})
         self._add_columns("bet_markets", {"title": "TEXT"})
         self._add_columns("pick_marks", {"volume": "REAL"})  # contracts traded so far
+        # Dec 27 (audit fix 2): Kalshi's injury-protected twin of a player bet and its Yes price.
+        self._add_columns("pick_marks", {"twin_ticker": "TEXT", "twin_yes_ask": "REAL"})
         self._add_columns("props_lines", {"alt": "INTEGER"})  # 1 = from a book's other lines, not its main one
         self._add_columns("evaluations", {"odds_at": "TEXT"})  # props: when the sportsbook odds were read
         self._add_columns("picks", {"odds_at": "TEXT"})        # ...for the run that first showed the pick
