@@ -93,6 +93,10 @@ def score_words(r):
             secs = (int(c.split(":")[0]) * 60 + float(c.split(":")[1])) if ":" in c else float(c)
         except ValueError:
             secs = None
+        if secs is not None and "hockey" in (r.get("sport") or "") and pw != "overtime":
+            # ESPN's hockey clock counts up (time played in the period), so turn it into time left.
+            secs = max(0, 20 * 60 - secs)
+            c = f"{int(secs // 60)}:{int(secs % 60):02d}"
         if pw == "overtime" or not c or secs is None:
             out += f", {pw}"
         elif secs == 0:

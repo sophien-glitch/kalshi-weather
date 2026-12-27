@@ -141,6 +141,14 @@ def test_nhl_start_from_espn(tmp_path, monkeypatch):
         assert digest._bought_words({"ticker": during, "bought_at": "2026-12-27T02:45:00+00:00"}) == \
             "Bought Dec 26, 9:45 PM ET, 1 hr 45 min after the start"
         assert digest._score_line({"ticker": during, "bought_at": "2026-12-27T02:45:00+00:00"}) == \
-            "Score then: Jets 2, Panthers 1, 2nd period, 6:12 left"
+            "Score then: Jets 2, Panthers 1, 2nd period, 13:48 left"
     finally:
         digest._SCORES = {}
+
+
+def test_hockey_clock_counts_up():
+    r = {"sport": "hockey/nhl", "home": "Islanders", "away": "Bruins", "home_score": 1, "away_score": 2,
+         "period": 1, "clock": "20:00"}
+    assert bet_scores.score_words(r) == "Score then: Bruins 2, Islanders 1, end of the 1st period"
+    r.update(period=3, clock="18:28")
+    assert bet_scores.score_words(r).endswith("3rd period, 1:32 left")
