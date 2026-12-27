@@ -21,7 +21,7 @@ def cand(rid, day, lo, hi, now):
         s = db.q("SELECT start FROM market_starts WHERE ticker=?", (t,))
         if not s or ts(s[0]["start"]) < now + timedelta(minutes=30) or ts(s[0]["start"]).astimezone(ET).date().isoformat() != day: continue
         if d["yes"]["price"] + d["no"]["price"] - 1 > .031: continue
-        for side in ("yes", "no"):
+        for side in ("yes",):
             o = "no" if side == "yes" else "yes"
             mid = (d[side]["price"] + 1 - d[o]["price"]) / 2
             if lo <= mid <= hi and (d[side]["c"] or 0) >= 20:
