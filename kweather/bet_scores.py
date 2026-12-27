@@ -18,8 +18,17 @@ CREATE TABLE IF NOT EXISTS bet_scores (
   PRIMARY KEY (ticker, bought_at)
 );
 """
+
+
+def _setup(db):
+    db.x(SCHEMA)
+    # Dec 27 (her yes): the game's start from ESPN, for games the app has no start for (NHL).
+    have = {r["name"] for r in db.q("PRAGMA table_info(bet_scores)")}
+    if "game_start" not in have:
+        db.x("ALTER TABLE bet_scores ADD COLUMN game_start TEXT")
 MAX_GAMES = 25        # game summaries read per update, at most
 GAME_HOURS = 5        # a buy this long after the start is after the game
+MAX_BOARDS = 30       # ESPN scoreboards read per update, at most (older bets fill in over a few updates)
 
 
 def _t(s):
@@ -100,7 +109,7 @@ def run(up):
     """Look up the score for bets bought during a game that don't have one yet."""
     from .gameday import GROUPS, _player_team, board_games, find_game, parse_bet
     db = up.db
-    db.x(SCHEMA)
+    _setup(db)
     have = {(r["ticker"], r["bought_at"]) for r in db.q("SELECT ticker, bought_at FROM bet_scores")}
     todo = []
     for r in db.q("SELECT ticker, label, bought_at FROM bet_results WHERE bought_at IS NOT NULL"):
@@ -111,15 +120,20 @@ def run(up):
         if not info:
             continue
         bought, start = _t(at), closing.game_start(tk)
-        if not bought or not start or bought <= start:
-            continue   # bought before the game: no score to show
-        if bought > start + timedelta(hours=GAME_HOURS) or bought > up.now:
+        if not bought or bought > up.now:
             continue
+        if start and bought <= start:
+            continue   # bought before the game: no score to show
+        if start and bought > start + timedelta(hours=GAME_HOURS):
+            continue
+        # No start saved (NHL, Dec 27): find the game on ESPN for its start, then the score.
         todo.append((tk, at, bought, info))
     boards, sums, counts = {}, {}, {"found": 0, "missed": 0, "games": 0}
     for tk, at, bought, info in todo:
         key = (info["sport"], info["date"])
         if key not in boards:
+            if len(boards) >= MAX_BOARDS:
+                continue
             try:
                 params = {"dates": info["date"].strftime("%Y%m%d"), "limit": 400}
                 if GROUPS.get(info["sport"]):
@@ -132,6 +146,15 @@ def run(up):
         pt = _player_team(db, info["league"], info["player"]) if info["kind"] == "prop" else None
         g, _ = find_game(info, boards[key], pt)
         hit = None
+        gstart = _t(g.get("start")) if g else None
+        if g and not closing.game_start(tk) and gstart and bought > up.now - timedelta(days=60):
+            if bought <= gstart or bought > gstart + timedelta(hours=GAME_HOURS):
+                # Bought before (or long after) the game: save its start only, no score.
+                db.x("INSERT OR REPLACE INTO bet_scores (ticker, bought_at, sport, home, away, checked_at, "
+                     "game_start) VALUES (?,?,?,?,?,?,?)",
+                     (tk, at, info["sport"], None, None, up.now_iso, gstart.isoformat()))
+                counts["missed"] += 1
+                continue
         if g:
             if g["id"] not in sums:
                 if counts["games"] >= MAX_GAMES:
@@ -145,10 +168,11 @@ def run(up):
                 continue
             hit = score_at(sums[g["id"]], bought)
         name = lambda side: (g[side].get("short") or g[side].get("name") or g[side].get("abbr")) if g else None
-        db.x("INSERT OR REPLACE INTO bet_scores VALUES (?,?,?,?,?,?,?,?,?,?)",
+        db.x("""INSERT OR REPLACE INTO bet_scores (ticker, bought_at, sport, home, away, home_score,
+                away_score, period, clock, checked_at, game_start) VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
              (tk, at, info["sport"], name("home"), name("away"),
               hit[0] if hit else None, hit[1] if hit else None, hit[2] if hit else None,
-              hit[3] if hit else None, up.now_iso))
+              hit[3] if hit else None, up.now_iso, gstart.isoformat() if gstart else None))
         counts["found" if hit else "missed"] += 1
     db.commit()
     return counts
@@ -157,7 +181,7 @@ def run(up):
 def load(db):
     """{(ticker, bought_at): row} for the page."""
     try:
-        db.x(SCHEMA)
+        _setup(db)
         return {(r["ticker"], r["bought_at"]): r for r in db.q("SELECT * FROM bet_scores")}
     except Exception:
         return {}

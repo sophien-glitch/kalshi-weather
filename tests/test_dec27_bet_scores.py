@@ -94,3 +94,53 @@ def test_run_saves_score_once(tmp_path, monkeypatch):
     assert (r["away"], r["away_score"], r["home"], r["home_score"]) == ("Cavaliers", 59, "Knicks", 47)
     bet_scores.run(up)
     assert calls["sum"] == 1   # looked up once
+
+
+def test_nhl_start_from_espn(tmp_path, monkeypatch):
+    """Dec 27 (her yes): an NHL bet has no saved start, so the app takes the game's start from ESPN.
+    Bought before the start: the start only. Bought during the game: the start and the score."""
+    from kweather import closing, digest
+    from kweather.sources import espn
+    from kweather.storage import DB
+    db = DB(str(tmp_path / "t.db"))
+    before = "KXNHLGAME-26DEC26BOSBUF-BOS"
+    during = "KXNHLGAME-26DEC26WPGFLA-WPG"
+    db.x("INSERT INTO bet_results (key, source, ticker, label, status, bought_at) VALUES (?,?,?,?,?,?)",
+         ("a", "kalshi", before, "Boston", "won", "2026-12-27T00:53:00+00:00"))
+    db.x("INSERT INTO bet_results (key, source, ticker, label, status, bought_at) VALUES (?,?,?,?,?,?)",
+         ("b", "kalshi", during, "Winnipeg", "won", "2026-12-27T02:45:00+00:00"))
+    db.commit()
+    closing.use_db(db)
+
+    def team(abbr, name, short, loc):
+        return {"id": abbr, "abbreviation": abbr, "displayName": name, "shortDisplayName": short, "location": loc}
+    board = {"events": [
+        {"id": "1", "date": "2026-12-27T01:00Z", "competitions": [{"competitors": [
+            {"homeAway": "home", "team": team("BUF", "Buffalo Sabres", "Sabres", "Buffalo")},
+            {"homeAway": "away", "team": team("BOS", "Boston Bruins", "Bruins", "Boston")}]}]},
+        {"id": "2", "date": "2026-12-27T01:00Z", "competitions": [{"competitors": [
+            {"homeAway": "home", "team": team("FLA", "Florida Panthers", "Panthers", "Florida")},
+            {"homeAway": "away", "team": team("WPG", "Winnipeg Jets", "Jets", "Winnipeg")}]}]}]}
+    nhl = {"plays": [
+        {"wallclock": "2026-12-27T01:05:00Z", "homeScore": 0, "awayScore": 0, "period": {"number": 1}, "clock": {"displayValue": "20:00"}},
+        {"wallclock": "2026-12-27T02:40:00Z", "homeScore": 1, "awayScore": 2, "period": {"number": 2}, "clock": {"displayValue": "6:12"}},
+        {"wallclock": "2026-12-27T03:30:00Z", "homeScore": 2, "awayScore": 3, "period": {"number": 3}, "clock": {"displayValue": "0:00"}}]}
+    monkeypatch.setattr(espn, "scoreboard", lambda http, sport, **p: board)
+    monkeypatch.setattr(espn, "summary", lambda http, sport, gid: nhl)
+
+    class Up:
+        pass
+    up = Up()
+    up.db, up.http, up.now, up.now_iso = db, None, _t("2026-12-27T12:00:00Z"), "2026-12-27T12:00:00+00:00"
+    bet_scores.run(up)
+    digest._SCORES = bet_scores.load(db)
+    try:
+        assert digest._bought_words({"ticker": before, "bought_at": "2026-12-27T00:53:00+00:00"}) == \
+            "Bought Dec 26, 7:53 PM ET, 7 min before the start"
+        assert digest._score_line({"ticker": before, "bought_at": "2026-12-27T00:53:00+00:00"}) == ""
+        assert digest._bought_words({"ticker": during, "bought_at": "2026-12-27T02:45:00+00:00"}) == \
+            "Bought Dec 26, 9:45 PM ET, 1 hr 45 min after the start"
+        assert digest._score_line({"ticker": during, "bought_at": "2026-12-27T02:45:00+00:00"}) == \
+            "Score then: Jets 2, Panthers 1, 2nd period, 6:12 left"
+    finally:
+        digest._SCORES = {}
