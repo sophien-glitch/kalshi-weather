@@ -126,6 +126,11 @@ def problems(html):
             # Dec 20: never echo the number; on the live page it can be a count of her bets.
             out.append(("numbers", f"a count of 1,000 or more without a comma, on {tab}"))
             break
+    # Dec 27 (her yes to design fix 4): dollar amounts too, not only counts.
+    for tab, chunk in _sections(html):
+        if re.search(r"\$\d{4,}(?:\.\d\d)?(?!\d)", page_text(chunk)):
+            out.append(("numbers", f"money of $1,000 or more without a comma, on {tab}"))
+            break
     if re.search(r"(?<![\w])-\$\d", words) or re.search(r"\$-\d", words):
         out.append(("numbers", "money with a hyphen instead of a minus sign (−$)"))
     if re.search(r"\$\d+\.\d(?!\d)", words):

@@ -170,6 +170,12 @@ jobs:
           WRANGLER: npx --yes wrangler@4.156.2
           PROJECT: kalshi-weather
         run: |
+          # Dec 27 (her yes): the tab check found Picks or Reflect disagreeing with Record, so the
+          # last good page stays up. The database is still saved; the log names the kinds.
+          if [ -f output/HOLD ]; then
+            echo "::error::Tab check: the tabs disagree, so this update wasn't published. See the Tab check lines above."
+            exit 1
+          fi
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
             echo "::error::Add the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID repository secrets first."
             exit 1

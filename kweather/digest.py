@@ -336,6 +336,15 @@ def gather(db, cfg):
                                     AND category != 'weather' AND market_date >= date('now', '-45 day')""")}
 
 
+def _fee_cents(price):
+    """Kalshi's fee on 1 share at this price, in whole cents (Kalshi rounds it up), or 0."""
+    try:
+        from .fees import fee_per_contract
+        return int(round(fee_per_contract(float(price), 1) * 100))
+    except (TypeError, ValueError):
+        return 0
+
+
 def earlier_status(p, cfg, held=False):
     """(flag, line) for a pick that was shown earlier and isn't on the list now: where it
     stands at Kalshi's latest price, and what to do. held: it's in your Kalshi account."""
@@ -346,7 +355,12 @@ def earlier_status(p, cfg, held=False):
     need = int(cfg["picks"].get("min_contracts_available", 20))
     size = p["contracts_available"] if "contracts_available" in keys else None
     if ev is None or ev <= 0:
-        why = f"The app now gives it {at}, so it no longer beats the price."
+        # Dec 27 (her yes to design fix 3): name Kalshi's fee and the cost with it, so "87% at 86¢"
+        # doesn't read as if it still beats the price.
+        fee_c = _fee_cents(price)
+        why = (f"The app now gives it {at}. With Kalshi's {fee_c}¢ fee that costs {round(price * 100) + fee_c}¢, "
+               "so it no longer beats the price." if price is not None and fee_c
+               else f"The app now gives it {at}, so it no longer beats the price.")
     else:
         why = f"Still slightly ahead: the app gives it {at}, about {ev:.1f}¢ a share after the fee"
         if size is not None and size < need:
@@ -861,6 +875,7 @@ details.prow[data-kb=ahead]::before{background:var(--good)}details.prow[data-kb=
 .pill.loud{font-size:12px;padding:4px 11px}.pill.loud.pwon{background:var(--good);color:var(--card)}
 .pill.loud.ptake{background:var(--warn);color:var(--card)}
 .vrow{display:flex;gap:12px;align-items:center;padding:11px 0;border-bottom:1px solid var(--line)}.vrow:last-child{border-bottom:0}
+.pkinds .vrow{align-items:flex-start;padding:8px 0}.pkn{flex:1;min-width:0;font-size:12px;font-weight:600;color:var(--ink)}.pkl{flex:none;width:40%;font-size:12px;color:var(--mute)}
 .vp{flex:none;font-size:12px;font-weight:700;border-radius:999px;padding:4px 10px;white-space:nowrap}
 .vp-good{background:var(--good);color:var(--card)}.vp-bad{background:var(--bad);color:var(--card)}
 .vp-quiet{border:1px solid var(--line);color:var(--mute)}
@@ -991,7 +1006,7 @@ details.brow .prsub{font-size:12px}
 
 def _money(v):
     v = v or 0
-    return f"{'+' if v >= 0 else '−'}${abs(v):.2f}"
+    return f"{'+' if v >= 0 else '−'}${abs(v):,.2f}"
 
 
 CRYPTO_STARTS = ("KXBTC", "KXETH", "KXSOL", "KXXRP", "KXDOGE", "BTC", "ETH", "INX", "KXINX", "KXNASDAQ")
@@ -1059,7 +1074,7 @@ def _paid(r):
         return ""
     n = r["contracts"]
     cnt = f"{n:.0f}" if abs(n - round(n)) < 0.01 else f"{n:.2f}"
-    return f"Paid ${n * r['price']:.2f} ({cnt} at {_c(r['price'])})"
+    return f"Paid ${n * r['price']:,.2f} ({cnt} at {_c(r['price'])})"
 
 
 _SCORES = {}   # (ticker, bought_at) -> bet_scores row, loaded in gather()
@@ -1177,8 +1192,8 @@ def render_bets(b, cfg, part="all"):
                        + "".join(_finished_row(r) for r in done[:20]) + "</div>")
         else:
             out.append("<div class='card'><p class='muted'>None of your bets finished today yet.</p></div>")
-        out.append("<p class='muted'><a href='#record'>See all your results in Record</a>: every finished bet, "
-                   "this week and all time.</p>")
+        # Dec 27 (her yes to design fix 5): no "See all", same link and place.
+        out.append("<p class='muted'><a href='#record'>Every finished bet is on Record, this week and all time.</a></p>")
         return "".join(out)
     if part == "summary":
         h = []
@@ -1219,7 +1234,7 @@ def render_bets(b, cfg, part="all"):
         if part == "bytype":
             # Dec 16 (her ask: no fold inside a fold): its own section on Record, not inside the list.
             return (render_by_kind(b.get("by_kind") or [])
-                    + f"<p class='muted'>All bets added together come to ${a['staked']:.2f}, counting the same "
+                    + f"<p class='muted'>All bets added together come to ${a['staked']:,.2f}, counting the same "
                     "money again each time you reused it, so it's more than you deposited.</p>")
         if part == "list":
             h = [h[0]]
@@ -1306,7 +1321,7 @@ def render_orders(rows):
          "yet. They fill only if someone takes your price. Change or cancel them in Kalshi.</p><div class='card'>"]
     if buys:
         h.append(f"<p class='plain'><b>{len(buys)} buy order{'s' if len(buys) != 1 else ''}</b> could still "
-                 f"spend <b>${could:.2f}</b> if {'they fill' if len(buys) != 1 else 'it fills'}.</p><table>")
+                 f"spend <b>${could:,.2f}</b> if {'they fill' if len(buys) != 1 else 'it fills'}.</p><table>")
         for g in sorted(buys, key=lambda g: -g["n"]):
             r, side = g["r"], g["r"]["side"].upper()
             lines = [f"Buy {side} at {_c(r['price'])} · {_n(g['left'])} share{'s' if g['left'] != 1 else ''}"]
@@ -1635,7 +1650,7 @@ if('IntersectionObserver' in window){
     el._seenT=0;var r=el.getBoundingClientRect();if(r.bottom>0&&r.top<innerHeight&&el.offsetParent)mark(el);},2000);}
   else if(el._seenT){clearTimeout(el._seenT);el._seenT=0;}});},{threshold:[0,0.5]});
  document.querySelectorAll("[data-pane='picks:now'] [data-live='pick']").forEach(function(el){io.observe(el);});}
-function money(v){return (v>=0?'+':'−')+'$'+Math.abs(v).toFixed(2);}
+function money(v){return (v>=0?'+':'−')+'$'+Math.abs(v).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g,',');}
 var card=document.getElementById('seencard'),dn=document.getElementById('seendata');
 if(!card||!dn)return;
 var D;try{D=JSON.parse(dn.textContent);}catch(e){return;}
@@ -1653,7 +1668,7 @@ var tot=B.pnl+S.pnl,n=B.n+S.n,tb=card.querySelector('.seentot'),sub=card.querySe
 if(!n){if(st.start.slice(0,10)!==new Date().toISOString().slice(0,10))tb.textContent='Nothing finished yet';sub.textContent='Counting since '+since+'. '+(wait?wait+' still waiting to finish. ':'')+'Bet now picks that stay on your screen for 2 seconds count here once their games finish, along with any app pick you bet.';return;}
 card.hidden=false;/* Dec 16: shown only once a pick has finished */
 tb.textContent=money(tot);tb.className='seentot '+(tot>=0?'won':'lost');
-sub.textContent=n+' finished since '+since+' · $'+(B.paid+S.paid).toFixed(2)+' paid · after fees'+(wait?' · '+wait+' waiting':'');
+sub.textContent=n+' finished since '+since+' · $'+(B.paid+S.paid).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g,',')+' paid · after fees'+(wait?' · '+wait+' waiting':'');
 var sp=card.querySelector('.seensplit');sp.hidden=false;
 card.querySelector('.sbn').textContent=B.n;card.querySelector('.ssn').textContent=S.n;
 var bv=card.querySelector('.sbv'),sv=card.querySelector('.ssv');
@@ -1707,7 +1722,7 @@ var live=document.getElementById('live');
 function fee(p,n){n=Math.max(1,Math.round(n||1));var raw=RATE*n*p*(1-p);return Math.ceil(Number((raw*100).toFixed(6)))/100/n;}
 function c(x){return Math.round(x*100)+'¢';}
 function pct(x){return x>=0.995?'99%+':x<0.005?'under 1%':Math.round(x*100)+'%';}
-function money(v){return (v>=0?'+':'−')+'$'+Math.abs(v).toFixed(2);}
+function money(v){return (v>=0?'+':'−')+'$'+Math.abs(v).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g,',');}
 function q(el,s){return el.querySelector(s);}
 function set(el,s,t){el.querySelectorAll(s).forEach(function(e){e.textContent=t;});}
 function note(el,t,bad){var n=q(el,'.livenote');if(!n)return;n.hidden=!t;n.textContent=t||'';n.className='livenote'+(bad?' bad':'');}
@@ -1791,7 +1806,7 @@ function wasLine(el,ask,ev,prob){var w=q(el,'.wasnow'),ln=q(el,'.wasline');if(!w
   if(!w.dataset.orig)w.dataset.orig=w.textContent;
   var mine=ln.dataset.held==='1',t;
   if(ev==null)t='The game is under way, so the app’s number from before the game is out of date.';
-  else if(ev<=0)t='At Kalshi’s '+c(ask)+' now, the app’s '+pct(prob)+' no longer beats the price.';
+  else if(ev<=0){var f1=Math.round(fee(ask,1)*100);t='At Kalshi’s '+c(ask)+' now, the app gives it '+pct(prob)+'. With Kalshi’s '+f1+'¢ fee that costs '+(Math.round(ask*100)+f1)+'¢, so it no longer beats the price.';}
   else{var ec=ev*100;t='At Kalshi’s '+c(ask)+' now it’s about '+(ec>=1?Math.round(ec):ec.toFixed(1))+'¢ ahead after the fee, but it was off the list at the last update. The next update decides if it comes back.';}
   w.textContent=(mine?'You have this. ':'Dropped off the list. ')+t+(mine?' Keeping or selling is up to you.':'');}
 // A pick Kalshi's price has moved past (no longer worth it) moves from Bet now to Skipped,
@@ -2222,56 +2237,6 @@ def _ahead_shares_words(g, cfg):
     return "Today the Ahead kinds are " + "; ".join(f"{n} ({w})" for n, w in ahead) + "."
 
 
-def _coin_flip_note(cfg):
-    """'<b>Not shown</b>: ...' naming the No props kept to practice (closing.practice_only), or ''."""
-    pc = cfg.get("picks") or {}
-    cc = pc.get("coin_flip")
-    po = pc.get("practice_only") or {}
-    bits = []
-    if cc:
-        lo, hi = int(cc.get("low_cents", 40)), int(cc.get("high_cents", 60))
-        bits.append(f"No player props priced {lo} to {hi}¢ (close to coin flips)")
-    series = list(po.get("no_series") or [])
-    if series:
-        bits.append(" and ".join(SERIES_SHARE_NAMES.get(k, k) + " No" for k in series))
-    for k, c in (po.get("no_series_from_cents") or {}).items():
-        bits.append(f"{SERIES_SHARE_NAMES.get(k, k)} No priced {float(c):g}¢ or more")
-    if po.get("morning_before_hour") is not None and po.get("morning_series"):
-        h = int(po["morning_before_hour"])
-        when = "noon" if h == 12 else (f"{h % 12 or 12} {'AM' if h < 12 else 'PM'}")
-        leagues = " and ".join(s[2:] if s.startswith("KX") else s for s in po["morning_series"])
-        if po.get("early_hours") is not None:
-            bits.append(f"{leagues} No props first shown {float(po['early_hours']):g} or more hours before tip-off")
-        else:
-            bits.append(f"{leagues} No props first shown before {when} ET")
-    if po.get("away_series"):
-        bits.append(" and ".join(SERIES_SHARE_NAMES.get(k, k) + " No" for k in po["away_series"])
-                    + " when the player's team is away")
-    if po.get("game_day_series"):
-        leagues = " and ".join(x[2:] if x.startswith("KX") else x for x in po["game_day_series"])
-        bits.append(f"{leagues} props before game day (they come back on game day)")
-    if po.get("late_mate_series"):
-        leagues = " and ".join(x[2:] if x.startswith("KX") else x for x in po["late_mate_series"])
-        bits.append(f"{leagues} No props whose sportsbook odds were read before a key teammate was ruled out "
-                    "(they come back after the next odds read)")
-    if po.get("form_against_points") is not None:
-        bits.append(f"player props whose last games point the other way (hit rate {float(po['form_against_points']):g}+ "
-                    "points below the price)")
-    if po.get("max_entry_cents") is not None:
-        bits.append(f"props and games costing {float(po['max_entry_cents']):g}¢ or more with the fee "
-                    "(one loss wipes out many small wins)")
-    if po.get("max_odds_age_hours") is not None and po.get("odds_series"):
-        hrs = float(po["max_odds_age_hours"])
-        leagues = " and ".join(s[2:] if s.startswith("KX") else s for s in po["odds_series"])
-        bits.append(f"{leagues} props while their sportsbook odds are more than {hrs:g} hours old "
-                    "(they come back after the next odds read)")
-    if (cfg.get("game_lines") or {}).get("enabled"):
-        bits.append("game spreads and totals (a test)")
-    if not bits:
-        return ""
-    return ("<b>Not shown</b>: " + "; ".join(bits) + ". These are practice only, still graded on Record. ")
-
-
 def price_fall_cents(p, cfg):
     """How many cents Kalshi's price for this side has fallen since the app first showed the
     pick, when that's at least picks.order.price_drop_cents (3); else 0. A drop like that often
@@ -2436,7 +2401,13 @@ def thin_market(p, cfg):
     elif ask is not None and bid is not None and ask - bid >= max_spread - 1e-9:
         bits.append(f"you'd pay {_c(ask)} but could only sell for {_c(bid)} right away")
     if vol is not None and vol < min_vol:
-        bits.append(f"only {vol:.0f} shares have traded")
+        # Dec 27 (her yes to design fix 2): "only 0 shares" read oddly; say it plainly.
+        if vol < 0.5:
+            bits.append("no shares have traded yet")
+        elif round(vol) == 1:
+            bits.append("only 1 share has traded")
+        else:
+            bits.append(f"only {vol:,.0f} shares have traded")
     if not bits:
         return ""
     return ("<div class='caution thin'>⚠️ Thin market: " + E("; ".join(bits)) +
@@ -5303,20 +5274,40 @@ def render_reflect(g, cfg, today):
         out.append("<div class='lbl'>Tests ending this week</div><div class='card'>"
                    + "".join(f"<p class='plain'><b>{E(n)}</b> · verdict {E(nice_day(d.isoformat()))}</p>" for d, n in soon)
                    + "<p class='muted'>Their results are under Ideas being tested on <a href='#record'>Record</a>.</p></div>")
-    # 4. This week's changes, newest first.
+    # 4. What went live this week, newest first. Dec 27 (her yes to design fix 1): two sections that
+    # each stand alone, the last two days open and the five days before under their own fold, each
+    # with its own heading and dates, so the list no longer runs to 45 rows under one heading.
     wk = this_week(today)
     if wk:
-        w0 = today - timedelta(days=6)
-        wspan = (f"{w0.strftime('%b')} {w0.day} to {today.day}" if w0.month == today.month
-                 else f"{w0.strftime('%b')} {w0.day} to {today.strftime('%b')} {today.day}")
-        out.append(f"<div class='lbl'>This week's changes</div><p class='sub'>What went live {E(wspan)}, "
-                   "newest first.</p><div class='card list'>"
-                   + "".join(f"<div class='vrow'><span class='prm'><span class='khead'><span class='prt'>"
-                             f"{E(nice_day(d.isoformat()))}</span><span class='ktag kt-new'>{E(t)}</span></span>"
-                             f"<span class='prsub'>{E(x)}</span></span></div>" for d, t, x in wk)
-                   + "</div>")
+        recent_from = today - timedelta(days=1)
+        new, old = [x for x in wk if x[0] >= recent_from], [x for x in wk if x[0] < recent_from]
+
+        def rows(items):
+            return "".join(f"<div class='vrow'><span class='prm'><span class='khead'><span class='prt'>"
+                           f"{E(nice_day(d.isoformat()))}</span><span class='ktag kt-new'>{E(t)}</span></span>"
+                           f"<span class='prsub'>{E(x)}</span></span></div>" for d, t, x in items)
+
+        def count(items):
+            return f"{len(items)} change{'' if len(items) == 1 else 's'}, newest first."
+        out.append(f"<div class='lbl'>What went live {E(_days_words(recent_from, today))}</div>"
+                   + (f"<p class='sub'>{E(count(new))}</p><div class='card list'>{rows(new)}</div>" if new
+                      else "<p class='sub'>Nothing went live these two days.</p>"))
+        if old:
+            o0 = today - timedelta(days=6)
+            out.append(f"<details class='fold2'><summary><b>What went live {E(_days_words(o0, today - timedelta(days=2)))}"
+                       f"</b><span>{E(count(old))} Tap to open the whole list.</span></summary>"
+                       f"<div class='card list'>{rows(old)}</div></details>")
     out.append("</section>")
     return "".join(out)
+
+
+def _days_words(d0, d1):
+    """'Dec 26 and 27', 'Dec 21 to 25', 'Dec 31 and Jan 1' or 'Dec 27' for a span of days."""
+    if d0 == d1:
+        return f"{d0.strftime('%b')} {d0.day}"
+    joint = " and " if (d1 - d0).days == 1 else " to "
+    end = f"{d1.day}" if d0.month == d1.month else f"{d1.strftime('%b')} {d1.day}"
+    return f"{d0.strftime('%b')} {d0.day}{joint}{end}"
 
 
 def render_practice(g, cfg):
@@ -5423,7 +5414,7 @@ def render_practice(g, cfg):
     if t["n"]:
         pnl = (t["pnl"] or 0) / stake if stake else 0
         math.append(f"<p class='plain'>Of <b>{t['n']:,}</b> finished picks, <b>{t['w']:,}</b> won. At 1 share "
-                    f"each, the app would be <b class='{_gl(pnl)}'>{'up' if pnl >= 0 else 'down'} ${abs(pnl):.2f}</b> "
+                    f"each, the app would be <b class='{_gl(pnl)}'>{'up' if pnl >= 0 else 'down'} ${abs(pnl):,.2f}</b> "
                     "after fees, all-time.</p>")
         if len(g["by_cat"]) > 1:
             math.append("<h3>By type, all-time, 1 share</h3><div class='split'>")
@@ -5554,7 +5545,7 @@ def render_longshot(g):
         pnl = s["pnl"]
         word = "up" if pnl >= 0 else "down"
         out.append(f"<p class='plain'>Won <b>{s['won']:,} of {s['done']:,}</b>, {word} "
-                   f"<b class='{'won' if pnl >= 0 else 'lost'}'>${abs(pnl):.2f}</b> after fees"
+                   f"<b class='{'won' if pnl >= 0 else 'lost'}'>${abs(pnl):,.2f}</b> after fees"
                    + (f". Worst single loss {_money(s['worst'])}" if s["worst"] < 0 else "")
                    + f". {s['logged'] - s['done']} still waiting.</p>")
     else:
@@ -5577,7 +5568,7 @@ def render_tennis(g):
         pnl = sum(r["pnl_dollars"] or 0 for r in done)
         word = "up" if pnl >= 0 else "down"
         out.append(f"<p class='plain'>Won <b>{w:,} of {len(done):,}</b>, {word} "
-                   f"<b class='{'won' if pnl >= 0 else 'lost'}'>${abs(pnl):.2f}</b> after fees. "
+                   f"<b class='{'won' if pnl >= 0 else 'lost'}'>${abs(pnl):,.2f}</b> after fees. "
                    "It takes dozens of these before the record means much.</p>")
     out.append("<table>")
     for r in rows[:6]:
@@ -5607,7 +5598,7 @@ def render_tennis_gaps(g):
         pnl = sum(r["pnl_dollars"] or 0 for r in done)
         word = "up" if pnl >= 0 else "down"
         out.append(f"<p class='plain'>Won <b>{w:,} of {len(done):,}</b>, {word} "
-                   f"<b class='{'won' if pnl >= 0 else 'lost'}'>${abs(pnl):.2f}</b> after fees.</p>")
+                   f"<b class='{'won' if pnl >= 0 else 'lost'}'>${abs(pnl):,.2f}</b> after fees.</p>")
     out.append("<table>")
     for r in rows[:6]:
         res = r["result"] or "waiting"
@@ -6040,7 +6031,6 @@ def render_picks(g, cfg, today):
              + f"Any pick with a warning gets {int(oc.get('shares', 1))}, including a price that "
              f"fell {int(oc.get('price_drop_cents', 3))}¢ or more since the app first showed it, and an NBA "
              "points Yes line close to the player's average (Close to average). "
-             + _coin_flip_note(cfg)
              + ("<b>Limit</b>: Kalshi's price, so the order fills right away. " if int(oc.get('under_cents', 1)) <= 0 else
                 f"<b>Limit</b>: Kalshi's price, or {int(oc.get('under_cents', 1))}¢ under it when the edge is under "
                 f"{float(oc.get('thin_edge_cents', 5)):g}¢ (that order may fill later or not at all). ") +
@@ -6560,27 +6550,55 @@ def _problems_banner(g):
             f"update, so some picks may be missing</summary><ul>{items}</ul></details>")
 
 
-def _practice_list(cfg):
-    """Today's rule for what's practice only, as one sentence (Dec 16)."""
-    pk = cfg.get("picks") or {}
-    po = pk.get("practice_only") or {}
-    parts = ["every Behind kind"]
-    short = {"KXNCAAMBGAME": "men's college basketball", "KXNBAGAME": "NBA", "KXNFLGAME": "NFL", "KXNHLGAME": "NHL"}
-    games = [short.get(k, SERIES_SHARE_NAMES.get(k, k)) for k in (po.get("sports_series") or [])]
-    if games:
-        parts.append(" and ".join(games) + " game winners (your Dec 15 yes)")
-    gone = hidden_kinds(cfg)
-    ys = (pk.get("shown_series") or {}).get("props-yes") or {}
-    if "props-yes" in gone:
-        keep = [SERIES_SHARE_NAMES.get(k, k) + " Yes" + (f" at {round(float(v) * 100)}¢ and up" if v else "")
-                for k, v in (ys.items() if isinstance(ys, dict) else ((k, 0) for k in ys))]
-        parts.append("Yes player props" + (" other than " + " and ".join(keep) if keep else "")
-                     + " (NBA threes Yes among them)" * ("KXNBA3PT" not in ys))
-    if "props-no" in gone:
-        parts.append("No player props")
-    parts.append("the kinds under Not shown below")
-    out = ", ".join(parts[:-1]) + " and " + parts[-1] + "."
-    return out[0].upper() + out[1:]
+def _practice_rows(g, cfg):
+    """Picks › How this works (Dec 27, her yes to design fix 6): every practice-only kind, one row
+    each with Record › Practice's own name and label, in Record's order; then the rules that have no
+    row of their own, with where their picks count."""
+    from .learning import kind_name, merge_key
+    today = _today(g) if g.get("run") else datetime.now(EASTERN).date()
+    ps = g.get("practice_sum") or {}
+    groups = list((ps.get("groups") or {}).values())
+    stops = closing.stopped_kinds(cfg, today)
+    groups = [dict(st, stopped=stops.get(st["name"])) for st in groups]
+    by = defaultdict(list)
+    for st in groups:
+        by[_kind_group(st)].append(st)
+    rows = []
+    for grp in ("call", "ahead", "close", "short", "behind", "stopped"):
+        for st in sorted(by.get(grp) or [], key=_group_sort(grp)):
+            lab = f"Stopped {_short_day(st['stopped'])}" if grp == "stopped" else (st.get("label") or STILL)
+            rows.append((st["name"], lab))
+    po = (cfg.get("picks") or {}).get("practice_only") or {}
+    other = []
+    for series, c in (po.get("no_series_from_cents") or {}).items():
+        other.append((f"{SERIES_SHARE_NAMES.get(series, series)} No at {float(c):g}¢ or more",
+                      f"in {kind_name(merge_key(f'props|{series}|no'))}"))
+    if po.get("late_mate_series"):
+        other.append(("No props read before a key teammate was ruled out",
+                      "in that kind's own row, back after the next odds read"))
+    gc = cfg.get("game_lines") or {}
+    if gc.get("enabled"):
+        start = str(gc.get("start", "2026-12-28"))
+        other.append(("Game spreads and totals",
+                      f"its own test, {'starts' if today.isoformat() < start else 'since'} {_short_day(start)}"))
+
+    def card(items):
+        return ("<div class='card list pkinds'>" + "".join(
+            f"<div class='vrow'><span class='pkn'>{E(n)}</span><span class='pkl'>{E(l)}</span></div>"
+            for n, l in items) + "</div>")
+    run = g.get("run")
+    stamp = ""
+    if run and run["started_at"]:
+        t = datetime.fromisoformat(run["started_at"]).astimezone(EASTERN)
+        stamp = f" Labels as of {t.strftime('%I:%M %p').lstrip('0')}."
+    h = []
+    if rows:
+        h.append("<div class='ghead'>Practice only: logged and graded at 1 share, nothing to buy</div>"
+                 f"<p class='sub'>Each one has a row by the same name on <a href='#record'>Record</a> › Practice."
+                 f"{E(stamp)}</p>" + card(rows))
+    if other:
+        h.append("<div class='ghead'>Counted somewhere else</div>" + card(other))
+    return "".join(h)
 
 
 def _span_words(st, today=None):
@@ -6679,10 +6697,11 @@ def _picks_explainer(g, cfg, cut, weak, hide_weak, rules=()):
                 "</dl><p class='muted'>A pick never just disappears: it stays for its day and counts in the "
                 "record at the price it was first shown. Kalshi's prices refresh every minute while the page "
                 f"is open.{E(_bets_asof(g.get('bets')))}</p>")
-    # Dec 16 (text audit #9, #10, #13, #8, her yes): one paragraph with today's rule for what's
-    # practice only, then the kinds waiting on her word, named from Record's own numbers.
-    bits.append(f"<p class='muted'><b>Practice only</b>: logged and graded, nothing to buy. {E(_practice_list(cfg))} "
-                "All on <a href='#record'>Record</a> › Practice.</p>")
+    # Dec 27 (her yes to design fix 6): one list of the practice-only kinds, a row each by the same
+    # name as Record › Practice, with each one's label, then the rules with no row of their own and
+    # where their picks count. Before: a sentence naming some kinds, and a Not shown paragraph of 11
+    # more. Then the kinds waiting on her word, named from Record's own numbers (Dec 16).
+    bits.append(_practice_rows(g, cfg))
     for lab, line in _your_call_lines(g, cfg):
         bits.append(f"<p class='warnline'><b>{E(lab)}</b>: {E(line)}</p>")
     sp = ((g.get("notes") or {}).get("counts") or {}).get("_sports") or {}

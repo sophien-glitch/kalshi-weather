@@ -374,13 +374,13 @@ def practice_stopped(row, cfg, now_iso):
     day = str(now_iso or "")[:10]
     po = ((cfg.get("picks") or {}).get("practice_only") or {})
     if stops.get("coin_flip") and day >= str(stops["coin_flip"]) and coin_flip(row, cfg):
-        return "No props priced 40 to 60¢"
+        return "Props bet No at 40 to 60¢"
     if stops.get("form_against") and day >= str(stops["form_against"]) and form_against(row, po):
         return "Props whose last games point the other way"
     return None
 
 
-STOP_NAMES = {"coin_flip": "No props priced 40 to 60¢", "form_against": "Props whose last games point the other way"}
+STOP_NAMES = {"coin_flip": "Props bet No at 40 to 60¢", "form_against": "Props whose last games point the other way"}
 
 
 def stopped_kinds(cfg, today):

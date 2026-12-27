@@ -63,7 +63,7 @@ class TabCleanup(unittest.TestCase):
         m = section(self.page, "mine")
         self.assertIn("finished today, after fees", m.lower())
         self.assertIn("Finished today", m)
-        self.assertIn("See all your results in Record", m)
+        self.assertIn("Every finished bet is on Record, this week and all time.", m)
         self.assertNotIn("<summary>By type</summary>", m)
         self.assertNotIn("Filled dot", m)
         self.assertIn("<summary>How this works</summary>", m)

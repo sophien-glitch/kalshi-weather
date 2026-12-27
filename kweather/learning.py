@@ -642,7 +642,7 @@ def practice_reason(row, cfg):
         if cat == "sports" and practice_series(row, po):
             return kind_name(health_kind(row))
         if coin_flip(row, cfg):
-            return "No props priced 40 to 60¢"
+            return "Props bet No at 40 to 60¢"
         if too_pricey(row, po):
             return f"Props and games {float(po.get('max_entry_cents', 93)):g}¢+ with the fee"
         if cat == "props" and stale_odds(row, po):

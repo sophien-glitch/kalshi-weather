@@ -55,7 +55,7 @@ class CoinFlip(unittest.TestCase):
         self.assertNotIn(f"data-tk='{BASE}-4'", h)
         self.assertEqual(group_of(h, keep["ticker"]), "notbet")
         self.assertEqual(len(g["hidden_today"]), 2)   # shown on Record as hidden practice picks
-        self.assertIn("No player props priced 40 to 60¢", h)
+        self.assertNotIn("No player props priced 40 to 60¢", h)   # Dec 27: the list names Record's own rows
 
     def test_one_you_hold_still_shows_under_you_have(self):
         flip = prop(price=0.55, ticker=f"{BASE}-3")

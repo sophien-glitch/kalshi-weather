@@ -111,12 +111,12 @@ def kind(name, label, n=315, won=152, pnl=-17.34):
 class Stopped(unittest.TestCase):
     def test_stop_days(self):
         self.assertEqual(closing.stopped_kinds(CFG, "2026-12-23"), {})
-        self.assertEqual(closing.stopped_kinds(CFG, date(2026, 12, 24)), {"No props priced 40 to 60¢": "2026-12-24"})
+        self.assertEqual(closing.stopped_kinds(CFG, date(2026, 12, 24)), {"Props bet No at 40 to 60¢": "2026-12-24"})
         self.assertIn("Props whose last games point the other way", closing.stopped_kinds(CFG, "2027-01-08"))
 
     def _page(self, today):
         g = {"practice_sum": {"groups": {
-            "No props priced 40 to 60¢": kind("No props priced 40 to 60¢", "Behind"),
+            "Props bet No at 40 to 60¢": kind("Props bet No at 40 to 60¢", "Behind"),
             "NFL props before game day": kind("NFL props before game day", "Behind", 183, 137, -6.58)}}}
         return digest.render_come_back(g, CFG, today)
 
@@ -127,7 +127,7 @@ class Stopped(unittest.TestCase):
         self.assertIn("Judged: behind, stays practice · 1", text)
         self.assertIn("Stopped Dec 24", text)
         stop = h[h.index("Stopped: no new picks"):]
-        self.assertIn("No props priced 40 to 60¢", stop)
+        self.assertIn("Props bet No at 40 to 60¢", stop)
         self.assertIn("−$17.34", stop)
         self.assertNotIn("Last 7 days", stop, "a stopped kind takes in no new picks, so no pace line")
         self.assertNotIn("stays practice", stop)

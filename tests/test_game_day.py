@@ -69,7 +69,7 @@ class Page(unittest.TestCase):
         early = nfl(evaluated_at=SAT_10AM, logged_at=SAT_10AM, tier="smaller")
         h = render_picks({"picks": [early], "likely": [], "vs_market": {}, "mine": {}}, self.cfg, date(2026, 12, 5))
         self.assertNotIn(f"data-tk='{NFL}'", h)
-        self.assertIn("NFL props before game day", h)
+        self.assertIn("Counted somewhere else", h)  # Dec 27 (her yes to design fix 6): one practice list, by Record's names
 
     def test_shown_on_game_day(self):
         p = nfl(evaluated_at=SUN_9AM, logged_at=SAT_10AM, tier="smaller")
