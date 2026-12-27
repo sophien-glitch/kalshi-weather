@@ -3237,7 +3237,8 @@ def render_waiting_practice(g, cfg):
            "filled. Nobody can see where an order sits in line, so there are two counts: <b>Any trade</b> "
            "counts it filled if anything traded at its price, and <b>Traded through</b> only if a trade went "
            "1¢ past it, which would have reached it for sure. Each is compared with buying those same picks "
-           "at the price, 1 share each after the fee. " + _verdict_words("waiting", g) + "</p>"]
+           "at the price, 1 share each. Buying at the price pays Kalshi's fee; a waiting order pays none on "
+           "player props, since Kalshi charges no fee on a posted order there. " + _verdict_words("waiting", g) + "</p>"]
     n = d.get("n") or 0
     if not n:
         waiting = d.get("open") or 0

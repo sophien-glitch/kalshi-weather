@@ -8,6 +8,8 @@ practice test), Fix (something that was wrong), Look (how the page shows things)
 """
 
 CHANGES = [
+    ("2026-12-27", "Fix", "Waiting-order test: a waiting order no longer pays a fee Kalshi doesn't charge. Kalshi "
+     "charges no fee on a posted order for player props, so the test now counts none there."),
     ("2026-12-26", "Test", "NBA and NFL game spreads and totals at Kalshi's real price, from Dec 28: every game, "
      "1 share on the side the sportsbooks favor, each kind judged on its own, with the picks 5¢ or more "
      "ahead shown apart. NFL is saved the same way but won't reach 100 this season. Bet now doesn't change."),
