@@ -29,4 +29,4 @@ jobs:
           key: weather-db-report-${{ github.run_id }}
           restore-keys: weather-db-
       - name: Read-only check, output locked
-        run: bash probe/run.sh
+        run: PROBE=probe2.py bash probe/run.sh
