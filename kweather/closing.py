@@ -326,6 +326,26 @@ def _eastern_date(stamp):
         return (t.astimezone(timezone.utc) - timedelta(hours=5)).date().isoformat()
 
 
+def eastern_day(stamp, back_minutes=0):
+    """Dec 27 (her yes): the Eastern calendar day of a stored UTC time, so an evening game or an
+    hour that ends late at night counts on its own day, not the next UTC day. back_minutes moves
+    the time earlier first (an hour that closes at exactly midnight belongs to the day before).
+    Falls back to the first 10 characters when the time can't be read."""
+    if not stamp:
+        return None
+    if len(str(stamp)) <= 10:
+        return str(stamp)   # a bare date is already a day
+    if back_minutes:
+        try:
+            from datetime import timedelta
+            t = datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))
+            t = t if t.tzinfo else t.replace(tzinfo=timezone.utc)
+            stamp = (t - timedelta(minutes=back_minutes)).isoformat()
+        except ValueError:
+            return str(stamp)[:10]
+    return _eastern_date(stamp) or str(stamp)[:10]
+
+
 def before_game_day(row, po):
     """True for a prop in po["game_day_series"] (NFL) seen before its game's day, Eastern
     (see practice_only). Goes by this run's time (or, for a row from picks, when the pick was

@@ -161,6 +161,9 @@ def record_waiting(up):
     return checked
 
 
+from .closing import eastern_day  # noqa: E402
+
+
 def waiting_stats(db, rate=0.07):
     """Finished picks in the test: what buying at the price did, and what the waiting order did
     under each fill count (an order that didn't fill neither wins nor loses)."""
@@ -191,7 +194,7 @@ def waiting_stats(db, rate=0.07):
                 d["won"] += won
                 d["pnl"] += wait
                 d["now_pnl"] += now
-        day = str(r["start"])[:10]
+        day = eastern_day(r["start"])   # Dec 27 (her yes): the game's own day, not the UTC day
         out["first"] = day if not out["first"] or day < out["first"] else out["first"]
         out["last"] = day if not out["last"] or day > out["last"] else out["last"]
     return out
