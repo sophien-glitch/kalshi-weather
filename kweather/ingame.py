@@ -27,8 +27,15 @@ SCHEMA = """CREATE TABLE IF NOT EXISTS ingame_snaps (
   ticker TEXT, side TEXT, snapped_at TEXT, kind TEXT, sport TEXT, game_id TEXT,
   period INTEGER, secs REAL, frac REAL, home_score REAL, away_score REAL,
   stat TEXT, have REAL, line REAL, chance_yes REAL, yes_bid REAL, yes_ask REAL, source TEXT,
+  mins REAL, fouls REAL,
   PRIMARY KEY (ticker, snapped_at)
 )"""
+# Dec 27 (her "Yes"): each basketball player's minutes and fouls so far, saved with every in-game
+# moment, so a later practice test can start from Kalshi's live price and act only on what the box
+# score shows (foul trouble, a benching, a blowout). Saved only; nothing reads them yet.
+EXTRA = (("mins", "REAL"), ("fouls", "REAL"))
+COLS = ("ticker", "side", "snapped_at", "kind", "sport", "game_id", "period", "secs", "frac", "home_score",
+        "away_score", "stat", "have", "line", "chance_yes", "yes_bid", "yes_ask", "source", "mins", "fouls")
 
 LEN = {"basketball/nba": (4, 12), "basketball/mens-college-basketball": (2, 20),
        "basketball/womens-college-basketball": (4, 10), "football/nfl": (4, 15),
@@ -101,6 +108,18 @@ def winner_chance(sport, mine, home, away, f, wp):
     return phi(lead / (sp * math.sqrt(rem)))
 
 
+def _minutes(v):
+    """ESPN's minutes played: "34", or "34:12" in some feeds. None for "--" or blank (didn't play)."""
+    t = str(v or "").strip()
+    try:
+        if ":" in t:
+            m, sec = t.split(":", 1)
+            return round(float(m) + float(sec) / 60, 2)
+        return float(t)
+    except ValueError:
+        return None
+
+
 def _num(v):
     try:
         return float(str(v).split("-")[0].split("/")[0])
@@ -138,6 +157,16 @@ def box(summary, sport):
                     continue
                 name, stats = out.setdefault(pid, (ath.get("displayName") or "", {}))
                 for k, v in zip(keys, a.get("stats") or []):
+                    if basket and k == "minutes":
+                        m = _minutes(v)
+                        if m is not None:
+                            stats["_mins"] = m
+                        continue
+                    if basket and k == "fouls":
+                        f = _num(v)
+                        if f is not None:
+                            stats["_fouls"] = f
+                        continue
                     n = BASKET.get(k) if basket else FOOT.get((grp.get("name") or "", k))
                     val = _num(v)
                     if n and val is not None:
@@ -235,6 +264,10 @@ def record(up):
     from .sources import espn
     db = up.db
     db.x(SCHEMA)
+    have_cols = {r[1] for r in db.q("PRAGMA table_info(ingame_snaps)")}
+    for col, typ in EXTRA:
+        if col not in have_cols:
+            db.x(f"ALTER TABLE ingame_snaps ADD COLUMN {col} {typ}")
     st = settings(up.cfg)
     if st.get("enabled") is False:
         return {"off": 1}
@@ -287,13 +320,14 @@ def record(up):
             continue
         live += 1
         f = frac(info["sport"], ls["period"], ls["secs"])
-        have = line = None
+        have = line = mins = fouls = None
         stat = info.get("stat")
         if info["kind"] == "prop":
             p = find_player(box(s, info["sport"]), info["player"])
             if p is None:
                 continue
             have, line = p.get(stat, 0.0), info["line"]
+            mins, fouls = p.get("_mins"), p.get("_fouls")
             from .gameday import recent_average
             cy = prop_chance(stat, have, line, f,
                              recent_average(db, info["league"], info["player"], stat, info["date"]))
@@ -304,9 +338,9 @@ def record(up):
         if cy is None:
             continue
         yb, ya = _price(db, tk, now)
-        db.x("""INSERT OR REPLACE INTO ingame_snaps VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+        db.x(f"INSERT OR REPLACE INTO ingame_snaps ({','.join(COLS)}) VALUES ({','.join('?' * len(COLS))})",
              (tk, side, stamp, info["kind"], info["sport"], g["id"], ls["period"], ls["secs"], round(f, 3),
-              ls.get("home"), ls.get("away"), stat, have, line, round(cy, 4), yb, ya, src))
+              ls.get("home"), ls.get("away"), stat, have, line, round(cy, 4), yb, ya, src, mins, fouls))
         saved += 1
     db.commit()
     return {"live": live, "saved": saved, "games": len(sums)}

@@ -8,6 +8,8 @@ practice test), Fix (something that was wrong), Look (how the page shows things)
 """
 
 CHANGES = [
+    ("2026-12-27", "New", "During live basketball games, each player's minutes and fouls so far are now saved "
+     "with the app's in-game numbers, for a later practice test. Nothing on the page or Bet now changes."),
     ("2026-12-27", "Fix", "My bets: NHL bets say how long before or after the start you bought, and the score "
      "then when found. The app had no NHL start times, so it now takes each game's start from ESPN."),
     ("2026-12-27", "Look", "My bets shows the score at the moment you bought, for bets bought during a game, from "
