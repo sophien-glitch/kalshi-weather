@@ -179,15 +179,18 @@ def live_stats(db, cfg):
             d["won"] += won
             d["pnl"] += pnl
         if gd is not None:
-            day0 = str(r["close_time"])[:10]
+            day0 = eastern_day(r["close_time"], 1)
             gd["first"] = day0 if not gd["first"] or day0 < gd["first"] else gd["first"]
             gd["last"] = day0 if not gd["last"] or day0 > gd["last"] else gd["last"]
         out["exp"] += r["price"]
         out["mins"] += r["mins_left"] or 0
-        day = str(r["close_time"])[:10]
+        day = eastern_day(r["close_time"], 1)   # Dec 27 (her yes): the hour's own Eastern day
         out["first"] = day if not out["first"] or day < out["first"] else out["first"]
         out["last"] = day if not out["last"] or day > out["last"] else out["last"]
     return out
+
+
+from .closing import eastern_day  # noqa: E402
 
 
 def band_of(yes_price):
@@ -255,7 +258,7 @@ def hourly_stats(db, cfg):
             d["n"] += 1
             d["won"] += won
             d["pnl"] += pnl
-        day = str(r["close_time"])[:10]
+        day = eastern_day(r["close_time"], 1)   # Dec 27 (her yes): the hour's own Eastern day
         out["first"] = day if not out["first"] or day < out["first"] else out["first"]
         out["last"] = day if not out["last"] or day > out["last"] else out["last"]
     return out

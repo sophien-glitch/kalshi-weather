@@ -8,6 +8,8 @@ practice test), Fix (something that was wrong), Look (how the page shows things)
 """
 
 CHANGES = [
+    ("2026-12-27", "Fix", "The waiting-order test and hourly weather count evening games and late hours on their "
+     "own day. Before, anything after 7 PM Eastern counted on the next day, so the dates ran a day late."),
     ("2026-12-27", "New", "A small locked copy of your results (picks, results, your bets and the tests) is saved "
      "in your GitHub every Monday and kept 90 days, beside the full weekly backup."),
     ("2026-12-27", "Look", "Record: under App picks you bet, two lines split bets bought within 3¢ of the app's price "
