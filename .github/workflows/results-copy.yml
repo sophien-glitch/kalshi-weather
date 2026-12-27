@@ -1,0 +1,100 @@
+# Dec 27 (audit fix 7, her yes): a weekly results-only copy of the database (picks, results,
+# your bets and the tests; not the raw price and forecast data), kept 90 days, GitHub's longest
+# for a public repo. The full weekly backup in kalshi.yml stays as it is (kept 14 days).
+#
+# The repo is public, so anyone signed in to GitHub can download a run's files. The copy is
+# locked with your Kalshi private key (the KALSHI_PRIVATE_KEY repository secret) before upload.
+# To open one on a computer: unzip the download, then
+#   openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:KALSHI_PRIVATE_KEY -in results.db.enc -out results.db
+# with your Kalshi private key in KALSHI_PRIVATE_KEY. If that key is ever replaced, older copies
+# still need the old key.
+#
+# Nothing here prints a number from the copy: the logs only say passed or failed.
+name: Weekly results copy
+
+on:
+  schedule:
+    - cron: "40 11 * * 1" # Mondays, 6:40 AM Eastern
+  workflow_dispatch:
+    inputs:
+      check_only:
+        description: "Only test-restore the newest copy (download, open, check)"
+        type: boolean
+        default: false
+
+concurrency:
+  group: results-copy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read # to find and download the newest copy for the restore check
+
+jobs:
+  copy:
+    if: ${{ !inputs.check_only }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Restore the database
+        uses: actions/cache/restore@v6
+        with:
+          path: data/weather.db
+          key: weather-db-results-copy-${{ github.run_id }}
+          restore-keys: weather-db-
+
+      - name: Make and lock the results copy
+        id: lock
+        env:
+          KALSHI_PRIVATE_KEY: ${{ secrets.KALSHI_PRIVATE_KEY }}
+        run: |
+          if [ -z "$KALSHI_PRIVATE_KEY" ] || [ ! -f data/weather.db ]; then
+            echo "No Kalshi key or no database, so no results copy this week."
+            exit 1
+          fi
+          python -m kweather.results_copy make data/weather.db "$RUNNER_TEMP/results.db"
+          python -m kweather.results_copy check "$RUNNER_TEMP/results.db"
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:KALSHI_PRIVATE_KEY \
+            -in "$RUNNER_TEMP/results.db" -out "$RUNNER_TEMP/results.db.enc"
+          rm -f "$RUNNER_TEMP/results.db"
+          echo "yes=true" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the locked results copy
+        if: steps.lock.outputs.yes == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: results-copy-${{ github.run_id }}
+          path: ${{ runner.temp }}/results.db.enc
+          retention-days: 90
+
+  restore-check:
+    if: ${{ inputs.check_only }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Download the newest copy, open it and check it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KALSHI_PRIVATE_KEY: ${{ secrets.KALSHI_PRIVATE_KEY }}
+        run: |
+          id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" \
+            --jq '[.artifacts[] | select(.name | startswith("results-copy-")) | select(.expired | not)] | sort_by(.created_at) | last | .id // empty')
+          if [ -z "$id" ]; then echo "Results copy check: FAILED (no copy found)"; exit 1; fi
+          cd "$RUNNER_TEMP"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > copy.zip
+          unzip -q -o copy.zip
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:KALSHI_PRIVATE_KEY \
+            -in results.db.enc -out results.db
+          cd "$GITHUB_WORKSPACE"
+          python -m kweather.results_copy check "$RUNNER_TEMP/results.db"
+          rm -f "$RUNNER_TEMP/results.db" "$RUNNER_TEMP/results.db.enc" "$RUNNER_TEMP/copy.zip"

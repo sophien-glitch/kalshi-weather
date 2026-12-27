@@ -71,22 +71,12 @@ class NewSources(unittest.TestCase):
         even = [{"taker_side": "yes", "count": 10}, {"taker_side": "no", "count": 10}]
         self.assertEqual(ns.flow_verdict(even, "yes")[1], "mixed")
 
-    # -- 2. Novig
-    def test_novig_saved_and_matched(self):
-        ev = {"players": {"MARCUS_HALE_1_NBA": {"name": "Marcus Hale"}}, "odds": {
-            "points-MARCUS_HALE_1_NBA-game-ou-over": {
-                "betTypeID": "ou", "sideID": "over", "periodID": "game", "statID": "points",
-                "playerID": "MARCUS_HALE_1_NBA", "byBookmaker": {"novig": {"overUnder": "24.5", "odds": "-300"}}},
-            "points-MARCUS_HALE_1_NBA-game-ou-under": {
-                "betTypeID": "ou", "sideID": "under", "periodID": "game", "statID": "points",
-                "playerID": "MARCUS_HALE_1_NBA", "byBookmaker": {"novig": {"overUnder": "24.5", "odds": "+300"}}}}}
-        up = self._up()
-        self.assertEqual(ns.save_novig(up, "NBA", [ev]), 1)
-        self._pick(price=0.70)
-        self.assertEqual(ns.check_novig(up), 1)
-        row = self.db.q("SELECT verdict, value FROM src_check WHERE source='novig'")[0]
-        self.assertEqual(row["verdict"], "higher")   # Novig ~75% vs 70c + 2c fee
-        self.assertAlmostEqual(row["value"], 0.75, places=2)
+    # -- 2. Novig: removed Dec 27 (audit fix): its prices never saved once
+    def test_novig_removed(self):
+        self.assertNotIn("novig", ns.SOURCES)
+        self.assertFalse(hasattr(ns, "save_novig"))
+        from kweather import digest
+        self.assertNotIn("novig", [k for k, *_ in digest.NEW_SOURCE_CARDS])
 
     # -- 3. referee crews
     def test_refs_parsed_and_matched_to_a_game(self):
