@@ -37,6 +37,12 @@ def test_score_words():
     assert bet_scores.score_words(r).endswith("1st half, 0:02 left")
     r.update(sport="basketball/nba", period=5)
     assert bet_scores.score_words(r).endswith("overtime")
+    r.update(sport="basketball/nba", period=3, clock="0.0")
+    assert bet_scores.score_words(r).endswith(", end of the 3rd quarter")
+    r.update(clock="0:00")
+    assert bet_scores.score_words(r).endswith(", end of the 3rd quarter")
+    r.update(clock="34.5")
+    assert bet_scores.score_words(r).endswith("3rd quarter, 34 sec left") or bet_scores.score_words(r).endswith("3rd quarter, 35 sec left")
     # Not found: nothing at all, never a dash.
     assert bet_scores.score_words({"home": "A", "away": "B", "home_score": None}) == ""
     assert bet_scores.score_words(None) == ""

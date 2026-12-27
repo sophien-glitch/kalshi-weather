@@ -79,9 +79,20 @@ def score_words(r):
     out = f"Score then: {r['away']} {r['away_score']}, {r['home']} {r['home_score']}"
     pw = period_words(r.get("sport") or "", r.get("period"))
     if pw:
-        out += f", {pw}"
-        if r.get("clock") and pw != "overtime":
-            out += f", {r['clock']} left"
+        c = str(r.get("clock") or "")
+        try:
+            secs = (int(c.split(":")[0]) * 60 + float(c.split(":")[1])) if ":" in c else float(c)
+        except ValueError:
+            secs = None
+        if pw == "overtime" or not c or secs is None:
+            out += f", {pw}"
+        elif secs == 0:
+            out += f", end of the {pw}"
+        elif ":" in c:
+            out += f", {pw}, {c} left"
+        else:
+            # ESPN writes the last minute in seconds ("34.5").
+            out += f", {pw}, {round(secs)} sec left"
     return out
 
 
