@@ -240,3 +240,118 @@ def text_lines(html, g=None, cfg=None, today=None):
     if not p:
         return ["Words check: no old wording, pointers and counts agree"]
     return ["Words check found problems:"] + [f"  {x}" for x in p]
+
+
+# Dec 27 (her yes): the tab check. Picks, Reflect and Record are built from the same update, so a
+# practice kind must read the same on each. Any disagreement stops the update from publishing (run.py
+# writes output/HOLD; the publish step sees it), and the log names only the kind, never her bets.
+HOLD_FILE = "HOLD"
+
+
+def _section(html, sid):
+    i = (html or "").find(f"<section id='{sid}'>")
+    if i < 0:
+        return ""
+    j = html.find("</section>", i)
+    return html[i:j if j > 0 else len(html)]
+
+
+def _clean(x):
+    import html as _h
+    return re.sub(r"\s+", " ", _h.unescape(re.sub(r"<[^>]+>", " ", x or ""))).strip()
+
+
+def _record_practice(html):
+    """{kind name: (label, 'won X of N' or '')} for each row under Record's practice-kind section."""
+    rec = _section(html, "record")
+    i = rec.find("Could a practice-only kind come back?")
+    if i < 0:
+        return {}
+    j = rec.find("<div class='lbl'>", i + 10)
+    part = rec[i:j if j > 0 else len(rec)]
+    out = {}
+    for m in re.finditer(r"<div class='vrow kbar'><span class='prm'><span class='khead'><span class='prt'>(.*?)</span>"
+                         r"<span class='ktag[^']*'>(.*?)</span></span><span class='prsub'>(.*?)</span>", part, re.S):
+        won = re.search(r"won [\d,]+ of [\d,]+", _clean(m.group(3)))
+        out[_clean(m.group(1))] = (_clean(m.group(2)), won.group(0) if won else "")
+    return out
+
+
+def _picks_practice(html):
+    """[(name, label)] from the practice list in Picks › How this works (the first .pkinds card)."""
+    pk = _section(html, "picks")
+    i = pk.find("<div class='card list pkinds'>")
+    if i < 0:
+        return []
+    j = pk.find("<div class='ghead'>", i)
+    card = pk[i:j if j > 0 else len(pk)]
+    return [(_clean(a), _clean(b)) for a, b in
+            re.findall(r"<span class='pkn'>(.*?)</span><span class='pkl'>(.*?)</span>", card, re.S)]
+
+
+def tab_problems(html):
+    """Plain problems where Picks or Reflect say something different from Record about a practice
+    kind on the same page; empty when the tabs agree. Names kinds only."""
+    rec = _record_practice(html)
+    if not rec:
+        return []
+    problems = []
+    picks = _picks_practice(html)
+    if picks:
+        seen = {n for n, _ in picks}
+        for n, lab in picks:
+            if n not in rec:
+                problems.append(f"Picks lists {n} as practice only, but Record has no practice row by that name")
+            elif rec[n][0] != lab:
+                problems.append(f"{n}: Picks says {lab}, Record says {rec[n][0]}")
+        for n in rec:
+            if n not in seen:
+                problems.append(f"{n} has a practice row on Record but isn't in the Picks list")
+    elif "How this works" in _section(html, "picks"):
+        problems.append("Picks has no practice list, but Record has practice rows")
+    pk = _section(html, "picks")
+    said = set()
+    for m in re.finditer(r"<p class='warnline'><b>Can come back</b>: (.*?)</p>", pk, re.S):
+        line = _clean(m.group(1))
+        name = next((n for n in sorted(rec, key=len, reverse=True) if line.startswith(n + " ")), None)
+        said.add(name)
+        if name is None:
+            problems.append("a Can come back line on Picks names a kind Record doesn't have")
+            continue
+        won = re.search(r"won [\d,]+ of [\d,]+", line)
+        if rec[name][0] != "Can come back":
+            problems.append(f"{name}: Picks says Can come back, Record says {rec[name][0]}")
+        elif won and rec[name][1] and won.group(0) != rec[name][1]:
+            problems.append(f"{name}: Picks says {won.group(0)}, Record says {rec[name][1]}")
+    back = [n for n, (lab, _) in rec.items() if lab == "Can come back"]
+    for n in back:
+        if n not in said:
+            problems.append(f"{n} reads Can come back on Record but Picks doesn't say so")
+    refl = _section(html, "reflect")
+    if refl and "Couldn't build this tab" not in refl and "Nothing to compare yet" not in refl:
+        rw = page_text(refl)
+        for n in back:
+            if n not in rw:
+                problems.append(f"{n} reads Can come back on Record but Reflect doesn't name it")
+    return problems
+
+
+def tab_lines(html):
+    p = tab_problems(html)
+    if not p:
+        return ["Tab check: Picks, Reflect and Record agree on every practice kind"]
+    return ["Tab check found problems, so this update isn't published:"] + [f"  {x}" for x in p]
+
+
+def hold_if_disagree(html, out_dir):
+    """Run the tab check on the page just built; write out_dir/HOLD when the tabs disagree (the
+    publish step then leaves the last good page up), remove it when they agree. Log lines back."""
+    import os
+    hold = os.path.join(out_dir, HOLD_FILE)
+    p = tab_problems(html)
+    if p:
+        with open(hold, "w") as f:
+            f.write("tabs disagree\n")
+    elif os.path.exists(hold):
+        os.remove(hold)
+    return tab_lines(html)

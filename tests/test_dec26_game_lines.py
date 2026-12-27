@@ -104,7 +104,8 @@ class GameLines(unittest.TestCase):
         self.assertEqual(digest.TEST_PILLS["gamelinesnfl"], "Saving results")
 
     def test_not_shown_line_is_short(self):
-        self.assertIn("game spreads and totals (a test)", digest._coin_flip_note(self.cfg))
+        g = {"run": {"started_at": "2026-12-27T16:34:00+00:00"}, "practice_sum": {"groups": {}}}
+        self.assertIn("Game spreads and totals", digest._practice_rows(g, self.cfg))
 
 
 class ComboLegs(unittest.TestCase):

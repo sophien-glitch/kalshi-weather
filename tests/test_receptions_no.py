@@ -1,5 +1,5 @@
 from kweather.closing import practice_only
-from kweather.digest import _coin_flip_note
+from kweather.digest import _practice_rows
 
 CFG = {"picks": {"practice_only": {"no_series_from_cents": {"KXNFLREC": 70}}}}
 
@@ -24,4 +24,7 @@ def test_yes_side_and_other_series_untouched():
 
 
 def test_rules_note_names_it():
-    assert "NFL receptions No priced 70¢ or more" in _coin_flip_note(CFG)
+    # Dec 27: the Picks practice list says where these picks count.
+    g = {"run": {"started_at": "2026-12-27T16:34:00+00:00"}, "practice_sum": {"groups": {}}}
+    h = _practice_rows(g, CFG)
+    assert "NFL receptions No at 70¢ or more" in h and "in NFL yards and catches No" in h

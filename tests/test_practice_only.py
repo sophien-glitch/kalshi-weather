@@ -84,8 +84,7 @@ class Page(unittest.TestCase):
         self.assertNotIn(f"data-tk='{REB}'", h)
         self.assertEqual(group_of(h, late["ticker"]), "notbet")
         self.assertEqual(len(g["hidden_today"]), 2)
-        self.assertIn("NBA rebounds No", h)
-        self.assertIn("NBA No props first shown 12 or more hours before tip-off", h)
+        self.assertIn("Counted somewhere else", h)  # Dec 27 (her yes to design fix 6): one practice list, by Record's names
 
     def test_one_you_hold_still_shows_under_you_have(self):
         early = prop(logged_at=MORNING)

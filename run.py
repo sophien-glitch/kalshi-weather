@@ -65,6 +65,13 @@ def cmd_update(cfg, open_page):
             print(line)
     except Exception as e:
         print(f"  note: words check failed: {e}")
+    try:  # Dec 27 (her yes): the tab check. If Picks or Reflect disagree with Record about a practice
+        # kind on this page, the update isn't published (the publish step sees output/HOLD).
+        from kweather.page_check import hold_if_disagree
+        for line in hold_if_disagree(open(path).read(), os.path.dirname(path)):
+            print(line)
+    except Exception as e:
+        print(f"  note: tab check failed: {e}")
     try:  # Dec 20 (her ask): the look check (sizes, folds, names, words, numbers), log only.
         from kweather.look_check import lines as look_lines
         for line in look_lines(open(path).read()):

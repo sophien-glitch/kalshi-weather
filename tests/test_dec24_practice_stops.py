@@ -30,7 +30,7 @@ class Stops(unittest.TestCase):
     def test_rules_by_date(self):
         no50 = {"category": "props", "side": "no", "price": 0.54, "reason": "x"}
         self.assertIsNone(closing.practice_stopped(no50, CFG, "2026-12-23T23:00:00+00:00"))
-        self.assertEqual(closing.practice_stopped(no50, CFG, "2026-12-24T20:00:00+00:00"), "No props priced 40 to 60¢")
+        self.assertEqual(closing.practice_stopped(no50, CFG, "2026-12-24T20:00:00+00:00"), "Props bet No at 40 to 60¢")
         self.assertIsNone(closing.practice_stopped(dict(no50, price=0.75), CFG, "2026-12-24T20:00:00+00:00"))
         self.assertIsNone(closing.practice_stopped(dict(no50, side="yes"), CFG, "2026-12-24T20:00:00+00:00"))
 

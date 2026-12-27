@@ -107,7 +107,7 @@ class Page(unittest.TestCase):
         h = render_picks(g, self.cfg, date(2026, 12, 3))
         self.assertNotIn(f"data-tk='{PTS}'", h)
         self.assertEqual(group_of(h, new["ticker"]), "notbet")
-        self.assertIn("more than 3 hours old", h)
+        self.assertIn("Counted somewhere else", h)  # Dec 27 (her yes to design fix 6): one practice list, by Record's names
 
 
 class OnePerPlayer(unittest.TestCase):
