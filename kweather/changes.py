@@ -8,6 +8,8 @@ practice test), Fix (something that was wrong), Look (how the page shows things)
 """
 
 CHANGES = [
+    ("2026-12-27", "Fix", "My bets: NHL bets say how long before or after the start you bought, and the score "
+     "then when found. The app had no NHL start times, so it now takes each game's start from ESPN."),
     ("2026-12-27", "Look", "My bets shows the score at the moment you bought, for bets bought during a game, from "
      "ESPN's play list. Bets bought before the start, or with no score found, show no score line."),
     ("2026-12-27", "Fix", "The waiting-order test and hourly weather count evening games and late hours on their "

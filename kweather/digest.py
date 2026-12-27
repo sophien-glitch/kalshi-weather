@@ -1099,6 +1099,15 @@ def _bought_words(r):
         st = closing.game_start(r["ticker"])
     except Exception:
         st = None
+    if not st:
+        # Dec 27 (her yes): NHL and other games with no saved start use ESPN's, kept with the score.
+        sr = _SCORES.get((dict(r).get("ticker"), at))
+        gs = dict(sr).get("game_start") if sr else None
+        if gs:
+            try:
+                st = datetime.fromisoformat(str(gs).replace("Z", "+00:00"))
+            except ValueError:
+                st = None
     if st:
         mins = round((t - st).total_seconds() / 60)
         h, m = divmod(abs(mins), 60)
