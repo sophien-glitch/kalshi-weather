@@ -8,6 +8,8 @@ practice test), Fix (something that was wrong), Look (how the page shows things)
 """
 
 CHANGES = [
+    ("2026-12-27", "Look", "My bets shows the score at the moment you bought, for bets bought during a game, from "
+     "ESPN's play list. Bets bought before the start, or with no score found, show no score line."),
     ("2026-12-27", "Fix", "The waiting-order test and hourly weather count evening games and late hours on their "
      "own day. Before, anything after 7 PM Eastern counted on the next day, so the dates ran a day late."),
     ("2026-12-27", "New", "A small locked copy of your results (picks, results, your bets and the tests) is saved "
