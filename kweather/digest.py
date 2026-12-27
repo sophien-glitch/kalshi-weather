@@ -79,6 +79,9 @@ def gather(db, cfg):
         return None
     run = run[0]
     rid = run["id"]
+    global _SCORES
+    from .bet_scores import load as _load_scores
+    _SCORES = _load_scores(db)
     notes = json.loads(run["notes"] or "{}")
     pick_sql = """SELECT e.*, p.price AS logged_price, p.prob AS logged_prob, p.created_at AS logged_at,
                     p.run_id AS logged_run, p.tier AS tier, w.app_yes, w.market_yes,
@@ -1059,14 +1062,26 @@ def _paid(r):
     return f"Paid ${n * r['price']:.2f} ({cnt} at {_c(r['price'])})"
 
 
+_SCORES = {}   # (ticker, bought_at) -> bet_scores row, loaded in gather()
+
+
+def _score_line(r):
+    """Dec 27 (audit fix 3): 'Score then: ...' for a bet bought during its game, or '' (no dash)."""
+    from .bet_scores import score_words
+    d = dict(r)
+    return score_words(_SCORES.get((d.get("ticker"), d.get("bought_at"))))
+
+
 def _bet_left(r, extra=""):
     head, bet = _bet_words(r)
+    sc = _score_line(r)
     tags = f"<span class='kind'>{E(_kind_word(r))}</span>"
     tags += (" <span class='tag'>From app pick</span>" if r["followed_pick"]
              else " <span class='tag tag-own'>Your own</span>")
     return (f"<div class='bl'>{tags}<div class='bh'>{E(head)}</div>"
             f"<div class='bd'>You bet <b>{E(bet)}</b></div>"
-            f"<div class='muted'>{E(_paid(r))}{' · ' if _paid(r) and extra else ''}{extra}</div></div>")
+            f"<div class='muted'>{E(_paid(r))}{' · ' if _paid(r) and extra else ''}{extra}</div>"
+            + (f"<div class='muted'>{E(sc)}</div>" if sc else "") + "</div>")
 
 
 def _bought_words(r):

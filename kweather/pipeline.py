@@ -643,6 +643,13 @@ class Updater:
             self.problems.append(f"Couldn't match your bets to today's games ({e})")
         self.tick("Game day matching")
         try:
+            # Dec 27 (audit fix 3, her yes): the score when you bought, for bets bought in a game.
+            from .bet_scores import run as bet_scores_run
+            self.counts["_bet_scores"] = bet_scores_run(self)
+        except Exception as e:
+            self.problems.append(f"Couldn't look up the score when you bought ({str(e)[:100]})")
+        self.tick("Score when you bought")
+        try:
             from .ingame import record as ingame_record
             self.counts["_ingame_practice"] = ingame_record(self)
         except Exception as e:
