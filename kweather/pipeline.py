@@ -14,6 +14,7 @@ from .settle import settle_pending
 from .bets import grade_bets
 from .sports import run_sports
 from . import closing
+from .betnow import rule_set
 from .props import run_props
 from .combos import run_combos
 from . import weather_edges as we
@@ -424,12 +425,13 @@ class Updater:
             self.db.x("""INSERT OR IGNORE INTO picks
                 (created_at, last_flagged_at, run_id, category, city, ticker, event_ticker,
                  market_date, label, side, prob, price, fee, ev_cents, contracts_available,
-                 stake, model_version, reason, tier, odds_at, sell_price)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                 stake, model_version, reason, tier, odds_at, sell_price, rule_set)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (self.now_iso, self.now_iso, run_id, category, group, m["ticker"], m["event_ticker"],
                  market_date, m["label"], ev["side"], ev["prob"], ev["price"], ev["fee"], ev["ev_cents"],
                  ev["contracts_available"], int(self.cfg["picks"]["paper_stake"]), model_version,
-                 ev["reason"], "likely" if ev["flagged"] == 2 else "edge", ev.get("odds_at"), side_bid))
+                 ev["reason"], "likely" if ev["flagged"] == 2 else "edge", ev.get("odds_at"), side_bid,
+                 rule_set(self.cfg)))
             self.db.x("UPDATE picks SET last_flagged_at=? WHERE ticker=? AND side=?",
                       (self.now_iso, m["ticker"], ev["side"]))
             if ev["flagged"] == 1:
@@ -529,6 +531,14 @@ class Updater:
         except Exception as e:
             self.problems.append(f"Waiting-order practice: couldn't finish ({e})")
         self.tick("Waiting-order practice")
+        self.db.commit()
+        try:
+            # Dec 28 (her yes): buy now vs post 2c lower, for tagged picks on Bet now.
+            from .exec_test import enroll as exec_enroll, grade as exec_grade
+            self.counts["_exec_test"] = {"enrolled": exec_enroll(self, run_id), "graded": exec_grade(self)}
+        except Exception as e:
+            self.problems.append(f"Buy now vs post 2¢ lower test: couldn't finish ({str(e)[:120]})")
+        self.tick("Buy now vs post 2c lower test")
         self.db.commit()
         try:
             from .hourly_practice import record_hourly

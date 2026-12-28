@@ -481,6 +481,9 @@ def on_bet_now(row, cfg):
     tier = row["tier"] if "tier" in keys else None
     if tier == "paused":
         return False
+    from .betnow import watch
+    if watch(row, cfg):
+        return False   # Dec 28 (4-part plan): a tagged small pick, or one under the bar, is Watchlist / Practice
     cat, side = row["category"], row["side"]
     hidden = set(pk.get("hidden_kinds") or [])
     if tier not in ("smaller", "eight"):
@@ -620,6 +623,9 @@ def practice_reason(row, cfg):
     series = str(row["ticker"] or "").split("-")[0]
     if tier == "paused":
         return PAUSED
+    from .betnow import watch, WATCH
+    if watch(row, cfg) and not _plain_practice(row, cfg):
+        return WATCH
     if cat == "weather":
         return "Weather"
     hidden = set(pk.get("hidden_kinds") or [])
@@ -676,6 +682,18 @@ def practice_reason(row, cfg):
         if series.startswith(tuple(po.get("morning_series") or ())):
             return f"NBA No props shown {float(po.get('early_hours', 12)):g}+ hours before tip-off"
     return "Other practice-only picks"
+
+
+def _plain_practice(row, cfg):
+    """True when a pick would be kept off Bet now even without the strict Bet now (a hidden or
+    practice-only kind), so it stays in that kind's own practice row, not Watchlist / Practice."""
+    from . import betnow
+    off = dict(cfg or {})
+    off["picks"] = dict((cfg or {}).get("picks") or {}, betnow={})
+    try:
+        return not on_bet_now(row, off)
+    except Exception:
+        return False
 
 
 # Dec 16 (her ask: what does "Paused smaller-bet types" mean?): thin-day picks of a type the app

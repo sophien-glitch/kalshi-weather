@@ -34,6 +34,7 @@ from .icon import APP_NAME, APP_TAGLINE, LOGO_SVG, head_tags, write_icons
 from .bets import summary as bets_summary
 from .builds import build_combos, build_safer, likely_winners, max_price as _max_price, sure_things
 from . import closing
+from . import betnow
 from .market_check import scorecard as market_scorecard
 from .kinds import series_of
 from .look import LEAGUE_ICONS, LEAGUE_SHORT, day_word, describe, game_codes, league_chip, nice_day
@@ -285,6 +286,11 @@ def gather(db, cfg):
         waitp = waiting_stats(db, float(cfg["picks"].get("fee_rate", 0.07)))
     except Exception:
         waitp = {}
+    try:  # Dec 28 (her yes): buy now vs post 2c lower
+        from .exec_test import summary as exec_summary
+        exect = exec_summary(db, cfg)
+    except Exception:
+        exect = {}
     try:
         from .hourly_practice import hourly_stats, live_stats as hourly_live_stats
         hourlyp = hourly_stats(db, cfg)
@@ -323,7 +329,7 @@ def gather(db, cfg):
     except Exception as e:
         print(f"  note: spreads and totals test skipped: {type(e).__name__}")
         glines = {}
-    return {"glines": glines, "kindt": kindt, "splitt": splitt, "combot": combot, "closing": closing_grade, "waitp": waitp, "hourlyp": hourlyp, "hourly_live": hourly_live, "wxp": wxp, "newsrc": newsrc, "safer": safer, "sure5": sure5, "paused": paused, "proven": proven, "cut": cut, "cut_back": cut_back, "pinnacle": pin, "poly": poly, "ingame": ingame, "ingame_fav": ingame_fav, "ingame_half": ingame_half, "college_form": college_form, "reb_yes": reb_yes, "threes_one": threes_one, "startk": startk, "close": close, "closek": closek, "homeaway": homeaway, "early_late": early_late, "likely_winners": lwin, "sure_things": sure, "orders": orders, "unfilled": unfilled, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
+    return {"glines": glines, "kindt": kindt, "splitt": splitt, "combot": combot, "closing": closing_grade, "waitp": waitp, "exect": exect, "hourlyp": hourlyp, "hourly_live": hourly_live, "wxp": wxp, "newsrc": newsrc, "safer": safer, "sure5": sure5, "paused": paused, "proven": proven, "cut": cut, "cut_back": cut_back, "pinnacle": pin, "poly": poly, "ingame": ingame, "ingame_fav": ingame_fav, "ingame_half": ingame_half, "college_form": college_form, "reb_yes": reb_yes, "threes_one": threes_one, "startk": startk, "close": close, "closek": closek, "homeaway": homeaway, "early_late": early_late, "likely_winners": lwin, "sure_things": sure, "orders": orders, "unfilled": unfilled, "tennis": tennis, "vs_market": vs_market, "bet_dates": bet_dates, "run": run, "notes": notes, "picks": picks, "likely": likely, "near": near, "detail": detail,
             "results": results, "totals": totals, "open": open_n, "calibration": calibration(db),
             "bets": bets, "by_cat": by_cat, "by_kind": by_kind, "yes_props": yes_props, "kind_rows": kind_rows, "by_band": by_band, "my_combos": my_combos, "odds_meta": odds_meta,
             "closest": closest, "mine": mine, "waiting": waiting, "earlier": earlier, "starts": starts,
@@ -960,6 +966,9 @@ body.kwn .prs .flag:not(.top){display:none}
 .buyb{min-width:92px;min-height:44px;justify-content:center;border:1.5px solid var(--line);border-radius:12px;padding:5px 10px;background:var(--card)}
 .buyb.yes{border-color:var(--good)}.buyb.no{border-color:var(--bad)}
 .buyb .prord{font-size:15px}.buyb .plim{font-size:12px;color:var(--ink2)}
+.buyb .plim.pmax{font-size:15px;font-weight:700;color:var(--ink)}
+details.prow.pastmax{background:var(--bg)}details.prow.pastmax .buyb{display:none}
+.flag-pmax{background:var(--warnbg);color:var(--warn)}.pchk{display:block;font-size:12px;color:var(--warn)}
 details.prow.wait .buyb{opacity:.45}
 .pbody .prkr{font-size:12px;margin:8px 0 0}
 /* My bets: the total, then what needs a decision, then what you're holding. */
@@ -1742,6 +1751,9 @@ function ago(){
   var s=Math.round((Date.now()-lastOk)/1000);
   live.textContent='Live prices · '+(s<45?'just now':Math.round(s/60)+' min ago');
   live.className='live on'+(s>300?' old':'');
+  /* Dec 28 (her yes): on prices over 5 minutes old, each Bet now card with a Max price says when its price was last checked. */
+  var at='';try{at=new Date(lastOk).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});}catch(e){}
+  document.querySelectorAll('[data-maxp] .pchk').forEach(function(x){x.hidden=!(s>300);x.textContent=s>300?'Price not checked since '+at:'';});
 }
 // A pick whose market Kalshi has closed (usually because the game started) leaves the list.
 // So does a Bet now pick once its game starts or its sportsbook odds pass 3 hours old, even
@@ -1811,7 +1823,7 @@ function wasLine(el,ask,ev,prob){var w=q(el,'.wasnow'),ln=q(el,'.wasline');if(!w
   w.textContent=(mine?'You have this. ':'Dropped off the list. ')+t+(mine?' Keeping or selling is up to you.':'');}
 // A pick Kalshi's price has moved past (no longer worth it) moves from Bet now to Skipped,
 // since you can't act on it, and back if the price comes back before the next update.
-var moved=false;
+var moved=false,pmMoved=false;
 function park(el,off){
   var day=el.closest('.day'),box=el.parentElement;if(!day||!box)return;
   if(off&&box.classList.contains('notbet')){var s=q(day,'.sortable.skip');if(s){el.dataset.parked='1';s.appendChild(el);moved=true;}}
@@ -1819,9 +1831,10 @@ function park(el,off){
     if(n){delete el.dataset.parked;n.appendChild(el);moved=true;}}
 }
 function settle(){
-  if(!moved)return;moved=false;
+  if(!moved&&!pmMoved)return;moved=false;pmMoved=false;
   document.querySelectorAll('#picks .day').forEach(function(d){var w=q(d,'.nowc'),b=q(d,'.sortable.notbet');
-    if(w&&b){var nw=b.querySelectorAll('[data-live]:not([hidden])').length;w.textContent=nw;w.parentNode.hidden=!nw;}});
+    if(w&&b){var nw=b.querySelectorAll('[data-live]:not([hidden]):not(.pastmax)').length;w.textContent=nw;w.parentNode.hidden=!nw;}
+    var pm=q(d,'.pmc');if(pm&&b){var np=b.querySelectorAll('[data-live].pastmax:not([hidden])').length;pm.textContent=np;pm.parentNode.hidden=!np;}});
   if(window.kwSort)window.kwSort();if(window.kwSeg)window.kwSeg();
 }
 /* Dec 14 (on her yes): the Sell / Hold call follows the live price with the same rule the update
@@ -1862,6 +1875,7 @@ function apply(prices){
   document.querySelectorAll('[data-live]').forEach(function(el){
     var m=prices[el.dataset.tk];if(!m)return;
     var yes=el.dataset.side==='yes',open=!m.status||m.status==='active'||m.status==='open';
+    if(el.dataset.live==='wl')return;   /* Dec 28: Game day's Watchlist reads Kalshi's price from lastPrices */
     if(el.dataset.live==='lw'){
       if(!open){el.hidden=true;return;}
       var a=yes?m.ya:m.na;if(a!=null&&a>0&&a<1)set(el,'.lc',c(a));
@@ -1870,7 +1884,11 @@ function apply(prices){
     if(el.dataset.live==='pick'){
       var ask=yes?m.ya:m.na,was=Number(el.dataset.price),prob=Number(el.dataset.prob);
       if(!open){gone(el);return;}
-      if(ask==null||ask<=0||ask>=1){note(el,'No one is selling this right now.',true);return;}
+      if(ask==null||ask<=0||ask>=1){
+        /* Dec 28: with no seller a card isn't dimmed past its Max price; it says so instead. */
+        if(el.classList.contains('pastmax')){el.classList.remove('pastmax');var fpn=q(el,'.fpmax');if(fpn)fpn.hidden=true;
+          var bbn=q(el,'.buyb');if(bbn)bbn.hidden=false;set(el,'.le','No seller right now');pmMoved=true;settle();}
+        note(el,'No one is selling this right now.',true);return;}
       var ss=startState(el,ask),box=el.parentElement,isWas=el.classList.contains('was');
       if(ss&&!ss.hold&&box&&box.classList.contains('notbet')){gone(el,'started');return;}
       /* Dec 19: a pick moved to Skipped for old odds keeps its reason; only Kalshi's price now updates. */
@@ -1891,6 +1909,8 @@ function apply(prices){
         note(el,'',false);if(isWas)wasLine(el,ask,null,prob);
         return;}
       el.classList.remove('inplay');if(bb)bb.hidden=false;
+      /* Dec 28: on prices over 5 minutes old a dimmed card stays as it was. */
+      if(el.dataset.maxp&&!isWas&&el.classList.contains('pastmax')&&lastOk&&Date.now()-lastOk>300000){if(bb)bb.hidden=true;return;}
       var first=el.dataset.first?Number(el.dataset.first):null,od0=q(el,'.prord'),
         need=od0?Number(od0.dataset.drop||3):3,fell=first!=null?Math.round((first-ask)*100):0,low=!!od0&&fell>=need;
       var fd=q(el,'.fdrop');if(fd){fd.hidden=!low;set(fd,'.flag-drop',low?'Price fell '+fell+'¢':'');}
@@ -1908,14 +1928,35 @@ function apply(prices){
       if(isWas){wasLine(el,ask,ev,prob);return;}
       var od=q(el,'.prord'),limc=null,shn=null;
       if(od){var lc=Math.round(ask*100)-(ec<Number(od.dataset.thin)?Number(od.dataset.under):0);
-        var sh=low?1:Number(od.dataset.n);od.textContent=sh+(sh===1?' share':' shares');set(el,'.plim','pay up to '+Math.max(1,lc)+'¢');
-        limc=Math.max(1,lc);shn=sh;
+        var sh=low?1:Number(od.dataset.n);od.textContent=sh+(sh===1?' share':' shares');set(el,'.plim',el.dataset.maxp?'Max price '+el.dataset.maxp+'¢':'pay up to '+Math.max(1,lc)+'¢');
+        limc=el.dataset.maxp?Number(el.dataset.maxp):Math.max(1,lc);shn=sh;
         var ad=q(el,'.flag-add');if(ad){var mo=sh-Number(ad.dataset.held||0);ad.style.display=mo>0?'':'none';ad.textContent=mo>0?'Add '+mo+' more':'';}}
       /* Dec 15 (on her yes): a pick you hold leads with what to do. */
       var adh=q(el,'.flag-add');
       if(box&&box.classList.contains('bet')&&adh&&shn){var hn=Number(adh.dataset.held||0),mo2=shn-hn;
         var la1=q(el,'.leavg');if(la1)la1.hidden=true;
         set(el,'.le',ev<=0?'Don’t buy more · you have '+hn:mo2>0?'Add '+mo2+' more at '+limc+'¢ or less · you have '+hn+' of '+shn:'Hold · you have '+hn+' of '+shn);}
+      /* Dec 28 (her yes): Max price to pay. Past it, a Bet now card dims in place (it doesn't jump to
+         Skipped) and undims when Kalshi's price comes back to the Max price or under; a card you hold
+         says don't add more. On prices over 5 minutes old nothing dims or undims. */
+      var mx=el.dataset.maxp?Number(el.dataset.maxp):null;
+      if(mx!=null){
+        var pcx=Math.round(ask*100),past=pcx>mx,heldb=!!(box&&box.classList.contains('bet'));
+        if(lastOk&&Date.now()-lastOk>300000)return;
+        set(el,'.plim','Max price '+mx+'¢');limc=mx;
+        if(heldb){if(past){var hnx=Number((adh&&adh.dataset.held)||0);if(adh)adh.style.display='none';
+            var lah=q(el,'.leavg');if(lah)lah.hidden=true;el.classList.remove('stale');note(el,'',false);
+            set(el,'.le','Past max price: don’t add more · you have '+hnx+(shn?' of '+shn:''));return;}}
+        else{var fpm=q(el,'.fpmax');
+          if(past){if(!el.classList.contains('pastmax'))pmMoved=true;el.classList.add('pastmax');el.classList.remove('stale');
+            if(fpm)fpm.hidden=false;if(bb)bb.hidden=true;var fdm=q(el,'.fdrop');if(fdm)fdm.hidden=true;
+            var lam=q(el,'.leavg');if(lam)lam.hidden=true;var dwm=q(el,'.dropwhy');if(dwm)dwm.hidden=true;
+            var adm=q(el,'.flag-add');if(adm)adm.style.display='none';
+            set(el,'.le','Kalshi now '+pcx+'¢ · over the '+mx+'¢ max');
+            note(el,'Don’t buy at this price; it undims if the price comes back to '+mx+'¢ or under.',false);
+            park(el,false);return;}
+          if(el.classList.contains('pastmax')){el.classList.remove('pastmax');if(fpm)fpm.hidden=true;if(bb)bb.hidden=false;note(el,'',false);pmMoved=true;}}
+      }
       if(ev<=0){el.classList.add('stale');note(el,'At '+c(ask)+' it’s no longer worth it (it was a pick at '+c(was)+').',true);park(el,true);}
       else{el.classList.remove('stale');park(el,false);
         var fp=el.dataset.firstprob?Number(el.dataset.firstprob):null,
@@ -1953,7 +1994,7 @@ function refresh(){
   busy=true;
   fetch('/api/prices?t='+encodeURIComponent(t.join(',')),{credentials:'same-origin',cache:'no-store'})
     .then(function(r){if(!r.ok)throw r.status;return r.json();})
-    .then(function(d){apply(d.prices||{});lastOk=Date.now();ago();})
+    .then(function(d){lastOk=Date.now();apply(d.prices||{});ago();})
     .catch(function(){ago();})
     .then(function(){busy=false;});
 }
@@ -2524,6 +2565,17 @@ def _twin_words(p, side, limit):
             f" · {prot}</span>")
 
 
+def _maxp(p, cfg):
+    """Dec 28 (her yes): the Max price to pay in whole cents, or None when strict Bet now's Max price is off."""
+    from . import betnow
+    if not betnow.settings(cfg).get("max_price"):
+        return None
+    try:
+        return betnow.max_price_cents(p["prob"], cfg)
+    except (KeyError, IndexError, TypeError, ValueError):
+        return None
+
+
 def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropped=False, start_ms=None,
                kind=None, game=None, kind_rec=None, audit=None):
     """One pick as a one-line row (kind, what, the app's chance against Kalshi's, side, price
@@ -2561,6 +2613,7 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
     note = _mine_note(p["ticker"], side, mine)
     order = ""
     action = ""
+    maxp = None
     fell = price_fall_cents(p, cfg) if kind in ("pick", "small", "likely") else 0
     drop_html = ""
     if kind in ("pick", "small", "likely"):
@@ -2570,6 +2623,9 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
         # 1-share rule on or take it off as Kalshi's price moves between updates.
         n_base = order_plan(p, cfg, kind, warn, thin)[0]
         n, limit, expires = order_plan(p, cfg, kind, warn or bool(fell), thin)
+        maxp = _maxp(p, cfg)
+        if maxp is not None:
+            limit = maxp   # Dec 28 (her yes): Max price to pay replaces "pay up to"
         if kind in ("small", "likely") and n_base <= 1:
             # Dec 15 (her audit): the Small gain flag only where the pick asks for 1 share.
             flag_html += "<span class='flag flag-small'>Small gain</span>"
@@ -2577,6 +2633,7 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
             audit.update(n=n_base, weak=bool(weak), other_warn=bool(long_shot or big_gap(p, cfg) or close), thin=thin)
         have_n = _held_count(mine, p)
         if audit is not None:
+            audit.update(maxp=maxp is not None)
             audit.update(tk=p["ticker"], n_now=n, limit=limit, held=have_n, start=start_ms or 0,
                          title=d["title"], until=until or 0)
         if have_n and not dropped:
@@ -2594,7 +2651,9 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
         order = (f"<span class='prord' data-n='{n_base}' data-drop='{int(oc.get('price_drop_cents', 3))}'"
                  f" data-under='{int(oc.get('under_cents', 1))}'"
                  f" data-thin='{float(oc.get('thin_edge_cents', 5)):g}'>"
-                 f"{n} share{'' if n == 1 else 's'}</span><span class='plim'>pay up to {limit}¢</span>")
+                 f"{n} share{'' if n == 1 else 's'}</span>"
+                 + (f"<b class='plim pmax'>Max price {limit}¢</b>" if maxp is not None
+                    else f"<span class='plim'>pay up to {limit}¢</span>"))
     prac = kind in ("pick", "small", "likely") and _practice_now(p, cfg)
     twin_html = _twin_words(p, side, limit if order else None) if not (dropped or prac) else ""
     if prac:
@@ -2616,6 +2675,7 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
          + (f" data-avail='{_avail_need(p, cfg)[0]:.0f}' data-need='{_avail_need(p, cfg)[1]}'"
             if dropped and _avail_need(p, cfg)[0] is not None else "")
          + f" data-start='{start_ms or ''}' data-oddsby='{odds_deadline_ms(p, cfg) or ''}'"
+         + (f" data-maxp='{maxp}'" if maxp is not None and order else "")
          + (" data-waitonly='1'" if _wait_only(mine, p) else "")
          + (lambda r: f" data-oddsread='{E(r[0])}' data-oddsnext='{E(r[1])}'" if r[0] else "")(odds_read_words(p, cfg))
          + (f" data-game='{E(game[0])}' data-gname='{E(game[1])}'" if game and game[0] else "")
@@ -2630,7 +2690,9 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
          + twin_html
          + (f"<span class='flags'>{flag_html}</span>" if flag_html else "")
          + drop_html + "<span class='flags fstart' hidden><span class='flag flag-started'></span></span>"
-         "<span class='nmore' hidden></span></span>"
+         + ("<span class='flags fpmax' hidden><span class='flag flag-pmax'>Moved past max price</span></span>"
+            "<span class='pchk' hidden></span>" if maxp is not None and order else "")
+         + "<span class='nmore' hidden></span></span>"
          + (f"<span class='prmine{' held' if held else ''}'>{note}</span>" if note else "")
          + "<span class='livenote' hidden></span></span>"
          "<span class='prr'>"
@@ -3318,6 +3380,52 @@ def render_waiting_practice(g, cfg):
     out.append(f"</div><p class='muted'>{n:,} finished pick{'s' if n != 1 else ''} over {span} "
                f"day{'s' if span != 1 else ''}" + (f" · {d['open']} waiting" if d.get("open") else "")
                + ".</p></div>")
+    return "".join(out)
+
+
+def render_exec_test(g, cfg):
+    """Record: Dec 28 (her yes), the one execution test. Every Bet now pick saved under the frozen rule
+    set is tried two ways at 1 share, once, when it first shows: buy now at Kalshi's price with the
+    fee, or post 2¢ lower and wait until the game starts. Practice only; nothing is placed."""
+    from .exec_test import settings as exec_settings
+    ec = exec_settings(cfg)
+    if not ec.get("enabled"):
+        return ""
+    under = int(ec.get("post_under_cents", 2))
+    x = g.get("exect") or {}
+    n = int(x.get("n") or 0)
+    def line(t):
+        return f"<p class='plain'>{E(t)}</p>"
+    out = [f"<div class='lbl'>Buy now vs post {under}¢ lower, practice only</div><div class='card'>",
+           f"<p class='plain'>Every Bet now pick, saved once when it first shows. Buy now: 1 share at Kalshi's "
+           f"price, with the fee. Post {under}¢ lower: an order {under}¢ under that price, left until the game "
+           "starts; it counts as filled only when Kalshi's trades went past it before the start. A posted "
+           "order pays Kalshi's fee for posted orders, which is none on player props. Void picks are left "
+           f"out. Verdict Jan 17, at the end of the 3-week rule freeze. Practice only; nothing is placed.</p>"]
+    if not n:
+        out.append(line("Buy now: 1 share at Kalshi's price, with the fee · none finished yet"))
+        out.append(line(f"Post {under}¢ lower: filled only when trades went past it before the start · none finished yet"))
+        out.append(line("Missed winners (posted, never filled, pick won) · none yet"))
+        out.append(f"<p class='muted'>{int(x.get('enrolled') or 0):,} in the test"
+                   + (f", {int(x.get('open') or 0):,} waiting for their games" if x.get("open") else "") + ".</p></div>")
+        return "".join(out)
+    out.append("<div class='list'>")
+    out.append(f"<div class='vrow'><span class='prm'><span class='prt'>Buy now</span>"
+               f"<span class='prsub'>{n:,} finished, won {int(x['won']):,}</span></span>"
+               f"<span class='prr'><b class='{_gl(x['way1'])}'>{_money(x['way1'])}</b><span class='prsub'>after fees</span></span></div>")
+    out.append(f"<div class='vrow'><span class='prm'><span class='prt'>Post {under}¢ lower</span>"
+               f"<span class='prsub'>Filled {int(x['filled']):,} of {n:,} (trades touched {int(x['touched']):,})</span></span>"
+               f"<span class='prr'><b class='{_gl(x['way2'])}'>{_money(x['way2'])}</b><span class='prsub'>after fees</span></span></div>")
+    out.append(f"<div class='vrow'><span class='prm'><span class='prt'>Missed winners</span>"
+               f"<span class='prsub'>Posted, never filled, pick won</span></span>"
+               f"<span class='prr'><b>{int(x['missed']):,}</b></span></div>")
+    for k, v in sorted((x.get("kinds") or {}).items(), key=lambda kv: -kv[1]["n"]):
+        if v["n"] >= 30:
+            out.append(f"<div class='vrow'><span class='prm'><span class='prt'>{E(k)}</span>"
+                       f"<span class='prsub'>{v['n']:,} finished · buy now {_money(v['way1'])} · post {under}¢ lower "
+                       f"{_money(v['way2'])}, filled {v['filled']:,}</span></span></div>")
+    out.append("</div>" + (f"<p class='muted'>{int(x.get('open') or 0):,} more waiting for their games.</p>"
+                           if x.get("open") else "") + "</div>")
     return "".join(out)
 
 
@@ -4182,6 +4290,12 @@ def _past_verdict(name, g):
 
 def _practice_headline(name, g):
     """One plain line for a practice test's folded row: how it's doing in money after fees."""
+    if name == "exec":
+        x = g.get("exect") or {}
+        if not x.get("n"):
+            return "none finished yet"
+        return (f"{x['n']:,} finished · buy now {_money(x['way1'])} · post 2¢ lower {_money(x['way2'])}, "
+                f"filled {x['filled']:,} of {x['n']:,}")
     if name in ("depth", "books"):
         return _split_headline(g, name)
     if name in ("gamelines", "gamelinesnfl"):
@@ -4404,7 +4518,8 @@ LABEL_KEY = [("Ahead", "ahead", "100+ finished picks in its span (most kinds: 3 
 # Dec 15 (her plan v3): each idea being tested ends on a date with a verdict.
 VERDICT_DAYS = {"cut": "Dec 21", "safer": "Dec 23", "waiting": "Dec 28", "hourly": "Jan 4", "wx": "Jan 5",
                 "sure5": "Dec 19", "pinnacle": "Dec 21", "polymarket": "Jan 8", "ingame": "Jan 8", "ingamefav": "Jan 8", "rebyes": "Jan 8", "threes1": "Jan 8", "halves": "Jan 9", "form": "Jan 9",
-                "newsrc": "Jan 5", "kindt": "Jan 7", "depth": "Jan 14", "books": "Jan 14", "combos": "Jan 8"}
+                "newsrc": "Jan 5", "kindt": "Jan 7", "depth": "Jan 14", "books": "Jan 14", "combos": "Jan 8",
+                "exec": "Jan 17"}
 
 
 def _gl(v):
@@ -5145,7 +5260,7 @@ def _reflect_flag(head, why, name, tag, st, before):
 def _test_cards():
     """Record's Ideas being tested, as (key, card renderer); Reflect names them the same way."""
     return (("cut", render_cut_practice), ("safer", render_safer_practice),
-            ("waiting", render_waiting_practice), ("hourly", render_hourly_practice), ("wx", render_wx_practice),
+            ("waiting", render_waiting_practice), ("exec", render_exec_test), ("hourly", render_hourly_practice), ("wx", render_wx_practice),
             ("sure5", render_sure5_practice), ("pinnacle", render_pinnacle_practice),
             ("polymarket", render_polymarket_practice), ("ingame", render_ingame_practice),
             ("ingamefav", render_ingame_fav_practice), ("rebyes", render_reb_yes_practice), ("threes1", render_threes_one_practice),
@@ -5985,6 +6100,7 @@ def render_picks(g, cfg, today):
     if now_ms is None:
         now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
     plan, tot = [], {"now": 0, "have": 0, "skip": 0}
+    g.setdefault("_audit", {})["strict"] = betnow.strict(cfg)
     for d, items in days:
         ps = [p for k, p in items if k == "pick"]
         lk = [n for k, n in items if k == "likely"]
@@ -6002,6 +6118,10 @@ def render_picks(g, cfg, today):
         off = hide + gone
         small = [p for p in ps if is_smaller(p) and p not in off]
         ps = [p for p in ps if p not in off and p not in small]
+        if betnow.strict(cfg):
+            # Dec 28 (her yes): Bet now is real-money picks only. A small pick you don't hold is
+            # followed on Game day's Watchlist / Practice instead; one you hold stays under You have.
+            small = [p for p in small if _have(mine, p)]
         lk = [n for n in lk if not is_hidden(n, cfg) and not (closing.practice_only(n, cfg) and not _have(mine, n))]
         cards = ([(p, "pick") for p in ps] + [(p, "small") for p in small] + [(n, "likely") for n in lk]
                  + [(p, "was") for p in was])
@@ -6033,12 +6153,18 @@ def render_picks(g, cfg, today):
     rules.append("<p class='muted'>Each pick shows what to enter on Kalshi. "
              "<b>Shares</b>: 1 on every kind of pick until it's Ahead: 100+ finished picks on Bet now in its span "
              f"(most kinds: the last 3 weeks), up after fees. {_ahead_amount_words(cfg)} {_ahead_shares_words(g, cfg)} "
-             f"Thin-day picks get 1, or {int(((cfg.get('picks') or {}).get('step_up') or {}).get('shares', 2))} "
-             "when their kind is Ahead. "
+             + ("" if betnow.strict(cfg) else
+                f"Thin-day picks get 1, or {int(((cfg.get('picks') or {}).get('step_up') or {}).get('shares', 2))} "
+                "when their kind is Ahead. ")
              + f"Any pick with a warning gets {int(oc.get('shares', 1))}, including a price that "
              f"fell {int(oc.get('price_drop_cents', 3))}¢ or more since the app first showed it, and an NBA "
              "points Yes line close to the player's average (Close to average). "
-             + ("<b>Limit</b>: Kalshi's price, so the order fills right away. " if int(oc.get('under_cents', 1)) <= 0 else
+             + ("<b>Max price</b>: the most to pay and still expect to gain at least "
+                f"{betnow.bar_cents(cfg):g}¢ a share after Kalshi's fee, with the app's chance counted at "
+                f"{betnow.top_prob(cfg):.0%} at most, and never more than {betnow.entry_cap_cents(cfg)}¢ (93¢ or "
+                "more with the fee is practice only). It changes only when the app's chance changes. "
+                if betnow.settings(cfg).get("max_price") else
+                "<b>Limit</b>: Kalshi's price, so the order fills right away. " if int(oc.get('under_cents', 1)) <= 0 else
                 f"<b>Limit</b>: Kalshi's price, or {int(oc.get('under_cents', 1))}¢ under it when the edge is under "
                 f"{float(oc.get('thin_edge_cents', 5)):g}¢ (that order may fill later or not at all). ") +
              "<b>Expires</b>: choose \"At the event start\" for games and props, so an order that hasn't "
@@ -6046,13 +6172,22 @@ def render_picks(g, cfg, today):
              + (f"<b>Wait: place after</b> a time: on a player prop more than "
                 f"{float((cfg.get('picks') or {}).get('place_within_hours')):g} hours before its game. Past prop picks "
                 "placed that early lost money and ones placed in the last few hours made money, so wait; the label "
-                "goes away on its own when it's time. " if (cfg.get('picks') or {}).get('place_within_hours') else "") +
-             "<b>No longer worth it</b>: if Kalshi's price moves so a pick no longer beats it, the pick moves "
-             "to Skipped right away, and back here if the price comes back. "
-             f"<b>How many</b>: regular picks always show. When a day has fewer than "
-             f"{int(((cfg.get('picks') or {}).get('smaller') or {}).get('aim', 12))}, thin-day picks the app "
-             "expects to make under 8¢ fill it up to that many, and ones you already bet count. Each day has its "
-             "own count. <b>Phone alert</b>: each new Bet now pick you don't have yet sends one alert to the ntfy "
+                "goes away on its own when it's time. " if (cfg.get('picks') or {}).get('place_within_hours') else "")
+             + ("<b>Moved past max price</b>: if Kalshi's price goes above a card's Max price, the card dims "
+                "where it is and leaves the count, and undims if the price comes back to the Max price or under. "
+                "The next update moves one still over it to Skipped. "
+                if betnow.settings(cfg).get("max_price") else
+                "<b>No longer worth it</b>: if Kalshi's price moves so a pick no longer beats it, the pick moves "
+                "to Skipped right away, and back here if the price comes back. ")
+             + ("<b>How many</b>: every pick that clears the bar shows, and each day has its own count. "
+                if betnow.strict(cfg) else
+                f"<b>How many</b>: regular picks always show. When a day has fewer than "
+                f"{int(((cfg.get('picks') or {}).get('smaller') or {}).get('aim', 12))}, thin-day picks the app "
+                "expects to make under 8¢ fill it up to that many, and ones you already bet count. Each day has its "
+                "own count. ")
+             + ("Small picks don't show on Bet now: Game day follows them under Watchlist / Practice, "
+                "practice only, apart from your bets and totals. " if betnow.strict(cfg) else "")
+             + "<b>Phone alert</b>: each new Bet now pick you don't have yet sends one alert to the ntfy "
              "app, once the private topic is set up; a tap opens this page.</p>")
     if g.get("paused"):
         ps = sorted(g["paused"].values(), key=lambda d: d["name"])
@@ -6079,7 +6214,9 @@ def render_picks(g, cfg, today):
         # Dec 14 (UX, on her yes): only the counts that aren't zero; the live code hides one that drops to 0.
         words = (f"<span class='dc'{'' if nn else ' hidden'}><span class='nowc'>{nn}</span> to bet</span>"
                  + f"<span class='dc'{'' if nh else ' hidden'}><span class='havec'>{nh}</span> you have</span>"
-                 + f"<span class='dc'{'' if new else ' hidden'}><span class='newc'>{new}</span> new</span>")
+                 + f"<span class='dc'{'' if new else ' hidden'}><span class='newc'>{new}</span> new</span>"
+                 + ("<span class='dc' hidden><span class='pmc'>0</span> moved past max</span>"
+                    if betnow.settings(cfg).get("max_price") else ""))
         h.append(f"<div class='day{'' if nn else ' segoff'}' data-segday='picks'>{_day_head(d, today, words)}")
         if more and nn and not more_said:
             # Dec 25 (her yes to the drawing): say how many more passed than the cap shows.
@@ -6513,12 +6650,12 @@ function show(g,v){
 }
 function recount(g){var s=document.querySelector('.seg[data-seg="'+g+'"][data-live-count]');if(!s)return;
  s.querySelectorAll('button').forEach(function(b){var e=b.querySelector('b');if(!e)return;
-  e.textContent=document.querySelectorAll('[data-pane="'+g+':'+b.dataset.v+'"] [data-live]:not([hidden])').length;});}
+  e.textContent=document.querySelectorAll('[data-pane="'+g+':'+b.dataset.v+'"] [data-live]:not([hidden])'+(g==='picks'&&b.dataset.v==='now'?':not(.pastmax)':'')).length;});}
 /* Dec 15: each day's "to bet" and "you have" counts come from the same cards as the buttons above,
    so a bet you just placed moves both at once (she saw 11 on the button and 12 in the days). */
 function days(){document.querySelectorAll('#picks .day').forEach(function(d){
  [['.nowc','notbet'],['.havec','bet']].forEach(function(x){var w=d.querySelector(x[0]),b=d.querySelector('.sortable.'+x[1]);
-  if(w&&b){var n=b.querySelectorAll('[data-live]:not([hidden])').length;w.textContent=n;w.parentNode.hidden=!n;}});});}
+  if(w&&b){var n=b.querySelectorAll('[data-live]:not([hidden])'+(x[1]==='notbet'?':not(.pastmax)':'')).length;w.textContent=n;w.parentNode.hidden=!n;}});});}
 window.kwSeg=function(){days();document.querySelectorAll('.seg[data-seg]').forEach(function(s){
  var g=s.dataset.seg,v=cur(g);if(v){recount(g);show(g,v);}});};
 document.querySelectorAll('.seg[data-seg] button').forEach(function(b){b.addEventListener('click',function(){

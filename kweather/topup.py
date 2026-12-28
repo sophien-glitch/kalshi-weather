@@ -16,6 +16,7 @@ The app only reads: nothing here places or changes a bet.
 from datetime import timedelta
 
 from .closing import paused_types, practice_only
+from .betnow import rule_set
 from .flag import pct
 from .props import player_key
 from .sports import SECOND_SCHEMA, schedule_day
@@ -135,12 +136,12 @@ def top_up(up, run_id, hidden=()):
             up.db.x("""INSERT OR IGNORE INTO picks
                 (created_at, last_flagged_at, run_id, category, city, ticker, event_ticker,
                  market_date, label, side, prob, price, fee, ev_cents, contracts_available,
-                 stake, model_version, reason, tier, odds_at)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                 stake, model_version, reason, tier, odds_at, rule_set)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (up.now_iso, up.now_iso, run_id, r["category"], r["city"], r["ticker"], r["event_ticker"],
                  ds, r["label"], r["side"], r["prob"], r["price"], r["fee"], r["ev_cents"],
                  r["contracts_available"], int(pc["paper_stake"]), r["model_version"], why, tier,
-                 r["odds_at"] if "odds_at" in r.keys() else None))
+                 r["odds_at"] if "odds_at" in r.keys() else None, rule_set(up.cfg)))
             up.db.x("UPDATE picks SET last_flagged_at=? WHERE ticker=? AND side=?",
                     (up.now_iso, r["ticker"], r["side"]))
             if tier == "eight":   # a smaller bet that now clears 8c shows as a regular pick
@@ -182,12 +183,12 @@ def top_up(up, run_id, hidden=()):
                 up.db.x("""INSERT OR IGNORE INTO picks
                     (created_at, last_flagged_at, run_id, category, city, ticker, event_ticker,
                      market_date, label, side, prob, price, fee, ev_cents, contracts_available,
-                     stake, model_version, reason, tier)
-                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                     stake, model_version, reason, tier, rule_set)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                     (up.now_iso, up.now_iso, run_id, r["category"], r["city"], r["ticker"], r["event_ticker"],
                      ds, r["label"], r["side"], r["prob"], r["price"], r["fee"], r["ev_cents"],
                      r["contracts_available"], int(pc["paper_stake"]), r["model_version"],
-                     "Paused thin-day pick (practice only).", "paused"))
+                     "Paused thin-day pick (practice only).", "paused", rule_set(up.cfg)))
                 out["paused"] += 1
                 continue
             room -= 0 if off(r) else 1   # logged as practice, kept off Bet now

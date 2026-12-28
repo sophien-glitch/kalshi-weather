@@ -50,7 +50,8 @@ class CoinFlip(unittest.TestCase):
     def test_kept_off_bet_now_and_listed_as_practice(self):
         flip = prop(price=0.55, ticker=f"{BASE}-3")
         keep = prop(price=0.72, ticker="KXNBAPTS-26DEC01BKNCHA-CHAMBRIDGES1-25")
-        g, h = self.page([flip, dict(keep, tier="smaller"), dict(flip, ticker=f"{BASE}-4", tier="smaller")])
+        # Dec 28: small picks leave Bet now for Game day's Watchlist, so the one kept here is a regular pick.
+        g, h = self.page([flip, dict(keep, tier="likely"), dict(flip, ticker=f"{BASE}-4", tier="smaller")])
         self.assertNotIn(f"data-tk='{BASE}-3'", h)
         self.assertNotIn(f"data-tk='{BASE}-4'", h)
         self.assertEqual(group_of(h, keep["ticker"]), "notbet")

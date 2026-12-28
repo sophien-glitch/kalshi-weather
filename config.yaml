@@ -213,6 +213,17 @@ picks:
   hidden_kinds: [props-yes, weather]  # kept off the picks list, still logged and graded as practice
                                # (weather shown again Nov 26, hidden again Dec 1: her real weather bets on
                                # app picks won 1 of 9 finished, -$2.20)
+  # Dec 28 (4-part plan): one frozen rule set for 3 weeks from go-live (Dec 28 to Jan 18). Every pick logged
+  # from here on carries this ID, written once when the pick is first saved and never changed after.
+  rule_set: baseline_2026_12_27
+  betnow:                      # strict real-money Bet now, for picks tagged with rule_set
+    min_gain_cents: 1.1        # Kalshi's fee + 1.1c: a pick shows only if it gains at least 1.1c a share
+                               # after the fee at Kalshi's price (1.1c = what she paid above the shown
+                               # price on average, 477 app bets Nov 20-Dec 27)
+    max_price: true            # bold "Max price to pay" on each card, in place of "pay up to": the highest
+                               # whole-cent price that still gains min_gain_cents after the fee
+                               # (builds.max_price, chance capped at 97% as for likely picks)
+    watchlist: true            # picks under the bar, and all smaller picks, go to Watchlist / Practice
   # place_within_hours: 3      # props: "Wait: place after" until this many hours before the game (Dec 6 replay:
                                # No prop picks first shown within 3h +4.6c a share, 8h+ early -3.5c). Turned off
                                # Dec 21 (her "drop the wait"): Nov 30-Dec 20, 346 picks showed the wait, 79% were
@@ -306,6 +317,8 @@ picks:
     min_prob: 0.5              # the app's chance of winning, at least
     max_price_cents: 95        # skip ones costing more (too little left to win)
     regular_from_cents: 8      # ones expected to make this much show as regular picks (tracked as "Picks from 8¢")
+    on_bet_now: false          # Dec 28 (4-part plan): tagged smaller picks go to Watchlist / Practice,
+                               # still logged, aimed at 20 a day and graded at 1 share; no real money
   pause:                       # smaller-bet prop types kept off the page for now (still tracked as practice)
     enabled: true
     min_picks: 15              # settled smaller bets of that type with a closing price, at least
@@ -377,6 +390,14 @@ picks:
                                 # hours about even. Odds are read before games (props: odds_at_et).
   safer_practice:              # Practice only: each No prop pick also logged at the next safer line on the
     enabled: true              # same player and stat (No on 5+ threes for a No on 3+), 1 share, to see which wins more
+
+# Dec 28 (4-part plan): the one execution test. Each tagged pick, when it first shows on Bet now,
+# gets two practice 1-share orders saved once in exec_test: buy now at Kalshi's ask (taker fee),
+# and post 2c lower (maker fee, none for player props), cancelled at the listed start.
+exec_test:
+  enabled: true
+  post_under_cents: 2
+  verdict: "2027-01-17"        # end of the freeze; results show on Record > Tests before then
 
 # Learning step (Dec 14, her yes): each update the app looks back over its own settled practice
 # picks and writes down what it would change. Watch-only for 2 weeks (to about Dec 28): Bet now

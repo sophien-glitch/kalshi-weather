@@ -89,6 +89,14 @@ GD_CSS = """
 #gameday .grwho{min-width:0}#gameday .grm{flex:none}#gameday .grm .lgain{font-size:12px}
 #gameday .grclock{font-size:12px;color:var(--mute);margin:4px 0 0}
 #gameday .grbody{padding:0 10px 10px}#gameday .grbody .gcard{margin:0;box-shadow:none}
+/* Dec 28 (her yes): Watchlist / Practice, its own closed section below your bets, gray, never counted. */
+#gameday details.gwl{background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:0;margin:22px 0 10px;box-shadow:none}
+#gameday details.gwl>summary{display:block;min-height:44px;padding:12px 40px 12px 16px;font-weight:400}
+#gameday details.gwl>summary::after{top:24px;margin-top:0}
+#gameday .gwlh{font-size:18px;font-weight:700;margin:0}#gameday .gwls{font-size:12px;color:var(--mute);margin:4px 0 0}
+#gameday .gwlb{padding:0 12px 12px}#gameday .gwlb .gcard{background:var(--bg);box-shadow:none;margin:10px 0 0}
+#gameday .gwlb .gname{color:var(--ink2,var(--ink))}#gameday .gwlb .gchip{background:var(--line);color:var(--ink2,var(--mute))}
+#gameday .gwlb .gwrow{padding:10px 0 4px;border-top:1px solid var(--line);margin-top:10px}
 @media (max-width:380px){#gameday .gsum b{font-size:18px}#gameday .ghead .gline{font-size:15px}}
 """
 
@@ -170,7 +178,8 @@ function paceChance(stat,x,L,more){if(x>=L)return 1;if(more<=0)return 0;var need
 function kalshiBuy(b){var m=(window.KW_PRICES||{})[b.tk];if(!m)return null;
   if(m.status&&m.status!=='active'&&m.status!=='open')return null;
   var a=b.side==='yes'?m.ya:m.na;return a!=null&&a>0&&a<1?a:null;}
-function game(key){for(var i=0;i<D.games.length;i++)if(D.games[i].key===key)return D.games[i];return null;}
+function game(key){for(var i=0;i<D.games.length;i++)if(D.games[i].key===key)return D.games[i];
+  var W=D.wgames||[];for(i=0;i<W.length;i++)if(W[i].key===key)return W[i];return null;}
 function state(G,L){if(L&&L.state)return L.state;if(!G)return 'pre';return Date.parse(G.start)>Date.now()?'pre':'unknown';}
 function clockMins(t){t=String(t||'').trim();if(!t)return null;var m=t.match(/^(\d+):(\d+(?:\.\d+)?)$/);
   if(m)return Number(m[1])+Number(m[2])/60;m=t.match(/^\d+(?:\.\d+)?$/);return m?Number(t)/60:null;}
@@ -436,6 +445,43 @@ function gameCard(G,bets,st){
   if(hot&&st==='in')card.classList.add('hot');
   return card;
 }
+/* Dec 28 (her yes): Watchlist / Practice. Small picks strict Bet now keeps off, followed live the same
+   way as bets, in their own closed section below your bets. Nothing here reaches your bets, the
+   summary line, Coming up or any total. Once opened it stays open, through the 30-second refreshes,
+   the hourly page update and a trip to another tab, until you close it (kept on this phone only). */
+var WLKEY='kw-watch-open';
+function wlOpen(){try{return localStorage.getItem(WLKEY)==='1';}catch(e){return false;}}
+function wlKeep(on){try{if(on)localStorage.setItem(WLKEY,'1');else localStorage.removeItem(WLKEY);}catch(e){}}
+function watchList(){if(!D.watch)return null;var mine={};(D.bets||[]).forEach(function(b){mine[b.tk+'|'+b.side]=1;});
+  return D.watch.filter(function(w){return !mine[w.tk+'|'+w.side];});}
+function watchSection(){
+  var W=watchList();if(W==null)return null;
+  var det=mk('details','gwl'),sm=mk('summary'),bd=mk('div','gwlb');det.id='gdwatch';
+  det.open=wlOpen();det.addEventListener('toggle',function(){wlKeep(det.open);});
+  sm.appendChild(mk('h3','gwlh','Watchlist / Practice · '+W.length));
+  sm.appendChild(mk('p','gwls','Practice only. Not your bets, counts or totals.'));det.appendChild(sm);
+  if(!W.length){bd.appendChild(mk('p','gplain','No Watchlist picks today.'));det.appendChild(bd);return det;}
+  var by={},ord=[];W.forEach(function(w){if(!by[w.game]){by[w.game]=[];ord.push(w.game);}by[w.game].push(w);});
+  ord.sort(function(a,b){var A=game(a),B=game(b);return (A?Date.parse(A.start):0)-(B?Date.parse(B.start):0);});
+  ord.forEach(function(k){var G=game(k);if(!G)return;var L=LIVE[k],st=state(G,L),card=mk('div','gcard'),head=mk('div','ghead');
+    head.appendChild(mk('span','gchip',G.league+' · practice'));head.appendChild(scoreLine(G,L,st));
+    head.appendChild(mk('span','gclock'+(st==='in'?'':' later'),clockText(G,L,st)));card.appendChild(head);
+    by[k].forEach(function(w){var s=betStatus(w),row=mk('div','gwrow'),nm=mk('div','gname');
+      nm.appendChild(document.createTextNode(betName(w)));row.appendChild(topLine(nm,s.cls));
+      var sub=mk('div','gsub');sub.appendChild(sideTag(w.side));
+      sub.appendChild(mk('span',null,'Watchlist pick · 1 share at '+(w.price!=null?c(w.price):'?')+' when shown, practice only'));
+      row.appendChild(sub);
+      if(s.meter&&s.meter.L>0)meterRow(row,s.meter,s.cls);
+      var started=Date.parse(G.start)<=Date.now();
+      if(started&&!L&&lastOk)row.appendChild(mk('p','gplain','Score not loaded: Game day follows up to 36 games at a time, and games with your bets come first.'));
+      else if(s.plain)row.appendChild(mk('p','gplain',s.plain));
+      if(s.pstat)row.appendChild(mk('p','gp',s.pstat));
+      var k2=kalshiBuy(w),lv=mk('span');lv.dataset.live='wl';lv.dataset.tk=w.tk;lv.dataset.side=w.side;lv.hidden=true;row.appendChild(lv);
+      row.appendChild(mk('p','gpr','Kalshi price for this side today: '+(w.price!=null?c(w.price):'?')+' first, '+(k2!=null?c(k2):'not read yet')+' now'));
+      card.appendChild(row);});
+    bd.appendChild(card);});
+  det.appendChild(bd);return det;
+}
 function section(title,n){var h=mk('h3','gh',title);if(n!=null)h.appendChild(mk('span','n',String(n)));return h;}
 function draw(){
   var groups={},order=[];
@@ -454,7 +500,8 @@ function draw(){
   live.sort(function(a,b){return (b.close?1:0)-(a.close?1:0)||Date.parse(a.G.start)-Date.parse(b.G.start);});
   up.sort(function(a,b){return Date.parse(a.G.start)-Date.parse(b.G.start);});
   root.textContent='';
-  if(!order.length&&!combos.length&&!weather.length){var e=mk('div','gcard');e.appendChild(mk('b',null,'No games with your bets right now.'));root.appendChild(e);return;}
+  if(!order.length&&!combos.length&&!weather.length){var e=mk('div','gcard');e.appendChild(mk('b',null,'No games with your bets right now.'));root.appendChild(e);
+    var ws0=watchSection();if(ws0)root.appendChild(ws0);if(window.kwPrices)window.kwPrices();return;}
   /* Dec 14 redesign, on her yes: one line up top instead of three tiles and a watch box. The games
      that need watching come first; live games where every bet is looking good fold under them. */
   var sum=mk('p','gsumline'),bits=[];
@@ -491,6 +538,7 @@ function draw(){
   var um=D.unmatched||[];
   if(um.length){var uc=mk('div','gcard');uc.appendChild(mk('b',null,um.length+(um.length===1?' bet I couldn’t match to a game':' bets I couldn’t match to a game')));
     var ul2=mk('ul','glegs');um.forEach(function(b){ul2.appendChild(mk('li',null,b.side.toUpperCase()+' '+(b.label||b.tk)));});uc.appendChild(ul2);root.appendChild(uc);}
+  var ws=watchSection();if(ws)root.appendChild(ws);
   if(window.kwPrices)window.kwPrices();
 }
 function tick(){
@@ -504,6 +552,12 @@ function wanted(){
   var g=[],now=Date.now();
   (D.games||[]).slice().sort(function(a,b){return Date.parse(a.start)-Date.parse(b.start);}).forEach(function(G){var L=LIVE[G.key];if(L&&L.state==='post'&&L._final)return;
     var t=Date.parse(G.start);if(t-now<3*3600000)g.push(G.sport+'|'+G.id+'|'+G.date);});
+  /* Dec 28: Watchlist games after every game with your bets, inside the same cap. */
+  var have={};g.forEach(function(x){have[x]=1;});
+  (watchList()||[]).map(function(x){return game(x.game);}).filter(function(G){return G;})
+    .sort(function(a,b){return Date.parse(a.start)-Date.parse(b.start);}).forEach(function(G){var L=LIVE[G.key];
+      if(L&&L.state==='post'&&L._final)return;var k=G.sport+'|'+G.id+'|'+G.date,t=Date.parse(G.start);
+      if(!have[k]&&t-now<3*3600000){have[k]=1;g.push(k);}});
   var w=(D.weather||[]).map(function(x){return x.station+'|'+x.since;});
   return {g:g.slice(0,36),w:w.filter(function(v,i,a){return a.indexOf(v)===i;}).slice(0,8)};
 }

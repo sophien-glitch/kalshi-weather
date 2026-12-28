@@ -363,6 +363,16 @@ def refresh(up):
     cat_rows = _catalog_markets(db, today) if live_new else []
     for _tk, info in cat_rows:
         need.setdefault((info["sport"], info["date"]), [])
+    try:  # Dec 28: Watchlist / Practice games too (only when strict Bet now is on)
+        from .betnow import strict
+        if strict(up.cfg):
+            for p in db.q("""SELECT ticker, label FROM picks WHERE result IS NULL AND tier='smaller'
+                             AND category IN ('props','sports')"""):
+                wi = parse_bet(p["ticker"], p["label"] or "")
+                if wi and wi["date"] == today:
+                    need.setdefault((wi["sport"], wi["date"]), [])
+    except Exception:
+        pass
     boards = {}
     for (sport, d) in need:
         try:
@@ -429,6 +439,16 @@ def refresh(up):
     data = {"built_at": up.now_iso, "games": list(games.values()), "bets": out_bets, "combos": out_combos,
             "weather": weather, "unmatched": unmatched, "prices": price_trail(db, [b["tk"] for b in out_bets], up.now)}
     try:
+        from .betnow import strict
+        if strict(up.cfg):
+            # Dec 28 (her yes): Watchlist / Practice, its own list and its own games, so nothing in it
+            # reaches the bets above, their counts or totals.
+            wgames = {}
+            data["watch"] = watch_rows(db, up.cfg, today, bets, place, bet_row, wgames)
+            data["wgames"] = [g for k, g in wgames.items() if k not in games]
+    except Exception as e:  # the Watchlist never stops Game day from building
+        up.problems.append(f"Game day: couldn't list Watchlist picks ({str(e)[:100]})")
+    try:
         if live_new:
             data["cat"] = _catalog(cat_rows, place, games)
     except Exception as e:  # the catalog never stops Game day from building
@@ -438,6 +458,40 @@ def refresh(up):
     db.commit()
     return {"games": len(games), "bets": len(out_bets), "combos": len(out_combos), "weather": len(weather),
             "unmatched": len(unmatched)}
+
+
+def watch_rows(db, cfg, today, bets, place, bet_row, into):
+    """Dec 28 (her yes): today's open small picks that strict Bet now keeps off, for Game day's
+    Watchlist / Practice section. Practice-only kinds stay off it, and a pick you hold leaves it
+    (it shows once, with your bets). Each row is 1 share at the price when it was first shown."""
+    from .betnow import off_bet_now
+    from .closing import practice_only
+    try:
+        rows = db.q("""SELECT * FROM picks WHERE result IS NULL AND tier='smaller'
+                       AND category IN ('props','sports') ORDER BY created_at""")
+    except Exception:
+        return []
+    out = []
+    for p in rows:
+        if not off_bet_now(p, cfg) or (p["ticker"], p["side"]) in bets:
+            continue
+        try:
+            if practice_only(dict(p), cfg):
+                continue
+        except Exception:
+            pass
+        info = parse_bet(p["ticker"], p["label"] or "")
+        if not info or info["date"] != today:
+            continue
+        key, side = place(info, into=into)
+        if not key:
+            continue
+        r = bet_row({"tk": p["ticker"], "side": p["side"], "label": p["label"] or ""}, info, key, side)
+        r.update(n=0, paid=None, wait=0, bfee=0, pick=1, watch=1,
+                 price=round(float(p["price"]), 2) if p["price"] is not None else None,
+                 prob=round(float(p["prob"]), 4) if p["prob"] is not None else None)
+        out.append(r)
+    return out
 
 
 def _catalog_markets(db, today):

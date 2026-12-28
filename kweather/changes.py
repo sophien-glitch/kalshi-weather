@@ -8,6 +8,12 @@ practice test), Fix (something that was wrong), Look (how the page shows things)
 """
 
 CHANGES = [
+    ("2026-12-28", "New", "Bet now is real-money picks only, and each card shows a Max price: the most to pay and still "
+     "gain at least 1.1¢ a share after Kalshi's fee (92¢ at most). A card whose price moves past it dims in place."),
+    ("2026-12-28", "New", "Game day has a Watchlist / Practice section below your bets for the small picks that left Bet "
+     "now, followed live and kept apart from your bets, counts and totals. It stays open once you open it."),
+    ("2026-12-28", "New", "Pick rules frozen for 3 weeks, and a practice test on Record: buy now vs post 2¢ lower, "
+     "verdict Jan 17."),
     ("2026-12-28", "Fix", "Game times: a game no longer reads Started a day early. Player markets take the start of the "
      "game on their own date, bets on a twin listing use its twin's start, and NBA starts saved on the wrong night were corrected."),
     ("2026-12-27", "Look", "Picks, How this works: one list of the practice-only kinds, a row each with Record's name "

@@ -86,7 +86,9 @@ class EmptyStates(unittest.TestCase):
         cls.cfg = load_config()
 
     def _ok(self, html):
-        probs = [p for p in text_problems(html, TODAY) if "isn't there" not in p]   # a part alone has no Record
+        # A part alone has no Record. Dec 28: a dated line that starts after the fixed TODAY (the spreads and
+        # totals test, "since Dec 28") isn't an empty-state sentence, so it's left to the dated tests.
+        probs = [p for p in text_problems(html, TODAY) if "isn't there" not in p and "a date in the future" not in p]
         self.assertEqual(probs, [])
         return page_text(html)
 

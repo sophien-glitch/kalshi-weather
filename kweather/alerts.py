@@ -37,7 +37,8 @@ PAGE = "https://kalshi-weather.pages.dev/"
 def _line(c, now_ms):
     n = int(c.get("n_now") or 1)
     s = (f"Buy {str(c['side']).capitalize()} · {c.get('title') or c.get('tk')} · "
-         f"{n} share{'' if n == 1 else 's'}, pay up to {c.get('limit')}¢")
+         f"{n} share{'' if n == 1 else 's'}, "
+         + (f"Max price {c.get('limit')}¢" if c.get("maxp") else f"pay up to {c.get('limit')}¢"))
     until = c.get("until") or 0
     if until and until > now_ms:
         at = datetime.fromtimestamp(until / 1000, timezone.utc).astimezone(EASTERN)
