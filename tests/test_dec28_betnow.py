@@ -176,6 +176,17 @@ class GameDayList(unittest.TestCase):
         held = gameday.watch_rows(db, CFG, date(2026, 12, 28), {(REC, "no"): {}}, place, bet_row, {})
         self.assertEqual(held, [])                                  # a pick you hold shows only with your bets
 
+    def test_a_pick_that_dropped_off_before_its_game_is_not_followed(self):
+        from datetime import datetime, timezone
+        from kweather.gameday import _still_listed
+        now = datetime(2026, 12, 28, 18, 45, tzinfo=timezone.utc)
+        start = "2026-12-29T01:15:00Z"
+        self.assertTrue(_still_listed({"last_flagged_at": "2026-12-28T18:44:00+00:00"}, start, now))
+        self.assertFalse(_still_listed({"last_flagged_at": "2026-12-28T17:16:00+00:00"}, start, now))  # dropped off
+        later = datetime(2026, 12, 29, 2, 0, tzinfo=timezone.utc)   # game under way
+        self.assertTrue(_still_listed({"last_flagged_at": "2026-12-29T00:45:00+00:00"}, start, later))
+        self.assertFalse(_still_listed({"last_flagged_at": "2026-12-28T20:00:00+00:00"}, start, later))
+
 
 class FakeUp:
     def __init__(self, db, now_iso, trades=None):
