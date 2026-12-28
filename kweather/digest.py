@@ -372,14 +372,14 @@ def earlier_status(p, cfg, held=False):
         if size is not None and size < need:
             why += f", but only {size:.0f} shares are for sale at that price and the app wants {need}."
         else:
-            why += ", which is less than a pick needs."
+            why += f", and a pick needs {_need_cents(p, cfg):g}¢ at this chance."
     if held:
-        return ("Don't buy more", f"You have this. It dropped off the list: {why} Keeping or selling is up to you.")
-    return ("Skip", f"Dropped off the list: {why}")
+        return ("Don't buy more", f"You have this. It left Bet now: {why} Keeping or selling is up to you.")
+    return ("Don't buy now", f"Missed: {why}")
 
 
 # Dec 20 (her "Build all four"): a pick that was on Bet now and is now kept off it by a practice-only
-# rule stays in Skipped until its game starts, with the reason, instead of disappearing.
+# rule stays in Missed (named Skipped until Dec 28) until its game starts, with the reason, instead of disappearing.
 _DROP_PHRASES = {
     "odds": ("its sportsbook odds are over 3 hours old", "their sportsbook odds are over 3 hours old"),
     "pricey": ("its price is now {c}¢ or more with the fee", "their price is now {c}¢ or more with the fee"),
@@ -399,40 +399,40 @@ def practice_drop(p, cfg):
     try:
         if p["category"] == "props" and closing.stale_odds(p, po):
             read, nxt = odds_read_words(p, cfg)
-            return ("odds", "Dropped off: sportsbook odds over 3 hours old",
+            return ("odds", "Missed: sportsbook odds over 3 hours old",
                     f"Its sportsbook odds were read{' at ' + read if read else ''} and are now over 3 hours old, so "
                     f"the app's chance may be out of date. The next odds read is {nxt or 'at the next update'}, and it "
                     "comes back to Bet now then if it still beats the price.")
         if po and p["category"] in ("props", "sports") and closing.too_pricey(p, po):
-            return ("pricey", f"Dropped off: price now {cents}¢ or more with the fee, a practice-only price",
+            return ("pricey", f"Missed: price now {cents}¢ or more with the fee, a practice-only price",
                     f"Kalshi's price plus the fee is now {cents}¢ or more, where picks have lost in practice, so it's "
                     "practice only at this price. It comes back to Bet now if the price falls.")
         if closing.coin_flip(p, cfg):
-            return ("coin", "Dropped off: No price now 40 to 60¢, a practice-only range",
+            return ("coin", "Missed: No price now 40 to 60¢, a practice-only range",
                     "A No priced 40 to 60¢ is practice only, because those have lost in practice. It comes back to "
                     "Bet now if the price moves out of that range.")
         mate = closing.late_mate(p, po) if p["category"] == "props" else ""
         if mate:
             # Dec 26 (her "Yes to all"): the coordinator's wording for Samaje Perine and Chase Brown.
             verb = "were" if " and " in mate else "was"
-            return ("mate", f"Dropped off: {mate} {verb} ruled out after these odds were read",
+            return ("mate", f"Missed: {mate} {verb} ruled out after these odds were read",
                     f"{mate} {verb} ruled out after these odds were read. Back after the next odds read if it "
                     "still passes.")
         if p["category"] == "props" and closing.form_against(p, po):
-            return ("form", "Dropped off: the player's latest games now point the other way",
+            return ("form", "Missed: the player's latest games now point the other way",
                     "The player's latest games now point against this pick, and picks like that are practice "
                     "only.")
     except (KeyError, IndexError, TypeError, ValueError):
         pass
-    return ("kind", "Dropped off: its kind is practice only now (see Record)",
+    return ("kind", "Missed: its kind is practice only now (see Record)",
             "Its kind of pick is practice only now, so it can't be on Bet now. Record has the kind's row.")
 
 
 def drop_note(cards):
-    """'4 picks moved to Skipped because their sportsbook odds are over 3 hours old.' for the
-    Skipped cards that left Bet now for a practice-only reason, or ''."""
+    """'4 picks moved to Missed because their sportsbook odds are over 3 hours old.' for the
+    Missed cards that left Bet now for a practice-only reason, or ''."""
     from collections import Counter
-    n = Counter(p["_why"][0] for p in cards)
+    n = Counter(p["_why"][0] for p in cards if p["_why"][0] in _DROP_PHRASES)
     if not n:
         return ""
     cents = next((p["_why"][1].split("price now ")[1].split("¢")[0] for p in cards
@@ -442,9 +442,82 @@ def drop_note(cards):
     total = sum(n.values())
     if len(n) == 1:
         k, c = next(iter(n.items()))
-        return f"{_pl(total, 'pick')} moved to Skipped {because(k, c)}."
+        return f"{_pl(total, 'pick')} moved to Missed {because(k, c)}."
     parts = "; ".join(f"{c} {because(k, c)}" for k, c in n.most_common())
-    return f"{_pl(total, 'pick')} moved to Skipped: {parts}."
+    return f"{_pl(total, 'pick')} moved to Missed: {parts}."
+
+
+def _need_cents(p, cfg):
+    """The gain a share a pick needs at its chance: a likely bet (80%+ to win) needs 1.5¢, any other 5¢."""
+    pc = cfg.get("picks") or {}
+    lk = pc.get("likely") or {}
+    try:
+        if lk.get("enabled", True) and float(p["prob"]) >= float(lk.get("min_prob", 0.8)):
+            return float(lk.get("min_ev_cents", 1.5))
+    except (TypeError, ValueError, KeyError, IndexError):
+        pass
+    return float(pc.get("min_ev_cents", 5))
+
+
+def _need_bars(cfg):
+    """[likely chance, likely gain, plain gain] for the page script's Missed line."""
+    pc = cfg.get("picks") or {}
+    lk = pc.get("likely") or {}
+    return [float(lk.get("min_prob", 0.8)) if lk.get("enabled", True) else 2,
+            float(lk.get("min_ev_cents", 1.5)), float(pc.get("min_ev_cents", 5))]
+
+
+def saved_drop(p, cfg):
+    """Dec 28 (her yes to the Missed fix): why a pick left Bet now, from the reason this update saved
+    for it, in plain words: (key, the card's line, the open card's sentence), or None when there's no
+    saved reason. Before this the card guessed from the gain, so Neemias Queta's 4+ rebounds read
+    "less than a pick needs" when an earlier pick on the player held its place."""
+    keys = p.keys() if hasattr(p, "keys") else []
+    r = str(p["skip_reason"] or "") if "skip_reason" in keys else ""
+    if not r:
+        return None
+    m = re.match(r"already a pick on (.+) in this game$", r)
+    if m:
+        return ("player", f"Missed: an earlier pick on {m.group(1)} in this game holds the one pick a player gets",
+                f"The app makes one pick a player in each game, and an earlier pick on {m.group(1)} holds that "
+                "place, even after it drops off.")
+    m = re.match(r"expected gain (-?[\d.]+)¢ is under ([\d.]+)¢$", r)
+    if m:
+        got, need = float(m.group(1)), float(m.group(2))
+        lk = (cfg.get("picks") or {}).get("likely") or {}
+        lkp = float(lk.get("min_prob", 0.8))
+        try:
+            prob = float(p["prob"])
+        except (TypeError, ValueError, KeyError, IndexError):
+            prob = None
+        if got <= 0:
+            return ("gain", "Missed: no gain at this price now",
+                    "At this price the app's chance no longer beats the price after the fee.")
+        if prob is not None and prob < lkp and lk.get("enabled", True):
+            return ("gain", f"Missed: chance now {_pct(prob)}, under {lkp:.0%}, so it needs {need:g}¢ a share and has "
+                    f"{_cents_words(got)}", f"The app's chance is now {_pct(prob)}. Under {lkp:.0%} a pick needs "
+                    f"{need:g}¢ a share after the fee, and this has about {_cents_words(got)}.")
+        need = _need_cents(p, cfg)
+        return ("gain", f"Missed: about {_cents_words(got)} a share now; it needs {need:g}¢",
+                f"It's about {_cents_words(got)} a share ahead after the fee now, and a pick at this chance needs "
+                f"{need:g}¢.")
+    m = re.match(r"only (\S+) shares available at that price$", r)
+    if m:
+        need = int((cfg.get("picks") or {}).get("min_contracts_available", 20))
+        return ("shares", f"Missed: only {m.group(1)} shares for sale at this price; the app wants {need}",
+                f"Only {m.group(1)} shares are for sale at this price, and the app wants {need}.")
+    m = re.match(r"price (\S+) is outside (\S+) to (\S+)$", r)
+    if m:
+        return ("range", f"Missed: price now {m.group(1)}, outside the {m.group(2)} to {m.group(3)} it buys at",
+                f"Kalshi's price is now {m.group(1)}, and the app buys this kind at {m.group(2)} to {m.group(3)}.")
+    if r == "no one is selling at the moment":
+        return ("none", "Missed: no one is selling right now", "No one is selling this on Kalshi right now.")
+    m = re.match(r"(tonight's game works against it|a key teammate is out); (?:under )?needs ([\d.]+)¢$", r)
+    if m:
+        return ("ctx", f"Missed: {m.group(1)}, so it needs {m.group(2)}¢ a share",
+                f"{m.group(1)[0].upper() + m.group(1)[1:]}, so it needs {m.group(2)}¢ a share after the fee.")
+    t = r[0].upper() + r[1:]
+    return ("other", f"Missed: {r}", t if t.endswith(".") else t + ".")
 
 
 def earlier_picks(db, rid, picks, pick_sql):
@@ -1726,7 +1799,7 @@ document.querySelectorAll('.foldbar').forEach(function(b){var sec=b.closest('sec
 
 
 LIVE_JS = r"""<script>(function(){
-var RATE=__RATE__,EVERY=60000,MIN=60000,loaded=Date.now(),lastOk=0,busy=false,HOLD=__HOLD__;
+var RATE=__RATE__,EVERY=60000,MIN=60000,loaded=Date.now(),lastOk=0,busy=false,HOLD=__HOLD__,NEED=__NEED__,LKP=NEED[0],LKE=NEED[1],EVB=NEED[2];
 var live=document.getElementById('live');
 function fee(p,n){n=Math.max(1,Math.round(n||1));var raw=RATE*n*p*(1-p);return Math.ceil(Number((raw*100).toFixed(6)))/100/n;}
 function c(x){return Math.round(x*100)+'¢';}
@@ -1738,7 +1811,7 @@ function note(el,t,bad){var n=q(el,'.livenote');if(!n)return;n.hidden=!t;n.textC
 function early(){var now=Date.now();document.querySelectorAll('.flag-early').forEach(function(f){var u=+f.dataset.until;if(u&&now>=u&&!f.hidden){f.hidden=true;var fs=f.parentElement;if(fs&&fs.classList.contains('flags')&&!fs.querySelector('.flag:not([hidden])'))fs.hidden=true;}});}
 early();setInterval(early,30000);
 /* Dec 21 (her "Do it"): an order still waiting to fill expires when its game starts, so at the start the
-   card leaves You have and its row shows under Skipped › Orders that didn't fill. */
+   card leaves You have and its row shows under Missed › Orders that didn't fill. */
 function unfilled(){var now=Date.now(),moved=false;
  document.querySelectorAll('[data-waitonly="1"]').forEach(function(el){var s=+el.dataset.start||0;
   if(!s||now<s||el.hidden)return;var r=document.querySelector('[data-unfill="'+el.dataset.key+'"]');
@@ -1763,8 +1836,8 @@ var OFFN={closed:0,started:0,odds:0,toskip:0};
 function gnote(){
   var g=document.getElementById('gonenote');if(!g)return;
   var n=OFFN.closed+OFFN.started+OFFN.odds,p=[],s=[];
-  /* Dec 19 (her yes): a pick whose sportsbook odds pass 3 hours old moves to Skipped with the reason. */
-  if(OFFN.toskip)s.push(OFFN.toskip+(OFFN.toskip===1?' pick moved to Skipped because its sportsbook odds are':' picks moved to Skipped because their sportsbook odds are')+' over 3 hours old.');
+  /* Dec 19 (her yes): a pick whose sportsbook odds pass 3 hours old moves to Missed with the reason. */
+  if(OFFN.toskip)s.push(OFFN.toskip+(OFFN.toskip===1?' pick moved to Missed because its sportsbook odds are':' picks moved to Missed because their sportsbook odds are')+' over 3 hours old.');
   if(OFFN.started)p.push(OFFN.started+(OFFN.started===1?' because its game is under way':' because their games are under way')+' (over '+HOLD[0]+' minutes in, or the price moved more than '+HOLD[1]+'¢)');
   if(OFFN.odds)p.push(OFFN.odds+' because '+(OFFN.odds===1?'its':'their')+' sportsbook odds are over 3 hours old');
   if(OFFN.closed)p.push(OFFN.closed+' because Kalshi closed '+(OFFN.closed===1?'its market':'their markets'));
@@ -1789,10 +1862,10 @@ function oldOdds(el){
   var nl=q(el,'.nowlbl');if(nl)nl.hidden=false;
   var ad=q(el,'.flag-add');if(ad)ad.style.display='none';
   var fd=q(el,'.fdrop');if(fd)fd.hidden=true;
-  set(el,'.le','Dropped off: sportsbook odds over 3 hours old');
+  set(el,'.le','Missed: sportsbook odds over 3 hours old');
   note(el,'',false);
   var first=Number(el.dataset.first||el.dataset.price),dw=q(el,'.dropwhy');
-  if(dw){dw.hidden=false;dw.textContent='Dropped off the list. Its sportsbook odds were read'+(el.dataset.oddsread?' at '+el.dataset.oddsread:'')+
+  if(dw){dw.hidden=false;dw.textContent='Left Bet now. Its sportsbook odds were read'+(el.dataset.oddsread?' at '+el.dataset.oddsread:'')+
     ' and are now over 3 hours old, so the app’s chance may be out of date. The next odds read is '+(el.dataset.oddsnext||'at the next update')+
     ', and it comes back to Bet now then if it still beats the price. First shown at '+c(first)+'; it counts in the app’s record at that price.';}
   OFFN.toskip++;gnote();moved=true;
@@ -1807,12 +1880,12 @@ function timed(){var now=Date.now();
    HOLD[0] minutes after its game starts, tagged Started, while Kalshi's price stays within HOLD[1]
    cents of the last price before the game (data-tip from the update, else the live price seen
    before the start). After that the app's number from before the game is out of date, so the pick
-   comes off Bet now; a pick you hold, or one in Skipped, shows Kalshi's price now and no pre-game gain. */
+   comes off Bet now; a pick you hold, or one in Missed, shows Kalshi's price now and no pre-game gain. */
 function startState(el,ask){var s=+el.dataset.start||0,now=Date.now();
   if(!s||now<s){if(ask!=null)el.dataset.tip=ask;return null;}
   var tip=el.dataset.tip?Number(el.dataset.tip):Number(el.dataset.price);
   return {m:Math.floor((now-s)/60000),hold:now<s+HOLD[0]*60000&&Math.abs(ask-tip)*100<=HOLD[1]+1e-6};}
-/* Skipped picks: the reason follows the price now, not the price at the last update. */
+/* Missed picks: the reason follows the price now, not the price at the last update. */
 function wasLine(el,ask,ev,prob){var w=q(el,'.wasnow'),ln=q(el,'.wasline');if(!w||!ln)return;
   if(ev!=null&&Math.abs(ask-Number(el.dataset.price))<0.01){w.textContent=w.dataset.orig||w.textContent;return;}
   if(!w.dataset.orig)w.dataset.orig=w.textContent;
@@ -1820,8 +1893,8 @@ function wasLine(el,ask,ev,prob){var w=q(el,'.wasnow'),ln=q(el,'.wasline');if(!w
   if(ev==null)t='The game is under way, so the app’s number from before the game is out of date.';
   else if(ev<=0){var f1=Math.round(fee(ask,1)*100);t='At Kalshi’s '+c(ask)+' now, the app gives it '+pct(prob)+'. With Kalshi’s '+f1+'¢ fee that costs '+(Math.round(ask*100)+f1)+'¢, so it no longer beats the price.';}
   else{var ec=ev*100;t='At Kalshi’s '+c(ask)+' now it’s about '+(ec>=1?Math.round(ec):ec.toFixed(1))+'¢ ahead after the fee, but it was off the list at the last update. The next update decides if it comes back.';}
-  w.textContent=(mine?'You have this. ':'Dropped off the list. ')+t+(mine?' Keeping or selling is up to you.':'');}
-// A pick Kalshi's price has moved past (no longer worth it) moves from Bet now to Skipped,
+  w.textContent=(mine?'You have this. ':'Left Bet now. ')+t+(mine?' Keeping or selling is up to you.':'');}
+// A pick Kalshi's price has moved past (no longer worth it) moves from Bet now to Missed,
 // since you can't act on it, and back if the price comes back before the next update.
 var moved=false,pmMoved=false;
 function park(el,off){
@@ -1891,7 +1964,7 @@ function apply(prices){
         note(el,'No one is selling this right now.',true);return;}
       var ss=startState(el,ask),box=el.parentElement,isWas=el.classList.contains('was');
       if(ss&&!ss.hold&&box&&box.classList.contains('notbet')){gone(el,'started');return;}
-      /* Dec 19: a pick moved to Skipped for old odds keeps its reason; only Kalshi's price now updates. */
+      /* Dec 19: a pick moved to Missed for old odds keeps its reason; only Kalshi's price now updates. */
       if(el.dataset.oldodds==='1'||el.dataset.keepwhy==='1'){set(el,'.lc',c(ask));set(el,'.lp',pct(ask));return;}
       set(el,'.lc',c(ask));set(el,'.lp',pct(ask));
       var stf=q(el,'.fstart');
@@ -1923,7 +1996,7 @@ function apply(prices){
       var pcc=Math.round(ask*100),fc=Math.max(1,Math.floor(fee(ask,10)*100+0.5)),wcw=(100-pcc-fc)+'¢';
       set(el,'.lw','+'+wcw);
       set(el,'.lexp','Pays $1 a share if it wins. You pay '+pcc+'¢ and about '+fc+'¢ fee, so a win makes '+wcw+'. A loss costs '+(pcc+fc)+'¢. At a '+pct(prob)+(ev>0?' chance that’s about '+ecw+' a share on average.':' chance there’s no edge at this price.'));
-      set(el,'.le',isWas?(ev>0?(av!=null&&nd&&av<nd?'Dropped off: only '+av+' shares for sale at this price; the app wants '+nd:'Dropped off: now about '+ecw+' a share on average, less than a pick needs'):'Dropped off: no edge now'):ev>0?'Wins '+wcw+' a share · '+pct(prob)+' chance':'no edge now');
+      set(el,'.le',isWas?(ev>0?(av!=null&&nd&&av<nd?'Missed: only '+av+' shares for sale at this price; the app wants '+nd:'Missed: about '+ecw+' a share now; it needs '+(prob>=LKP?LKE:EVB)+'¢'):'Missed: no gain at this price now'):ev>0?'Wins '+wcw+' a share · '+pct(prob)+' chance':'no edge now');
       var la=q(el,'.leavg');if(la){la.hidden=isWas||ev<=0||el.dataset.act==='1';la.textContent=ev>0?'About '+ecw+' a share on average':'';}
       if(isWas){wasLine(el,ask,ev,prob);return;}
       var od=q(el,'.prord'),limc=null,shn=null;
@@ -1937,7 +2010,7 @@ function apply(prices){
         var la1=q(el,'.leavg');if(la1)la1.hidden=true;
         set(el,'.le',ev<=0?'Don’t buy more · you have '+hn:mo2>0?'Add '+mo2+' more at '+limc+'¢ or less · you have '+hn+' of '+shn:'Hold · you have '+hn+' of '+shn);}
       /* Dec 28 (her yes): Max price to pay. Past it, a Bet now card dims in place (it doesn't jump to
-         Skipped) and undims when Kalshi's price comes back to the Max price or under; a card you hold
+         Missed) and undims when Kalshi's price comes back to the Max price or under; a card you hold
          says don't add more. On prices over 5 minutes old nothing dims or undims. */
       var mx=el.dataset.maxp?Number(el.dataset.maxp):null;
       if(mx!=null){
@@ -2497,7 +2570,7 @@ def _clock_words(hh, mm):
 
 def odds_read_words(p, cfg):
     """("12:16 PM", "at 3 PM") for an NBA prop pick: when its sportsbook odds were read and when the
-    next set read is (Dec 19, her yes: a pick whose odds pass 3 hours old moves to Skipped and says
+    next set read is (Dec 19, her yes: a pick whose odds pass 3 hours old moves to Missed and says
     both). ("", "") when the pick has no odds time."""
     keys = p.keys() if hasattr(p, "keys") else []
     if "odds_at" not in keys or not p["odds_at"]:
@@ -2684,7 +2757,7 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
          # Dec 14 redesign, on her yes: the row is the pick, the gain and one note. The sport and
          # time sit in the game's header, the app vs Kalshi chances and the kind's record in the open card.
          f"<span class='prk'>{_kind_short(p, when)}{_kind_tag(kind_rec) if not dropped else ''}</span>"
-         f"<span class='prl3'><span class='edge le'>{E(action) if action else (why[1] if why else _dropped_words(p['ev_cents'], *_avail_need(p, cfg)) if dropped else _edge_words(p['ev_cents'], p))}</span>"
+         f"<span class='prl3'><span class='edge le'>{E(action) if action else (why[1] if why else _dropped_words(p['ev_cents'], *_avail_need(p, cfg), bar=_need_cents(p, cfg)) if dropped else _edge_words(p['ev_cents'], p))}</span>"
          + (f"<span class='leavg'>{_avg_words(p['ev_cents'])}</span>" if not (action or dropped) and (p['ev_cents'] or 0) > 0
             else "<span class='leavg' hidden></span>")
          + twin_html
@@ -2698,12 +2771,12 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
          "<span class='prr'>"
          + (f"<span class='buyb {side}'><b class='buy {side}'>Buy {side.capitalize()}</b>{order}</span>" if order else "")
          + f"<span class='side {side} sidealt'>{side.upper()} <span class='lc'>{_c(p['price'])}</span>"
-         # Dec 19 (her yes): a Skipped card's top price is Kalshi's price now, not the one it counts at.
+         # Dec 19 (her yes): a Missed card's top price is Kalshi's price now, not the one it counts at.
          + f"<span class='nowlbl'{'' if dropped else ' hidden'}> now</span></span>"
          "</span></summary><div class='pbody'><p class='allnotes' hidden></p><p class='sub dropwhy' hidden></p>"]
     if dropped:
         h.append(f"<p class='sub wasline' data-held='{1 if held else 0}'><span class='wasnow'>"
-                 f"{E('Dropped off the list. ' + why[2]) if why else E(earlier_status(p, cfg, held)[1])}</span> "
+                 f"{E(('You have this. It left Bet now. ' + why[2] + ' Keeping or selling is up to you.') if held else ('Left Bet now. ' + why[2])) if why else E(earlier_status(p, cfg, held)[1])}</span> "
                  f"First shown at {_c(p['logged_price'] if 'logged_price' in keys else p['price'])}; "
                  "it counts in the app's record at that price.</p>")
     if kind == "likely":
@@ -4453,7 +4526,7 @@ def _seen_card(g):
             "games finish, along with any app pick you bet.</span>"
             "<div class='split seensplit' hidden>"
             "<div><span>You bet <span class='sbn'></span> <small>real</small></span><b class='sbv'></b></div>"
-            "<div><span>You skipped <span class='ssn'></span> <small>would have</small></span><b class='ssv'></b></div>"
+            "<div><span>You didn't bet <span class='ssn'></span> <small>would have</small></span><b class='ssv'></b></div>"
             "</div></div>"
             f"<script type='application/json' id='seendata'>{data}</script>")
 
@@ -6067,7 +6140,7 @@ def _when_picks_come(cfg):
 
 
 def render_picks(g, cfg, today):
-    """Picks as three lists you switch between: Bet now, You have, Skipped. Each is grouped
+    """Picks as three lists you switch between: Bet now, You have, Missed. Each is grouped
     by day, then by start time, one line a pick."""
     picks = g["picks"]
     cut = float(cfg["picks"].get("long_shot_below", 0.5))
@@ -6078,11 +6151,17 @@ def render_picks(g, cfg, today):
     hide_weak = bool(cfg["picks"].get("hide_weak_types", True))
     counted = g.get("betnow_counted") or set()
     held = []
+    from .betnow import off_bet_now
     for p in g.get("earlier") or []:
         if p["held"] or not (is_hidden(p, cfg) or closing.practice_only(p, cfg) or (hide_weak and is_weak(p, weak))):
-            held.append(p)
-        elif (p["ticker"], p["side"]) in counted:
-            # Dec 20 (her yes): it was on Bet now, so it stays in Skipped with why.
+            # Dec 28 (her yes): Missed holds only picks that were on Bet now. A small pick strict Bet
+            # now keeps off is followed on Game day's Watchlist / Practice instead.
+            if not p["held"] and off_bet_now(p, cfg):
+                continue
+            sd = saved_drop(p, cfg)
+            held.append(dict(p, _why=sd) if sd else p)
+        elif (p["ticker"], p["side"]) in counted and not off_bet_now(p, cfg):
+            # Dec 20 (her yes): it was on Bet now, so it stays in Missed with why.
             held.append(dict(p, _why=practice_drop(p, cfg)))
     g["hidden_today"] = []
     if not picks and not likely and not held:
@@ -6110,8 +6189,8 @@ def render_picks(g, cfg, today):
         hide = [p for p in ps if (closing.practice_only(p, cfg) and not _have(mine, p))
                 or (not is_smaller(p) and (is_hidden(p, cfg) or (hide_weak and is_weak(p, weak))))]
         # Dec 20 (her yes): a pick that was on Bet now (it counts as a Bet now pick) and is kept off it
-        # now by a practice-only rule goes to Skipped with the reason, instead of disappearing.
-        gone = [p for p in hide if (p["ticker"], p["side"]) in counted]
+        # now by a practice-only rule goes to Missed with the reason, instead of disappearing.
+        gone = [p for p in hide if (p["ticker"], p["side"]) in counted and not off_bet_now(p, cfg)]
         hide = [p for p in hide if p not in gone]
         was = was + [dict(p, _why=practice_drop(p, cfg)) for p in gone]
         g["hidden_today"] += hide
@@ -6132,7 +6211,7 @@ def render_picks(g, cfg, today):
             tot[k] += len(groups[k])
         if any(groups.values()):
             plan.append((d, groups))
-    # Dec 21 (her "Do it"): orders that didn't fill show on Skipped through the end of their game day.
+    # Dec 21 (her "Do it"): orders that didn't fill show on Missed through the end of their game day.
     unf = _unfilled_by_day(g, today)
     have_days = {d for d, _ in plan}
     for d in unf:
@@ -6175,10 +6254,10 @@ def render_picks(g, cfg, today):
                 "goes away on its own when it's time. " if (cfg.get('picks') or {}).get('place_within_hours') else "")
              + ("<b>Moved past max price</b>: if Kalshi's price goes above a card's Max price, the card dims "
                 "where it is and leaves the count, and undims if the price comes back to the Max price or under. "
-                "The next update moves one still over it to Skipped. "
+                "The next update moves one still over it to Missed. "
                 if betnow.settings(cfg).get("max_price") else
                 "<b>No longer worth it</b>: if Kalshi's price moves so a pick no longer beats it, the pick moves "
-                "to Skipped right away, and back here if the price comes back. ")
+                "to Missed right away, and back here if the price comes back. ")
              + ("<b>How many</b>: every pick that clears the bar shows, and each day has its own count. "
                 if betnow.strict(cfg) else
                 f"<b>How many</b>: regular picks always show. When a day has fewer than "
@@ -6201,7 +6280,7 @@ def render_picks(g, cfg, today):
                      "tracking them as practice and brings them back once that changes.</p>")
     for v, msg in (("now", "Nothing to bet right now. " + _when_picks_come(cfg)),
                    ("have", "You haven't bet any of today's picks yet."),
-                   ("skip", "Nothing skipped: no pick dropped off before you bet it.")):
+                   ("skip", "Nothing missed: no Bet now pick changed before you bet it.")):
         h.append(f"<div class='card muted segnone' data-segnone='picks' data-v='{v}'"
                  f"{'' if v == 'now' and not tot['now'] else ' hidden'}>{msg}</div>")
     # Dec 7 (UX): sort and fold-all sit in one small menu instead of two rows of buttons.
@@ -6276,7 +6355,7 @@ def _unfilled_by_day(g, today):
 
 
 def _unfilled_group(rows, soon, g):
-    """Dec 21 (her "Do it"): Skipped › Orders that didn't fill. `rows` are orders your account shows
+    """Dec 21 (her "Do it"): Missed › Orders that didn't fill. `rows` are orders your account shows
     ended without filling; `soon` are orders still waiting at the last update whose game hasn't
     started, drawn hidden so the page can move them here when the game starts (they expire then)."""
     if not rows and not soon:
@@ -6540,16 +6619,16 @@ def _practice_now(p, cfg):
         return False
 
 
-def _dropped_words(ev, avail=None, need=None):
-    """Skipped rows (Dec 15, her audit): why it left Bet now, in gray, not a green "You'd gain".
+def _dropped_words(ev, avail=None, need=None, bar=None):
+    """Missed rows (Dec 15, her audit): why it left Bet now, in gray, not a green "You'd gain".
     Dec 16 (text audit #4): when too few shares are for sale, that's the reason, not the gain."""
     ev = ev or 0
     if ev <= 0:
-        return "Dropped off: no edge now"
+        return "Missed: no gain at this price now"
     if avail is not None and need and avail < need:
-        return f"Dropped off: only {avail:.0f} shares for sale at this price; the app wants {need}"
+        return f"Missed: only {avail:.0f} shares for sale at this price; the app wants {need}"
     w = f"{ev:.0f}¢" if ev >= 1 else f"{ev:.1f}¢"
-    return f"Dropped off: now about {w} a share on average, less than a pick needs"
+    return f"Missed: about {w} a share now; it needs {bar:g}¢" if bar else f"Missed: about {w} a share now"
 
 
 def _avail_need(p, cfg):
@@ -6664,7 +6743,7 @@ window.kwSeg();
 })();</script>"""
 
 
-PICK_VIEWS = (("now", "Bet now"), ("have", "You have"), ("skip", "Skipped"))
+PICK_VIEWS = (("now", "Bet now"), ("have", "You have"), ("skip", "Missed"))
 
 
 def _plain_problem(p):
@@ -6802,7 +6881,7 @@ def _your_call_lines(g, cfg):
 
 def _picks_explainer(g, cfg, cut, weak, hide_weak, rules=()):
     """Dec 14 (UX, on her yes): one help fold, 'How this works', with the legend, the share rules
-    (they were a second fold, 'How picks work') and what You have and Skipped mean."""
+    (they were a second fold, 'How picks work') and what You have and Missed mean."""
     bits = []
     run = g.get("run")
     if run:
@@ -6817,7 +6896,7 @@ def _picks_explainer(g, cfg, cut, weak, hide_weak, rules=()):
                     "to buy, how many shares and the most to pay for one."),
         ("You have", "already in your Kalshi account. The right side says whether to add more, hold, or not "
                      "buy more; keeping or selling is up to you."),
-        ("Skipped", "dropped off before you bet it, or the price moved so it isn't worth it. Don't buy it now."),
+        ("Missed", "it was on Bet now, but its price or odds changed before you bet it. Don't buy it now."),
         ("Started", f"its game is under way. A Bet now pick stays for the first {started_hold(cfg)[0]} minutes "
                     f"while Kalshi's price is within {started_hold(cfg)[1]}¢ of its last price before the game, "
                     "then leaves Bet now. One you have becomes Game on (watch only)."),
@@ -6964,6 +7043,7 @@ def render_html(g, cfg, demo=False):
         f"<span>{n}</span></a>" for i, n, d in TABS) + "</nav>")
     h.append(GD_JS + LIVE_JS.replace("__RATE__", str(float(cfg["picks"].get("fee_rate", 0.07))))
              .replace("__HOLD__", json.dumps(started_hold(cfg)))
+             .replace("__NEED__", json.dumps(_need_bars(cfg)))
              + SEEN_JS.replace("__RATE__", str(float(cfg["picks"].get("fee_rate", 0.07))))
              + FOLD_JS + SORT_JS + NOTES_JS + SEG_JS + MENU_JS + TAB_JS + "</body></html>")
     return "".join(h)
@@ -7020,14 +7100,14 @@ def _write_digest(db, cfg, out_path, demo, tick):
         g.update(gather_tests(db))
         tick("practice tests")
         g["gameday"] = gameday_load(db)
-        try:  # Dec 20 (her yes): open picks that count as Bet now picks, so one that drops off stays in Skipped.
+        try:  # Dec 20 (her yes): open picks that count as Bet now picks, so one that drops off stays in Missed.
             from .learning import practice_reason
             day0 = (datetime.fromisoformat(g["run"]["started_at"]).astimezone(EASTERN).date() - timedelta(days=1))
             g["betnow_counted"] = {(r["ticker"], r["side"]) for r in db.q(
                 "SELECT * FROM picks WHERE result IS NULL AND market_date >= ?", (day0.isoformat(),))
                 if practice_reason(r, cfg) is None}
         except Exception as e:
-            print(f"  note: Bet now picks for Skipped skipped: {type(e).__name__}")
+            print(f"  note: Bet now picks for Missed skipped: {type(e).__name__}")
             g["betnow_counted"] = set()
         since = (datetime.fromisoformat(g["run"]["started_at"]).astimezone(EASTERN).date() - timedelta(days=1))
         g["game_names"] = game_names(db, since.isoformat())

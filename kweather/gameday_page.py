@@ -43,7 +43,7 @@ GD_CSS = """
 #gameday .gst{font-size:12px;font-weight:750;border-radius:999px;padding:2px 9px;white-space:nowrap;flex:none}
 #gameday .gst.ok{background:var(--goodbg);color:var(--good)}#gameday .gst.close{background:var(--warnbg);color:var(--warn)}
 #gameday .gst.bad{background:var(--badbg);color:var(--bad)}#gameday .gst.won{background:var(--good);color:var(--card)}
-#gameday .gst.lost{background:var(--bad);color:var(--card)}#gameday .gst.wait{background:var(--bg);color:var(--mute)}
+#gameday .gst.lost{background:var(--bad);color:var(--card)}#gameday .gst.wait,#gameday .gst.nosc{background:var(--bg);color:var(--mute)}
 #gameday .gmeter{position:relative;height:8px;background:var(--line);border-radius:4px;margin:12px 0 2px}
 #gameday .gmeter .f{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--mute)}
 #gameday .gmeter .f.ok,#gameday .gmeter .f.won{background:var(--good)}#gameday .gmeter .f.close{background:var(--warn)}
@@ -67,7 +67,7 @@ GD_CSS = """
 #gameday .gname{font-size:15px;font-weight:650}
 #gameday .gsw{flex:none;font-size:15px;font-weight:750;white-space:nowrap}
 #gameday .gsw.ok,#gameday .gsw.won{color:var(--good)}#gameday .gsw.close{color:var(--warn)}#gameday .gsw.bad,#gameday .gsw.lost{color:var(--bad)}
-#gameday .gsw.wait,#gameday .gsw.early{color:var(--mute)}
+#gameday .gsw.wait,#gameday .gsw.nosc,#gameday .gsw.early{color:var(--mute)}
 #gameday .gtiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:10px 0 2px}
 #gameday .gt{background:var(--bg);border-radius:12px;padding:8px 10px}#gameday .gt>span{display:block;font-size:12px;color:var(--mute)}
 #gameday .gt>b{font-size:18px}#gameday .gt .gval{text-align:left}#gameday .gt .gval .ls{font-size:18px;font-weight:700}
@@ -96,6 +96,7 @@ GD_CSS = """
 #gameday .gwlh{font-size:18px;font-weight:700;margin:0}#gameday .gwls{font-size:12px;color:var(--mute);margin:4px 0 0}
 #gameday .gwlb{padding:0 12px 12px}#gameday .gwlb .gcard{background:var(--bg);box-shadow:none;margin:10px 0 0}
 #gameday .gwlb .gname{color:var(--ink2,var(--ink))}#gameday .gwlb .gchip{background:var(--line);color:var(--ink2,var(--mute))}
+#gameday .gwmoved{font-size:15px;color:var(--warn);margin:4px 0 0}
 #gameday .gwlb .gwrow{padding:10px 0 4px;border-top:1px solid var(--line);margin-top:10px}
 @media (max-width:380px){#gameday .gsum b{font-size:18px}#gameday .ghead .gline{font-size:15px}}
 """
@@ -158,7 +159,7 @@ var LEN={'basketball/nba':[4,12],'basketball/mens-college-basketball':[2,20],'ba
   'football/nfl':[4,15],'football/college-football':[4,15],'hockey/nhl':[3,20]};
 var SPREAD={basketball:12,football:13.5,hockey:1.5};
 var RANK={lost:5,bad:4,close:3,early:2,wait:2,ok:1,won:0};
-var WORDS={ok:'Looking good',close:'Close call',bad:'Looking bad',won:'Locked in',lost:"Can't win",early:'Too early to tell',wait:'Not started'};
+var WORDS={ok:'Looking good',close:'Close call',bad:'Looking bad',won:'Locked in',lost:"Can't win",early:'Too early to tell',wait:'Not started',nosc:'Waiting for score'};
 function mk(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;}
 function c(x){return Math.round(x*100)+'¢';}
 function cnt(n){return Math.abs(n-Math.round(n))<0.01?String(Math.round(n)):n.toFixed(2);}
@@ -215,7 +216,7 @@ function propStatus(b,G,L){
   var yes=b.side==='yes',Lx=b.line,st=state(G,L),p=player(L,b.player),inj=injury(L,b.player),out={};
   var foot=G&&G.sport.startsWith('football/');
   if(inj&&st==='pre')out.pstat='Injury report: '+inj.s;
-  if(st!=='in'&&st!=='post'){out.cls='wait';out.plain=st==='pre'?'':'Waiting for the score.';return out;}
+  if(st!=='in'&&st!=='post'){out.cls=st==='pre'?'wait':'nosc';out.plain=st==='pre'?'':'Waiting for the score.';return out;}
   var x=p?(p[b.stat]||0):0,f=frac(G,L),rem=1-f;
   if(!p&&!foot&&L.players&&L.players.length){out.pstat='Not in the box score yet.';}
   var done=st==='post',why='';
@@ -253,7 +254,7 @@ function propStatus(b,G,L){
 }
 function winStatus(b,G,L){
   var yes=b.side==='yes',st=state(G,L),out={};
-  if(st!=='in'&&st!=='post'){out.cls='wait';out.plain=st==='pre'?'':'Waiting for the score.';return out;}
+  if(st!=='in'&&st!=='post'){out.cls=st==='pre'?'wait':'nosc';out.plain=st==='pre'?'':'Waiting for the score.';return out;}
   var hs=(L.home||{}).score||0,as=(L.away||{}).score||0,mine=b.mine||'home';
   var lead=mine==='home'?hs-as:as-hs,team=teamName(G,mine);
   var pm;
@@ -296,7 +297,7 @@ function comboStatus(cb){
   if(!lost&&cls==='won'&&!allWon)cls='ok';
   // A combo is only as good as its weakest leg, and needs every leg.
   if(!lost&&!allWon){var anyBad=legs.some(function(x){return x.s.cls==='bad';}),anyClose=legs.some(function(x){return x.s.cls==='close';});
-    cls=anyBad?'bad':anyClose?'close':legs.some(function(x){return x.s.cls==='wait'||x.s.cls==='early';})?'wait':'ok';}
+    cls=anyBad?'bad':anyClose?'close':legs.some(function(x){return x.s.cls==='wait'||x.s.cls==='nosc'||x.s.cls==='early';})?'wait':'ok';}
   return {cls:cls,legs:legs};
 }
 function stPill(cls){return mk('span','gst '+cls,WORDS[cls]);}
@@ -350,7 +351,7 @@ function moneyRow(b,gainOnly){
 }
 // Two tiles: the practice chance now (when there is one) and Kalshi's price now with your gain or loss.
 function tiles(b,s){var t=mk('div','gtiles');
-  if(s.chance!=null&&s.cls!=='wait'){var a=mk('div','gt');a.appendChild(mk('span',null,'Chance now (practice)'));
+  if(s.chance!=null&&s.cls!=='wait'&&s.cls!=='nosc'){var a=mk('div','gt');a.appendChild(mk('span',null,'Chance now (practice)'));
     a.appendChild(mk('b',null,s.chance>=0.995?'99%+':s.chance<0.005?'under 1%':Math.round(s.chance*100)+'%'));t.appendChild(a);}
   var k=mk('div','gt');k.appendChild(mk('span',null,'Kalshi'+(haveLine(b)?' · yours '+haveLine(b):'')));
   if(b.n>0)k.appendChild(moneyRow(b));t.appendChild(k);return t;}
@@ -454,6 +455,8 @@ function wlOpen(){try{return localStorage.getItem(WLKEY)==='1';}catch(e){return 
 function wlKeep(on){try{if(on)localStorage.setItem(WLKEY,'1');else localStorage.removeItem(WLKEY);}catch(e){}}
 function watchList(){if(!D.watch)return null;var mine={};(D.bets||[]).forEach(function(b){mine[b.tk+'|'+b.side]=1;});
   return D.watch.filter(function(w){return !mine[w.tk+'|'+w.side];});}
+function etTime(iso){var t=Date.parse(iso);if(isNaN(t))return 'the last update';
+  try{return new Date(t).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',timeZone:'America/New_York'});}catch(e){return 'the last update';}}
 function watchSection(){
   var W=watchList();if(W==null)return null;
   var det=mk('details','gwl'),sm=mk('summary'),bd=mk('div','gwlb');det.id='gdwatch';
@@ -471,6 +474,8 @@ function watchSection(){
       var sub=mk('div','gsub');sub.appendChild(sideTag(w.side));
       sub.appendChild(mk('span',null,'Watchlist pick · 1 share at '+(w.price!=null?c(w.price):'?')+' when shown, practice only'));
       row.appendChild(sub);
+      /* Dec 28 evening (her yes): a pick shown here stays until its game ends; one line says what moved and when. */
+      if(w.moved&&w.moved[1])row.appendChild(mk('p','gwmoved','Since '+etTime(w.moved[0])+': '+w.moved[1]));
       if(s.meter&&s.meter.L>0)meterRow(row,s.meter,s.cls);
       var started=Date.parse(G.start)<=Date.now();
       if(started&&!L&&lastOk)row.appendChild(mk('p','gplain','Score not loaded: Game day follows up to 36 games at a time, and games with your bets come first.'));
@@ -487,9 +492,9 @@ function draw(){
   var groups={},order=[];
   (D.bets||[]).forEach(function(b){var s=betStatus(b);
     if(!groups[b.game]){groups[b.game]=[];order.push(b.game);}groups[b.game].push({b:b,s:s});});
-  var live=[],up=[],done=[],count={g:0,w:0,r:0,later:0,f:0},watch=[];
+  var live=[],up=[],done=[],count={g:0,w:0,r:0,later:0,f:0,nosc:0},watch=[];
   /* Dec 15: a bet on a finished game counts as finished, not in play (Siena, won 78-77, read as in play). */
-  function tally(cls,st){if(st==='post')count.f++;else if(cls==='ok'||cls==='won')count.g++;else if(cls==='close')count.w++;else if(cls==='bad'||cls==='lost')count.r++;else count.later++;}
+  function tally(cls,st){if(st==='post')count.f++;else if(cls==='ok'||cls==='won')count.g++;else if(cls==='close')count.w++;else if(cls==='bad'||cls==='lost')count.r++;else if(cls==='nosc')count.nosc++;else count.later++;}
   order.forEach(function(k){var G=game(k);if(!G)return;var L=LIVE[k],st=state(G,L),f=frac(G,L);
     groups[k].forEach(function(x){tally(x.s.cls,st);
       if(st==='in'&&x.s.cls==='close'&&f>=0.5)watch.push({t:betName(x.b)+' '+x.b.side.toUpperCase(),w:clockText(G,L,st)});});
@@ -509,6 +514,7 @@ function draw(){
   bits.push(inplay+(inplay===1?' bet':' bets')+(live.length?' in '+live.length+(live.length===1?' live game':' live games'):' in play'));
   if(count.w)bits.push(count.w+(count.w===1?' close call':' close calls'));
   if(count.r)bits.push(count.r+' looking bad or lost');
+  if(count.nosc)bits.push(count.nosc+' waiting for the score');
   if(count.later)bits.push(count.later+' not started yet');
   if(count.f)bits.push(count.f+' finished');
   bits.forEach(function(t,i){var sp=mk('span',i===1&&count.w?'w':i>0&&/bad/.test(t)?'r':null,t);if(i)sum.appendChild(document.createTextNode(' · '));sum.appendChild(sp);});
