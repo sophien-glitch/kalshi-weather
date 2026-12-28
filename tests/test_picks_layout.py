@@ -150,7 +150,7 @@ class VisualUX(unittest.TestCase):
         a, row = next(r for r in rows if "class='buyb " in r[1])
         self.assertLess(row.index("class='prt'"), row.index("class='prk'"))
         self.assertLess(row.index("class='prk'"), row.index("class='prl3'"))
-        self.assertIn("pay up to", row)         # the right side says what to buy, in words
+        self.assertIn("Max price", row)         # the right side says what to buy, in words (Dec 28: Max price)
         self.assertIn("<b class='buy ", row)
         self.assertIn("edge", row)
         self.assertIn("data-kb=", p[p.rindex("<details", 0, a):a])   # the color bar

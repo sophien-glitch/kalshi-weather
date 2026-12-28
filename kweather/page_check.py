@@ -41,6 +41,12 @@ def check(g, db=None):
         if c["pane"] != "now" or c["category"] not in ("props", "sports", "weather", "combo"):
             continue
         name = _name(c)
+        if a.get("strict") and c["card"] == "small":
+            # Dec 28 (her yes): Bet now is real-money picks only; small picks are on Game day's Watchlist.
+            if ("small", name) not in seen:
+                problems.append(f"{name}: a small pick shows on Bet now, but it belongs on Game day's Watchlist")
+                seen.add(("small", name))
+            continue
         if c.get("practice") and c["card"] in ("pick", "small", "likely"):
             if ("practice", name) not in seen:
                 problems.append(f"{name} is practice only but shows on Bet now")

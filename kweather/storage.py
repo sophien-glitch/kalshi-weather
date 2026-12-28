@@ -54,6 +54,34 @@ CREATE TABLE IF NOT EXISTS picks (
   result TEXT, settled_value TEXT, settled_at TEXT, pnl_dollars REAL,
   UNIQUE (ticker, side)
 );
+-- Dec 28 (4-part plan, her yes): the one execution test, buy now vs post 2c lower. One row per
+-- tagged pick, written once when it first shows on Bet now; the result columns are filled once,
+-- after the game, and never changed again (exec_test.py).
+CREATE TABLE IF NOT EXISTS exec_test (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  rule_set     TEXT NOT NULL,
+  enrolled_at  TEXT NOT NULL,
+  ticker       TEXT NOT NULL,
+  side         TEXT NOT NULL,
+  category     TEXT NOT NULL,
+  kind         TEXT,
+  prob         REAL NOT NULL,
+  read_at      TEXT,
+  ask          REAL NOT NULL,
+  ask_fee      REAL NOT NULL,
+  post_price   REAL NOT NULL,
+  post_fee     REAL NOT NULL,
+  fee_type     TEXT,
+  start_at     TEXT,
+  graded_at    TEXT,
+  trades_seen  INTEGER,
+  way2_touched INTEGER,
+  way2_through INTEGER,
+  result       TEXT,
+  way1_pnl     REAL,
+  way2_pnl     REAL,
+  UNIQUE (rule_set, ticker, side)
+);
 CREATE TABLE IF NOT EXISTS bet_markets (
   ticker TEXT PRIMARY KEY, event_ticker TEXT, label TEXT, strike_type TEXT, floor REAL, cap REAL,
   status TEXT, result TEXT, expiration_value TEXT, fetched_at TEXT, market_date TEXT
@@ -182,6 +210,9 @@ class DB:
         # Dec 24 (her yes): Kalshi's price to sell the pick's side when it was first logged, so the
         # buy-sell gap can be checked for player props the way it was for hourly weather.
         self._add_columns("picks", {"sell_price": "REAL"})
+        # Dec 28 (4-part plan, her yes): the frozen rule set a pick was first saved under. Written only
+        # by the INSERTs that first save a pick (pipeline.record, topup); no UPDATE ever sets it.
+        self._add_columns("picks", {"rule_set": "TEXT"})
         from . import closing
         closing.use_db(self)   # game start times for the hours-before-tip rule
 
