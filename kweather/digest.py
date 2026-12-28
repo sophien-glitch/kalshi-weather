@@ -2757,7 +2757,7 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
          # Dec 14 redesign, on her yes: the row is the pick, the gain and one note. The sport and
          # time sit in the game's header, the app vs Kalshi chances and the kind's record in the open card.
          f"<span class='prk'>{_kind_short(p, when)}{_kind_tag(kind_rec) if not dropped else ''}</span>"
-         f"<span class='prl3'><span class='edge le'>{E(action) if action else (why[1] if why else _dropped_words(p['ev_cents'], *_avail_need(p, cfg), bar=_need_cents(p, cfg)) if dropped else _edge_words(p['ev_cents'], p))}</span>"
+         f"<span class='prl3'><span class='edge le'>{E(action) if action else ((why[1].replace('Missed: ', 'Off Bet now: ', 1) if held else why[1]) if why else _dropped_words(p['ev_cents'], *_avail_need(p, cfg), bar=_need_cents(p, cfg)) if dropped else _edge_words(p['ev_cents'], p))}</span>"
          + (f"<span class='leavg'>{_avg_words(p['ev_cents'])}</span>" if not (action or dropped) and (p['ev_cents'] or 0) > 0
             else "<span class='leavg' hidden></span>")
          + twin_html

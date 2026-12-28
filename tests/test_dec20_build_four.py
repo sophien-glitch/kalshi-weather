@@ -27,8 +27,8 @@ class Skipped(unittest.TestCase):
              "betnow_counted": {(PTS, old["side"])}}
         h = _h.unescape(render_picks(g, self.cfg, date(2026, 12, 3)))
         self.assertEqual(group_of(h, PTS), "skip")
-        self.assertIn("Dropped off: sportsbook odds over 3 hours old", h)
-        self.assertIn("1 pick moved to Skipped because its sportsbook odds are over 3 hours old.", h)
+        self.assertIn("Missed: sportsbook odds over 3 hours old", h)
+        self.assertIn("1 pick moved to Missed because its sportsbook odds are over 3 hours old.", h)
         self.assertIn("data-keepwhy='1'", h)
 
     def test_never_on_bet_now_stays_off_the_page(self):
@@ -40,9 +40,9 @@ class Skipped(unittest.TestCase):
     def test_reasons_and_note(self):
         p = prop(price=0.92, fee=0.02, evaluated_at=AT_7PM, odds_at=ODDS_6_35, logged_at=AT_7PM)
         self.assertEqual(practice_drop(p, self.cfg)[1],
-                         "Dropped off: price now 93¢ or more with the fee, a practice-only price")
+                         "Missed: price now 93¢ or more with the fee, a practice-only price")
         two = [{"_why": ("odds", "x", "")}, {"_why": ("odds", "x", "")}, {"_why": ("form", "y", "")}]
-        self.assertEqual(drop_note(two), "3 picks moved to Skipped: 2 because their sportsbook odds are over "
+        self.assertEqual(drop_note(two), "3 picks moved to Missed: 2 because their sportsbook odds are over "
                                          "3 hours old; 1 because the player's latest games now point the other way.")
         self.assertEqual(drop_note([]), "")
 

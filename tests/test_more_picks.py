@@ -285,7 +285,7 @@ class MyBets(unittest.TestCase):
             page = open(path).read()
             got = {(r["ticker"], r["side"]): r["held"] for r in g["earlier"]}
             self.assertEqual(got, {(mine["ticker"], mine["side"]): True, (other["ticker"], other["side"]): False})
-            # The pick you bet sits under You have; the dropped one you never bet under Skipped.
+            # The pick you bet sits under You have; the dropped one you never bet under Missed.
             def group_of(r):
                 at = page.index(f"data-tk='{r['ticker']}' data-side='{r['side']}'")
                 return page[:at].rsplit("data-pane='picks:", 1)[1].split("'")[0]
@@ -294,9 +294,9 @@ class MyBets(unittest.TestCase):
             self.assertIn("data-sort='chance'", page)
             # The one you have says so plainly; the dropped one you never bet is folded under Skip these.
             self.assertIn("Don&#x27;t buy more", page)
-            self.assertIn("You have this. It dropped off the list", page)
-            self.assertIn("only 17 shares for sale at this price; the app wants 20", page)
-            self.assertIn("flag-stop'>Skip<", page)
+            self.assertIn("You have this. It left Bet now", page)
+            self.assertIn("it needs 8¢", page)   # Dec 28: the reason the update saved, not a guess
+            self.assertIn("flag-stop'>Don&#x27;t buy now<", page)
             self.assertIn("no longer beats the price", page)
             self.assertNotIn("Hold, don", page)
             self.assertNotIn("Edge gone", page)
