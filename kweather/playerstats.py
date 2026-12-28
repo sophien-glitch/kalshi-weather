@@ -302,12 +302,24 @@ class LeagueInfo:
         r = self.recent(norm)
         return r[0]["team_name"] if r else None
 
-    def start_for(self, team_name):
-        """When the team's next game starts (UTC datetime), from ESPN's schedule, or None."""
+    def start_for(self, team_name, day=None):
+        """When the team's game starts (UTC datetime), from ESPN's schedule, or None.
+        Dec 28 (her yes, "Started" fix): with `day` (the market's own date, Eastern), the game
+        on that date. Before, it took the team's next game after 5 hours ago, so a market for
+        Sunday's game read late Friday night got Friday's start and showed Started too early."""
         if not team_name:
             return None
         rows = self.db.q("""SELECT start FROM upcoming_games WHERE league=? AND (home=? OR away=?)
                             ORDER BY start""", (self.league, team_name, team_name))
+        if day is not None:
+            from zoneinfo import ZoneInfo
+            et = ZoneInfo("America/New_York")
+            want = day.isoformat() if hasattr(day, "isoformat") else str(day)[:10]
+            for r in rows:
+                st = espn.utc(r["start"])
+                if st and st.astimezone(et).date().isoformat() == want:
+                    return st
+            return None
         soon = None
         for r in rows:
             st = espn.utc(r["start"])

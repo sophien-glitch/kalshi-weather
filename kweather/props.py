@@ -595,7 +595,7 @@ def run_props(up, run_id, environ=None):
                         line, nbooks, estimated, kind = None, 0, True, "recent"
                         start_s = starts.get(who)
                         if not start_s:
-                            st = info.start_for(info.team(who))
+                            st = info.start_for(info.team(who), m.get("market_date"))
                             if st is None:
                                 continue  # can't tell whether the game has started
                             start_s = st.isoformat()

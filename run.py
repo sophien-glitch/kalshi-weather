@@ -46,6 +46,13 @@ def cmd_update(cfg, open_page):
             print(line)
     except Exception as e:
         print(f"  note: learning step log failed: {e}")
+    try:  # Dec 28 (her yes, "Started" fix): NBA starts saved on the wrong night are saved again.
+        from kweather.closing import repair_nba_starts
+        n = repair_nba_starts(db)
+        if n:
+            print(f"Start times: {n} NBA market starts saved on the wrong night were corrected")
+    except Exception as e:
+        print(f"  note: start-time repair skipped: {type(e).__name__}")
     try:  # Dec 20 (her yes): a practice pick that showed on Bet now counts as a Bet now pick from then.
         from kweather.counting import promote
         print(f"Counting: {promote(db, cfg)} practice picks now count from their first time on Bet now")

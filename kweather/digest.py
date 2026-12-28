@@ -5787,19 +5787,26 @@ def _game_of(g, ticker):
 
 
 def _game_start_ms(g, ticker):
-    """When the bet's game starts: its own start time, or any other market's on the same game."""
+    """When the bet's game starts: its own start time; else its twin listing's (KXNBAPTSPROT-...
+    for KXNBAPTS-...); else the start most of the same game's markets have. Dec 28 (her yes,
+    "Started" fix): the last step took the earliest, so one market saved with Friday's start made
+    a Sunday game's heading read Started while its bet lines read Sunday."""
     starts = g.get("starts") or {}
     ms = _start_ms(starts, {"ticker": ticker})
     if ms is not None:
         return ms
+    tw = closing.twin_ticker(ticker)
+    if tw:
+        ms = _start_ms(starts, {"ticker": tw})
+        if ms is not None:
+            return ms
     if "_game_starts" not in g:
         by = {}
-        for t in starts:
+        for t, st in starts.items():
             k = game_key(t)
-            v = _start_ms(starts, {"ticker": t})
-            if k and v is not None:
-                by[k] = min(v, by.get(k, v))
-        g["_game_starts"] = by
+            if k and st:
+                by.setdefault(k, []).append(st)
+        g["_game_starts"] = {k: _start_ms({"x": closing.majority_start(v)}, {"ticker": "x"}) for k, v in by.items()}
     return g["_game_starts"].get(game_key(ticker))
 
 
