@@ -8,6 +8,8 @@ practice test), Fix (something that was wrong), Look (how the page shows things)
 """
 
 CHANGES = [
+    ("2026-12-28", "Fix", "Game times: a game no longer reads Started a day early. Player markets take the start of the "
+     "game on their own date, bets on a twin listing use its twin's start, and NBA starts saved on the wrong night were corrected."),
     ("2026-12-27", "Look", "Picks, How this works: one list of the practice-only kinds, a row each with Record's name "
      "and label, then the rules that count somewhere else. Record's 40 to 60¢ row is now Props bet No at 40 to 60¢."),
     ("2026-12-27", "New", "A tab check on every update: if Picks or Reflect say something different from Record about "

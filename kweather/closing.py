@@ -564,6 +564,7 @@ _STARTS = {}
 def use_db(db):
     global _DB, _STARTS
     _DB, _STARTS = db, {}
+    _KEYSTARTS.clear()
 
 
 def _when(stamp):
@@ -574,30 +575,106 @@ def _when(stamp):
         return None
 
 
+def twin_ticker(ticker):
+    """The other listing of the same player bet: KXNBAPTSPROT-... <-> KXNBAPTS-...; None if none."""
+    from .kinds import same_market
+    from .marks import twin_of
+    t = str(ticker or "")
+    base = same_market(t)
+    return base if base != t else twin_of(t)
+
+
+def majority_start(starts):
+    """The start most of a game's markets have saved (ties: the earliest). Dec 28 (her yes,
+    "Started" fix): it used to take the earliest, so one market saved with the wrong night's
+    start made the whole game read Started a day early."""
+    seen = {}
+    for st in starts:
+        n = _norm(st)
+        if n:
+            c, first = seen.get(n, (0, st))
+            seen[n] = (c + 1, first)
+    if not seen:
+        return None
+    n = min(seen, key=lambda k: (-seen[k][0], k))
+    return seen[n][1]
+
+
+def ticker_day(ticker):
+    """The game's date written in a sports ticker (KXNBAREB-26DEC27PHILAC-... -> '2026-12-27')."""
+    from .sources.kalshi import MONTHS
+    parts = str(ticker or "").split("-")
+    m = re.match(r"(\d{2})([A-Z]{3})(\d{2})", parts[1]) if len(parts) > 1 else None
+    if not m or m.group(2) not in MONTHS:
+        return None
+    try:
+        return datetime(2000 + int(m.group(1)), MONTHS[m.group(2)], int(m.group(3))).date().isoformat()
+    except ValueError:
+        return None
+
+
+_KEYSTARTS = {}
+
+
 def game_start(ticker):
-    """When this market's game starts (aware datetime), from its own start time or any other
-    market on the same game; None when unknown."""
+    """When this market's game starts (aware datetime): its own saved start; else its twin
+    listing's; else the start most of the same game's markets have. None when unknown."""
     if _DB is None or not ticker:
         return None
+    if ticker in _STARTS:
+        return _STARTS[ticker]
     parts = str(ticker).split("-")
-    key = parts[1] if len(parts) > 1 else str(ticker)
-    if key in _STARTS:
-        return _STARTS[key]
+    key = parts[1] if len(parts) > 1 else None
     try:
-        r = _DB.q("SELECT start FROM market_starts WHERE ticker=?", (ticker,))
-        st = r[0]["start"] if r and r[0]["start"] else None
-        if not st and len(parts) > 1:
-            r = _DB.q("SELECT MIN(start) AS s FROM market_starts WHERE ticker LIKE ?", (f"%-{key}-%",))
-            st = r[0]["s"] if r else None
-            if not st:
-                r = _DB.q("SELECT MIN(start) AS s FROM market_starts WHERE ticker LIKE ?", (f"%-{key}",))
-                st = r[0]["s"] if r else None
+        st = start_of(_DB, ticker)
+        if not st:
+            tw = twin_ticker(ticker)
+            st = start_of(_DB, tw) if tw else None
+        if not st and key:
+            if key not in _KEYSTARTS:
+                r = _DB.q("SELECT start FROM market_starts WHERE ticker LIKE ? OR ticker LIKE ?",
+                          (f"%-{key}-%", f"%-{key}"))
+                _KEYSTARTS[key] = majority_start([x["start"] for x in r])
+            st = _KEYSTARTS[key]
     except Exception:
         return None
     t = _when(st) if st else None
-    if t is not None:
-        _STARTS[key] = t
+    _STARTS[ticker] = t
     return t
+
+
+def repair_nba_starts(db):
+    """Dec 28 (her yes, "Started" fix): NBA starts saved on another night than the market's own
+    date (the props lookup took the team's next game, Friday's, for Sunday's markets) are saved
+    again with the start the rest of that game's markets have on its date. Returns how many."""
+    from zoneinfo import ZoneInfo
+    et = ZoneInfo("America/New_York")
+    games = defaultdict(list)
+    for r in db.q("SELECT ticker, start FROM market_starts WHERE ticker LIKE 'KXNBA%'"):
+        parts = str(r["ticker"]).split("-")
+        if len(parts) > 1:
+            games[parts[1]].append((r["ticker"], r["start"]))
+    fixed = 0
+    for key, rows in games.items():
+        day = ticker_day(rows[0][0])
+        if not day:
+            continue
+        good, bad = [], []
+        for t, st in rows:
+            w = _when(st)
+            (good if w and w.astimezone(et).date().isoformat() == day else bad).append((t, st))
+        if not bad:
+            continue
+        maj = majority_start([st for _, st in good])
+        if not maj:
+            continue
+        for t, _ in bad:
+            db.x("UPDATE market_starts SET start=? WHERE ticker=?", (str(maj), t))
+            fixed += 1
+    if fixed:
+        _STARTS.clear()
+        _KEYSTARTS.clear()
+    return fixed
 
 
 def safer_stats(db):
