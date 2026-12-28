@@ -477,7 +477,7 @@ function watchSection(){
       else if(s.plain)row.appendChild(mk('p','gplain',s.plain));
       if(s.pstat)row.appendChild(mk('p','gp',s.pstat));
       var k2=kalshiBuy(w),lv=mk('span');lv.dataset.live='wl';lv.dataset.tk=w.tk;lv.dataset.side=w.side;lv.hidden=true;row.appendChild(lv);
-      row.appendChild(mk('p','gpr','Kalshi price for this side today: '+(w.price!=null?c(w.price):'?')+' first, '+(k2!=null?c(k2):'not read yet')+' now'));
+      row.appendChild(mk('p','gpr','Kalshi price for this side today: '+(w.price!=null?c(w.price):'?')+' first'+(k2!=null?', '+c(k2)+' now':'')));
       card.appendChild(row);});
     bd.appendChild(card);});
   det.appendChild(bd);return det;
