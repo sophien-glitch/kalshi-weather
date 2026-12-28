@@ -460,38 +460,95 @@ def refresh(up):
             "unmatched": len(unmatched)}
 
 
+WATCH_SCHEMA = """CREATE TABLE IF NOT EXISTS watch_shown (
+  ticker TEXT, side TEXT, first_at TEXT, off_at TEXT, off_why TEXT, PRIMARY KEY (ticker, side))"""
+
+
+def _off_words(db, p):
+    """Why a Watchlist pick is off the list now, in a few words, from the newest evaluation."""
+    try:
+        r = db.q("""SELECT price, ev_cents, skip_reason, contracts_available FROM evaluations
+                    WHERE ticker=? AND side=? ORDER BY run_id DESC LIMIT 1""", (p["ticker"], p["side"]))
+    except Exception:
+        r = []
+    if not r:
+        return "price or odds changed"
+    e = r[0]
+    c = round(float(e["price"]) * 100) if e["price"] is not None else None
+    why = str(e["skip_reason"] or "")
+    m = re.search(r"only (\d+) shares", why)
+    if m and c is not None:
+        return f"only {m.group(1)} shares for sale at {c}¢"
+    if c is not None and e["ev_cents"] is not None:
+        ev = float(e["ev_cents"])
+        return f"price now {c}¢, no gain left" if ev <= 0 else f"price now {c}¢, about {ev:.1f}¢ a share"
+    return "price or odds changed"
+
+
 def watch_rows(db, cfg, today, bets, place, bet_row, into, now=None):
     """Dec 28 (her yes): today's open small picks that strict Bet now keeps off, for Game day's
     Watchlist / Practice section. Practice-only kinds stay off it, and a pick you hold leaves it
-    (it shows once, with your bets). Each row is 1 share at the price when it was first shown."""
+    (it shows once, with your bets). Each row is 1 share at the price when it was first shown.
+    Dec 28 evening (her yes to "all 3 fixes"): once shown here, a pick stays until its game ends
+    and settles, even when its price or odds move; one line says what moved and when. Picks that
+    were never shown here (they left Bet now before 1:45 PM ET) don't come back."""
     from .betnow import off_bet_now
     from .closing import practice_only
     try:
         rows = db.q("""SELECT * FROM picks WHERE result IS NULL AND tier='smaller'
                        AND category IN ('props','sports') ORDER BY created_at""")
+        db.x(WATCH_SCHEMA)
+        shown = {(r["ticker"], r["side"]): r for r in db.q("SELECT * FROM watch_shown")}
     except Exception:
         return []
+    stamp = now.isoformat(timespec="seconds") if now is not None else None
     out = []
     for p in rows:
-        if not off_bet_now(p, cfg) or (p["ticker"], p["side"]) in bets:
+        k = (p["ticker"], p["side"])
+        if not off_bet_now(p, cfg) or k in bets:
             continue
-        try:
-            if practice_only(dict(p), cfg):
-                continue
-        except Exception:
-            pass
+        was = shown.get(k)
+        if not was:
+            try:
+                if practice_only(dict(p), cfg):
+                    continue
+            except Exception:
+                pass
         info = parse_bet(p["ticker"], p["label"] or "")
         if not info or info["date"] != today:
             continue
         key, side = place(info, into=into)
         if not key:
             continue
-        if now is not None and not _still_listed(p, (into.get(key) or {}).get("start"), now):
-            continue   # it dropped off before its game (it's under Picks › Skipped), so it isn't followed here
+        listed = now is None or _still_listed(p, (into.get(key) or {}).get("start"), now)
+        moved = None
+        if listed:
+            if stamp and not was:
+                db.x("INSERT OR IGNORE INTO watch_shown (ticker, side, first_at) VALUES (?,?,?)", (*k, stamp))
+            elif stamp and was["off_at"]:
+                db.x("UPDATE watch_shown SET off_at=NULL, off_why=NULL WHERE ticker=? AND side=?", k)
+        elif was:
+            try:
+                st = datetime.fromisoformat(str((into.get(key) or {}).get("start")).replace("Z", "+00:00"))
+                started = now >= (st if st.tzinfo else st.replace(tzinfo=timezone.utc))
+            except (TypeError, ValueError):
+                started = False
+            if not started:   # a game under way isn't evaluated any more; that isn't a move
+                off_at, off_why = was["off_at"], was["off_why"]
+                if not off_at:
+                    off_at, off_why = stamp, _off_words(db, p)
+                    db.x("UPDATE watch_shown SET off_at=?, off_why=? WHERE ticker=? AND side=?", (off_at, off_why, *k))
+                moved = [off_at, off_why]
+            elif was["off_at"]:
+                moved = [was["off_at"], was["off_why"]]
+        else:
+            continue   # it left Bet now before it was ever shown here
         r = bet_row({"tk": p["ticker"], "side": p["side"], "label": p["label"] or ""}, info, key, side)
         r.update(n=0, paid=None, wait=0, bfee=0, pick=1, watch=1,
                  price=round(float(p["price"]), 2) if p["price"] is not None else None,
                  prob=round(float(p["prob"]), 4) if p["prob"] is not None else None)
+        if moved:
+            r["moved"] = moved
         out.append(r)
     return out
 
