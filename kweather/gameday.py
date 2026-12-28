@@ -444,7 +444,7 @@ def refresh(up):
             # Dec 28 (her yes): Watchlist / Practice, its own list and its own games, so nothing in it
             # reaches the bets above, their counts or totals.
             wgames = {}
-            data["watch"] = watch_rows(db, up.cfg, today, bets, place, bet_row, wgames)
+            data["watch"] = watch_rows(db, up.cfg, today, bets, place, bet_row, wgames, up.now)
             data["wgames"] = [g for k, g in wgames.items() if k not in games]
     except Exception as e:  # the Watchlist never stops Game day from building
         up.problems.append(f"Game day: couldn't list Watchlist picks ({str(e)[:100]})")
@@ -460,7 +460,7 @@ def refresh(up):
             "unmatched": len(unmatched)}
 
 
-def watch_rows(db, cfg, today, bets, place, bet_row, into):
+def watch_rows(db, cfg, today, bets, place, bet_row, into, now=None):
     """Dec 28 (her yes): today's open small picks that strict Bet now keeps off, for Game day's
     Watchlist / Practice section. Practice-only kinds stay off it, and a pick you hold leaves it
     (it shows once, with your bets). Each row is 1 share at the price when it was first shown."""
@@ -486,12 +486,34 @@ def watch_rows(db, cfg, today, bets, place, bet_row, into):
         key, side = place(info, into=into)
         if not key:
             continue
+        if now is not None and not _still_listed(p, (into.get(key) or {}).get("start"), now):
+            continue   # it dropped off before its game (it's under Picks › Skipped), so it isn't followed here
         r = bet_row({"tk": p["ticker"], "side": p["side"], "label": p["label"] or ""}, info, key, side)
         r.update(n=0, paid=None, wait=0, bfee=0, pick=1, watch=1,
                  price=round(float(p["price"]), 2) if p["price"] is not None else None,
                  prob=round(float(p["prob"]), 4) if p["prob"] is not None else None)
         out.append(r)
     return out
+
+
+def _still_listed(p, start, now, slack_min=75):
+    """Dec 28: a small pick is followed on the Watchlist while it would be on Bet now: before its game,
+    when this update still lists it; once the game starts, when the last update before the start
+    listed it (updates run every 30 to 60 minutes). One that dropped off before the start is in
+    Picks › Skipped, not here."""
+    try:
+        seen = datetime.fromisoformat(str(p["last_flagged_at"]).replace("Z", "+00:00"))
+        seen = seen if seen.tzinfo else seen.replace(tzinfo=timezone.utc)
+    except (TypeError, ValueError, KeyError, IndexError):
+        return False
+    try:
+        st = datetime.fromisoformat(str(start).replace("Z", "+00:00"))
+        st = st if st.tzinfo else st.replace(tzinfo=timezone.utc)
+    except (TypeError, ValueError):
+        st = None
+    if st is None or now < st:
+        return seen >= now - timedelta(minutes=10)
+    return seen >= st - timedelta(minutes=slack_min)
 
 
 def _catalog_markets(db, today):
