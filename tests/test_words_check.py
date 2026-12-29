@@ -49,7 +49,7 @@ class DemoPage(unittest.TestCase):
         self.assertIn("You haven't bet any of today's picks yet.", w)
         self.assertIn("Still collecting: under 100 finished picks, or tracked under 3 weeks (3 game weeks for football).", w)
         self.assertIn("It goes back only when you say so.", w)
-        self.assertIn("Verdict due Dec", w)
+        self.assertRegex(w, r"Verdict due (Dec|Jan)")   # Dec 29: the last Dec verdict passed
         self.assertIn("Is it beating Kalshi? All-time, app picks", w)
         self.assertIn("NBA points Yes (part of Player props)", w)
         self.assertIn("id='seencard' hidden", self.page)   # hidden until a pick finishes

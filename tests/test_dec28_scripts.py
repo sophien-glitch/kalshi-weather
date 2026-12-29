@@ -29,7 +29,7 @@ class Dimming(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         s = LIVE_JS.strip()[len("<script>(function(){"):]
-        s = s[:s.index("function refresh()")].replace("__RATE__", "0.07").replace("__HOLD__", "[30,3]")
+        s = s[:s.index("function refresh()")].replace("__RATE__", "0.07").replace("__HOLD__", "[30,3]").replace("__NEED__", "[0.8,1.5,5]")
         with tempfile.TemporaryDirectory() as d:
             f = os.path.join(d, "live.js")
             open(f, "w").write(s)

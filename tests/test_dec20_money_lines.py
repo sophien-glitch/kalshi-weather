@@ -28,6 +28,6 @@ def test_win_loss_and_price_add_up():
 
 
 def test_skipped_and_old_words():
-    assert _dropped_words(3.0).endswith("about 3¢ a share on average, less than a pick needs")
+    assert _dropped_words(3.0, bar=5) == "Missed: about 3¢ a share now; it needs 5¢"
     for old in ("You'd gain about", "Expected gain a share", "expected gain a share"):
         assert old in RETIRED

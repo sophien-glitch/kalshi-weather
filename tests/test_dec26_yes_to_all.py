@@ -49,11 +49,11 @@ class LateTeammate(unittest.TestCase):
                 "Going by 4 sportsbooks. " + props.late_words(["Chase Brown"]) + ".")
         key, short, long = digest.practice_drop(r, self.cfg)
         self.assertEqual(key, "mate")
-        self.assertEqual(short, "Dropped off: Chase Brown was ruled out after these odds were read")
+        self.assertEqual(short, "Missed: Chase Brown was ruled out after these odds were read")
         self.assertEqual(long, "Chase Brown was ruled out after these odds were read. Back after the next "
                                "odds read if it still passes.")
         r["_why"] = (key, short, long)
-        self.assertEqual(digest.drop_note([r]), "1 pick moved to Skipped because a key teammate was ruled out "
+        self.assertEqual(digest.drop_note([r]), "1 pick moved to Missed because a key teammate was ruled out "
                                                 "after its odds were read.")
 
 

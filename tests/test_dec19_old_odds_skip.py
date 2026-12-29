@@ -25,8 +25,8 @@ class Words(unittest.TestCase):
     def test_script_moves_instead_of_hiding(self):
         self.assertIn("else if(o&&now>=o)oldOdds(el);", LIVE_JS)
         self.assertNotIn("else if(o&&now>=o)gone(el,'odds')", LIVE_JS)
-        self.assertIn("'Dropped off: sportsbook odds over 3 hours old'", LIVE_JS)
-        self.assertIn("moved to Skipped because their sportsbook odds are", LIVE_JS)
+        self.assertIn("'Missed: sportsbook odds over 3 hours old'", LIVE_JS)
+        self.assertIn("moved to Missed because their sportsbook odds are", LIVE_JS)
         for bad in ("—", "EV", "stale odds"):
             self.assertNotIn(bad, LIVE_JS[LIVE_JS.index("function oldOdds"):LIVE_JS.index("function timed")])
 
@@ -65,13 +65,13 @@ process.stdout.write(JSON.stringify({inSkip:pick.parentElement===sk,parked:pick.
             out = json.loads(subprocess.run(["node", f], capture_output=True, text=True, check=True).stdout)
         self.assertTrue(out["inSkip"])
         self.assertFalse(out["hidden"])
-        self.assertEqual(out["edge"], "Dropped off: sportsbook odds over 3 hours old")
+        self.assertEqual(out["edge"], "Missed: sportsbook odds over 3 hours old")
         self.assertFalse(out["now"])                     # top price labeled as Kalshi's price now
         self.assertFalse(out["whyHidden"])
         self.assertIn("read at 12:16 PM and are now over 3 hours old", out["why"])
         self.assertIn("The next odds read is at 3 PM, and it comes back to Bet now then", out["why"])
         self.assertIn("First shown at 75¢", out["why"])
-        self.assertEqual(out["note"], "1 pick moved to Skipped because its sportsbook odds are over 3 hours old.")
+        self.assertEqual(out["note"], "1 pick moved to Missed because its sportsbook odds are over 3 hours old.")
 
 
 if __name__ == "__main__":

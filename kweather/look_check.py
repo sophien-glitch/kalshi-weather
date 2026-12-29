@@ -15,7 +15,7 @@ from .page_check import page_text
 # Her rule (Dec 15 build): four text sizes on the whole page.
 TEXT_SIZES = {12, 15, 18, 26}
 # The tab and list names, written one way everywhere (Dec 7 redesign, Dec 17 labels).
-NAMES = ("Bet now", "You have", "Skipped", "Game day", "My bets", "Reflect", "Record", "Practice only",
+NAMES = ("Bet now", "You have", "Missed", "Game day", "My bets", "Reflect", "Record", "Practice only",
          "Still collecting", "Can come back", "On Bet now")
 # Words she asked to keep off the page (jargon, short forms, betting slang).
 JARGON = ("EV", "expected value", "Brier", "vig", "juice", "CLV", "closing line", "ROI", "API", "tier",
