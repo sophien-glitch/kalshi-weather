@@ -478,7 +478,7 @@ def _off_words(db, p):
     why = str(e["skip_reason"] or "")
     m = re.search(r"only (\d+) shares", why)
     if m and c is not None:
-        return f"only {m.group(1)} shares for sale at {c}¢"
+        return f"only {m.group(1)} share{'' if m.group(1) == '1' else 's'} for sale at {c}¢"
     if c is not None and e["ev_cents"] is not None:
         ev = float(e["ev_cents"])
         return f"price now {c}¢, no gain left" if ev <= 0 else f"price now {c}¢, about {ev:.1f}¢ a share"

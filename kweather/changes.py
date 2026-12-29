@@ -8,6 +8,8 @@ practice test), Fix (something that was wrong), Look (how the page shows things)
 """
 
 CHANGES = [
+    ("2026-12-28", "Fix", "A Watchlist pick that later shows on Bet now counts from then, at Kalshi's price then, like "
+     "every other practice pick. Before, it kept its first Watchlist price."),
     ("2026-12-28", "Look", "Picks: Skipped is now Missed and holds only Bet now picks plus orders that didn't fill. Each "
      "card gives the reason the app saved and says Don't buy now. Record says You didn't bet."),
     ("2026-12-28", "Look", "Game day: a Watchlist pick stays until its game ends, with one line on what moved and when, "
