@@ -370,7 +370,7 @@ def earlier_status(p, cfg, held=False):
     else:
         why = f"Still slightly ahead: the app gives it {at}, about {ev:.1f}¢ a share after the fee"
         if size is not None and size < need:
-            why += f", but only {size:.0f} shares are for sale at that price and the app wants {need}."
+            why += f", but only {size:.0f} share{' is' if round(size) == 1 else 's are'} for sale at that price and the app wants {need}."
         else:
             why += f", and a pick needs {_need_cents(p, cfg):g}¢ at this chance."
     if held:
@@ -504,8 +504,9 @@ def saved_drop(p, cfg):
     m = re.match(r"only (\S+) shares available at that price$", r)
     if m:
         need = int((cfg.get("picks") or {}).get("min_contracts_available", 20))
-        return ("shares", f"Missed: only {m.group(1)} shares for sale at this price; the app wants {need}",
-                f"Only {m.group(1)} shares are for sale at this price, and the app wants {need}.")
+        one = m.group(1) == "1"
+        return ("shares", f"Missed: only {m.group(1)} share{'' if one else 's'} for sale at this price; the app wants {need}",
+                f"Only {m.group(1)} share{' is' if one else 's are'} for sale at this price, and the app wants {need}.")
     m = re.match(r"price (\S+) is outside (\S+) to (\S+)$", r)
     if m:
         return ("range", f"Missed: price now {m.group(1)}, outside the {m.group(2)} to {m.group(3)} it buys at",
@@ -1996,7 +1997,7 @@ function apply(prices){
       var pcc=Math.round(ask*100),fc=Math.max(1,Math.floor(fee(ask,10)*100+0.5)),wcw=(100-pcc-fc)+'¢';
       set(el,'.lw','+'+wcw);
       set(el,'.lexp','Pays $1 a share if it wins. You pay '+pcc+'¢ and about '+fc+'¢ fee, so a win makes '+wcw+'. A loss costs '+(pcc+fc)+'¢. At a '+pct(prob)+(ev>0?' chance that’s about '+ecw+' a share on average.':' chance there’s no edge at this price.'));
-      set(el,'.le',isWas?(ev>0?(av!=null&&nd&&av<nd?'Missed: only '+av+' shares for sale at this price; the app wants '+nd:'Missed: about '+ecw+' a share now; it needs '+(prob>=LKP?LKE:EVB)+'¢'):'Missed: no gain at this price now'):ev>0?'Wins '+wcw+' a share · '+pct(prob)+' chance':'no edge now');
+      set(el,'.le',isWas?(ev>0?(av!=null&&nd&&av<nd?'Missed: only '+av+(av===1?' share':' shares')+' for sale at this price; the app wants '+nd:'Missed: about '+ecw+' a share now; it needs '+(prob>=LKP?LKE:EVB)+'¢'):'Missed: no gain at this price now'):ev>0?'Wins '+wcw+' a share · '+pct(prob)+' chance':'no edge now');
       var la=q(el,'.leavg');if(la){la.hidden=isWas||ev<=0||el.dataset.act==='1';la.textContent=ev>0?'About '+ecw+' a share on average':'';}
       if(isWas){wasLine(el,ask,ev,prob);return;}
       var od=q(el,'.prord'),limc=null,shn=null;
@@ -6626,7 +6627,7 @@ def _dropped_words(ev, avail=None, need=None, bar=None):
     if ev <= 0:
         return "Missed: no gain at this price now"
     if avail is not None and need and avail < need:
-        return f"Missed: only {avail:.0f} shares for sale at this price; the app wants {need}"
+        return f"Missed: only {avail:.0f} share{'' if round(avail) == 1 else 's'} for sale at this price; the app wants {need}"
     w = f"{ev:.0f}¢" if ev >= 1 else f"{ev:.1f}¢"
     return f"Missed: about {w} a share now; it needs {bar:g}¢" if bar else f"Missed: about {w} a share now"
 

@@ -90,8 +90,50 @@ def promote(db, cfg, now=None):
                       e["ev_cents"], _pnl(r, e["price"], cfg), r["id"]))
                 moved += 1
                 break
+    moved += _promote_watch(db, cfg, starts)
     if not done:
         db.x("INSERT OR REPLACE INTO counting_meta (key, value) VALUES (?, ?)",
              (BACKFILL_KEY, now.isoformat(timespec="seconds")))
     db.commit()
     return moved
+
+
+THIN = "Thin-day pick."
+
+
+def _promote_watch(db, cfg, starts):
+    """Dec 28 evening (her yes, as its own change): a Watchlist / Practice pick (a small pick saved
+    with the frozen rule-set tag) that later clears the full bar becomes a regular pick (record()
+    sets its tier to edge), so practice_reason() no longer names it and promote() skipped it: it
+    kept counting at its first small-pick price. Here it counts from the first update that showed
+    it on Bet now, at Kalshi's price then, like every other practice pick since Dec 20. Only tagged
+    picks (saved since 1:45 PM ET Dec 28) can match. The rule-set tag and the buy now vs post 2c
+    lower test are left as they are: the test enrolls from the update's own prices before this runs
+    and never reads picks' price. Each pick moves once (betnow_at), finished or not."""
+    from . import betnow
+    if not betnow.strict(cfg):
+        return 0
+    cats = ("props", "sports")
+    rows = [dict(r) for r in db.q(f"""SELECT * FROM picks WHERE betnow_at IS NULL AND price IS NOT NULL
+                                      AND rule_set IS NOT NULL AND tier IN ('edge','eight')
+                                      AND reason LIKE ? AND category IN ({','.join('?' * len(cats))})""",
+                                  (THIN + "%", *cats))]
+    moved = 0
+    for r in rows:
+        evs = db.q("""SELECT ticker, side, evaluated_at, odds_at, price, fee, prob, ev_cents, reason FROM evaluations
+                      WHERE ticker=? AND side=? AND flagged=1 AND price > 0 AND evaluated_at >= ?
+                      AND (reason IS NULL OR reason NOT LIKE ?) ORDER BY evaluated_at""",
+                   (r["ticker"], r["side"], r["created_at"] or "", THIN + "%"))
+        st = starts.get(r["ticker"])
+        for e in evs:
+            if st and _t(e["evaluated_at"]) >= _t(st):
+                break
+            if on_bet_now_at(r, e, cfg):
+                db.x("""UPDATE picks SET practice_price=price, practice_at=created_at, betnow_at=?, created_at=?,
+                        price=?, fee=?, odds_at=?, prob=?, ev_cents=?, pnl_dollars=? WHERE id=?""",
+                     (e["evaluated_at"], e["evaluated_at"], e["price"], e["fee"], e["odds_at"], e["prob"],
+                      e["ev_cents"], _pnl(r, e["price"], cfg), r["id"]))
+                moved += 1
+                break
+    return moved
+
