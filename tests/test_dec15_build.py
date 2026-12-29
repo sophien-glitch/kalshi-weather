@@ -149,7 +149,7 @@ class WholePage(unittest.TestCase):
         for m in re.finditer(r"<div class='lbl2'>([^<]+)</div>", r):
             if "Last" in m.group(1):
                 self.assertRegex(m.group(1), r"Last 3 weeks · picks made")
-        self.assertIn("Verdict Dec", r)
+        self.assertRegex(r, r"Verdict (Dec|Jan)")   # Dec 29: the last Dec verdict passed
 
 
 if __name__ == "__main__":

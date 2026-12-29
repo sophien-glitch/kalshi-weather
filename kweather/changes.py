@@ -8,6 +8,10 @@ practice test), Fix (something that was wrong), Look (how the page shows things)
 """
 
 CHANGES = [
+    ("2026-12-28", "Look", "Picks: Skipped is now Missed and holds only Bet now picks plus orders that didn't fill. Each "
+     "card gives the reason the app saved and says Don't buy now. Record says You didn't bet."),
+    ("2026-12-28", "Look", "Game day: a Watchlist pick stays until its game ends, with one line on what moved and when, "
+     "and a started game with no score yet reads Waiting for score, not Not started."),
     ("2026-12-28", "New", "Bet now is real-money picks only, and each card shows a Max price: the most to pay and still "
      "gain at least 1.1¢ a share after Kalshi's fee (92¢ at most). A card whose price moves past it dims in place."),
     ("2026-12-28", "New", "Game day has a Watchlist / Practice section below your bets for the small picks that left Bet "
