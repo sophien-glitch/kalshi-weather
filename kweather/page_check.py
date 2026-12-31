@@ -119,7 +119,7 @@ def lines(g, db=None):
 
 # Dec 16 (text audit, her yes): the words on the page, checked at every update. Old wording from
 # earlier designs kept coming back; this fails the check when any of it shows again.
-RETIRED = ("Your call", "Too new to judge", "Bet now kind", "practice kind", "Close to a verdict", "contract", "Last game day", "picks to go", "are in gray", "Picks from 8¢", "Bar raised", "lost money so far", "Behind lately",
+RETIRED = ("Your call", "more passed. Showing the", "Too new to judge", "Bet now kind", "practice kind", "Close to a verdict", "contract", "Last game day", "picks to go", "are in gray", "Picks from 8¢", "Bar raised", "lost money so far", "Behind lately",
            "Yes prop picks are practice only", "hidden: practice only", "each hourly update",
            "new bets show at the next update", "Give it about", "checks once an hour", "about once an hour",
            "Today's practice-only picks", "+0.0¢", "−0.0¢", "-0.0¢", "Sports (single)",
@@ -163,9 +163,44 @@ def _record_heads(html):
     return out
 
 
-def text_problems(html, today=None, practice_open=None, waiting=None):
+def betnow_cards(html):
+    """How many cards the page puts under Bet now, across every day, as built (before the live
+    script dims or moves any)."""
+    n = 0
+    for chunk in (html or "").split("<div class='sortable notbet' data-pane='picks:now'>")[1:]:
+        n += chunk.split("<div class='sortable bet'", 1)[0].count("<details class='pick prow")
+    return n
+
+
+_MORE_LINE = re.compile(r"Showing the (\d+) likeliest(?:, (\d+) with a bigger gain)?(?: and (\d+) with a bigger gain)?"
+                        r"(?: and (\d+) kept after (?:its game|their games) started)?\. (\d+) more passed")
+
+
+def more_line_problems(html, more=None):
+    """Dec 31 (her "Build both"): the Bet now line that says how many more passed names every
+    card: its numbers add up to the cards on Bet now, and "more" is the app's own count."""
+    import html as _h
+    m = re.search(r"<p class='sub morenote'[^>]*>(.*?)</p>", html or "", re.S)
+    if not m:
+        return []
+    line = _h.unescape(m.group(1))
+    cards = betnow_cards(html)
+    got = _MORE_LINE.search(line)
+    if not got:
+        return [f"the Bet now line doesn't read as expected: '{line[:120]}'"]
+    likeliest, b1, b2, kept, left = (int(x) if x else 0 for x in got.groups())
+    out = []
+    if likeliest + b1 + b2 + kept != cards:
+        out.append(f"the Bet now line names {likeliest + b1 + b2 + kept} cards but Bet now shows {cards}")
+    if more is not None and left != int(more):
+        out.append(f"the Bet now line says {left} more passed but the app has {int(more)}")
+    return out
+
+
+def text_problems(html, today=None, practice_open=None, waiting=None, more=None):
     """Plain problems with the page's words; empty when they read right.
-    practice_open: the open practice-only picks the Picks line counts. waiting: (total, [parts])."""
+    practice_open: the open practice-only picks the Picks line counts. waiting: (total, [parts]).
+    more: how many likely picks passed beyond Bet now's cap (gather's likely_more)."""
     from datetime import date
     today = today or date.today()
     words = page_text(html)
@@ -221,6 +256,7 @@ def text_problems(html, today=None, practice_open=None, waiting=None):
         m = re.search(r"Still waiting · (\d+)", words)
         if m and int(m.group(1)) != total:
             problems.append(f"Still waiting shows {m.group(1)} but the app has {total}")
+    problems += more_line_problems(html, more)
     return problems
 
 
@@ -242,7 +278,8 @@ def text_lines(html, g=None, cfg=None, today=None):
             wt = (len(g.get("waiting") or []), [len(ws["practice"]), len(ws["live"]), len(ws["over"])])
         except Exception:
             pass
-    p = text_problems(html, today, po, wt)
+    more = (g or {}).get("likely_more") if isinstance(g, dict) else None
+    p = text_problems(html, today, po, wt, more)
     if not p:
         return ["Words check: no old wording, pointers and counts agree"]
     return ["Words check found problems:"] + [f"  {x}" for x in p]
