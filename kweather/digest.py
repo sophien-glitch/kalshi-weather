@@ -5944,6 +5944,46 @@ def cap_likely(rows, cfg, mine, show):
     return [n for i, n in enumerate(rows) if i in keep], max(0, len(bet) - max(0, show))
 
 
+def _kept_after_start(p):
+    try:
+        return p["tip_price"] is not None
+    except (KeyError, IndexError, TypeError):
+        return False
+
+
+def more_counts(plan):
+    """Bet now's cards across every day, split the way the "more passed" line names them:
+    (likeliest small-gain picks under the cap, picks with a bigger gain, small-gain picks kept
+    after their game started). Bigger-gain picks and kept ones show on top of the cap."""
+    likeliest = bigger = kept = 0
+    for _, groups in plan:
+        for p, k in groups["now"]:
+            if k == "likely":
+                if _kept_after_start(p):
+                    kept += 1
+                else:
+                    likeliest += 1
+            else:
+                bigger += 1
+    return likeliest, bigger, kept
+
+
+def more_note(plan, more, show):
+    """Dec 31 (her "Build both", on the drawing): "Showing the 8 likeliest and 1 with a bigger gain.
+    24 more passed but aren't shown." Every card on Bet now is named, so the numbers add up to the
+    count. None when nothing was left out, or fewer than `show` likeliest made it to the page."""
+    likeliest, bigger, kept = more_counts(plan)
+    if more <= 0 or likeliest < show:
+        return None
+    parts = [f"the {likeliest} likeliest"]
+    if bigger:
+        parts.append(f"{bigger} with a bigger gain")
+    if kept:
+        parts.append(f"{kept} kept after {'its game' if kept == 1 else 'their games'} started")
+    shown = parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " and " + parts[-1]
+    return (f"Showing {shown}. {more} more passed but {'isn' if more == 1 else 'aren'}'t shown.")
+
+
 def _have(mine, p):
     """Goes under You have: you bet this pick, or the same player, stat and side at another line."""
     return _bet_on(mine, p) or bool(_held_other_line(mine, p))
@@ -6300,9 +6340,12 @@ def render_picks(g, cfg, today):
         h.append(f"<div class='day{'' if nn else ' segoff'}' data-segday='picks'>{_day_head(d, today, words)}")
         if more and nn and not more_said:
             # Dec 25 (her yes to the drawing): say how many more passed than the cap shows.
+            # Dec 31 (her "Build both"): the cap of 8 covers small-gain picks only, so the line also
+            # names the cards that show on top of it, and matches the count of every card.
             more_said = True
-            h.append(f"<p class='sub morenote' data-pane='picks:now'>{more} more passed. "
-                     f"Showing the {int(((cfg.get('picks') or {}).get('likely') or {}).get('show', 8))} likeliest.</p>")
+            line = more_note(plan, more, int(((cfg.get('picks') or {}).get('likely') or {}).get('show', 8)))
+            if line:
+                h.append(f"<p class='sub morenote' data-pane='picks:now'>{E(line)}</p>")
         for v in ("now", "have", "skip"):
             h.append(f"<div class='sortable {cls_of[v]}' data-pane='picks:{v}'{'' if v == 'now' else ' hidden'}>")
             for p, k in sorted(groups[v], key=lambda c: pick_order(c[0], _game_start_ms(g, c[0]["ticker"]), now_ms)
