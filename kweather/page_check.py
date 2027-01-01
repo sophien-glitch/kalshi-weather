@@ -52,6 +52,14 @@ def check(g, db=None):
                 problems.append(f"{name} is practice only but shows on Bet now")
                 seen.add(("practice", name))
             continue
+        if c["card"] == "likely":
+            # Jan 1 (her yes to the drawing): small-gain cards follow the same share rule, so only
+            # an Ahead kind gets more than 1.
+            if "n" in c and c["n"] != 1 and (c.get("label") or "Still collecting") != "Ahead":
+                if ("likely", name) not in seen:
+                    problems.append(f"{name}: {c.get('label') or 'Still collecting'} but a small-gain card says {c['n']} shares")
+                    seen.add(("likely", name))
+            continue
         if c["card"] != "pick":
             continue
         key = _key(c)

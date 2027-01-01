@@ -8,6 +8,8 @@ practice test), Fix (something that was wrong), Look (how the page shows things)
 """
 
 CHANGES = [
+    ("2027-01-01", "Fix", "Small-gain NBA points Yes cards on Bet now say 1 share while that kind isn't Ahead on "
+     "Record, the same rule as picks with a bigger gain, and get the Small gain tag. Before, they said 2. Which picks show doesn't change."),
     ("2027-01-01", "Look", "Bet now's line counts again when a card leaves before the next update: its game started or "
      "it moved past its Max price. How this works now says plainly that small-gain picks show 8 at a time."),
     ("2026-12-31", "Look", "Bet now's line under the day names every card: the 8 likeliest small-gain picks, plus every "
