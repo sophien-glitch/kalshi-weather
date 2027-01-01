@@ -2301,9 +2301,11 @@ def order_plan(p, cfg, kind, warn=False, thin=False):
         if not warn and series in yes_extra:
             # Dec 13: NBA points Yes, the steadiest kind (+4.6c a share over 253 practice picks).
             n = max(n, int(yes_extra[series]))
-    if n > 1 and ok is not None and kind == "pick":
+    if n > 1 and ok is not None and kind in ("pick", "likely"):
         # Dec 15, her rule: more than 1 share only for a kind with 100+ finished Bet now picks in
-        # its span that's ahead after fees (learning.kind_health label "Ahead").
+        # its span that's ahead after fees (learning.kind_health label "Ahead"). Jan 1 (her yes to
+        # the drawing): small-gain Bet now cards follow it too; before, NBA points Yes small-gain
+        # cards kept 2 shares while the kind was Behind.
         if hk not in ok:
             n = 1
     price = round((p["price"] or 0) * 100)
