@@ -8,8 +8,10 @@ practice test), Fix (something that was wrong), Look (how the page shows things)
 """
 
 CHANGES = [
-    ("2026-12-31", "Look", "Bet now's line under the day names every card: the 8 likeliest small-gain picks plus any "
-     "with a bigger gain, which show on top of the 8. Before, it said Showing the 8 likeliest over 9 cards."),
+    ("2027-01-01", "Look", "Bet now's line counts again when a card leaves before the next update: its game started or "
+     "it moved past its Max price. How this works now says plainly that small-gain picks show 8 at a time."),
+    ("2026-12-31", "Look", "Bet now's line under the day names every card: the 8 likeliest small-gain picks, plus every "
+     "pick with a bigger gain, which isn't part of the 8. Before, it said Showing the 8 likeliest over 9 cards."),
     ("2026-12-31", "Fix", "When Open-Meteo says its daily limit is used up, the rest of that update stops asking it. "
      "Before, it retried every city, and two updates on Dec 29 took 12 and 15 minutes. Picks don't change."),
     ("2026-12-28", "Fix", "A Watchlist pick that later shows on Bet now counts from then, at Kalshi's price then, like "

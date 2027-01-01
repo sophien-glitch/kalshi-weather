@@ -1847,7 +1847,7 @@ function gnote(){
 }
 function gone(el,why){
   if(el.hidden)return;
-  el.hidden=true;el.classList.add('gone');OFFN[why||'closed']++;
+  el.hidden=true;el.classList.add('gone');el.dataset.gw=why||'closed';OFFN[why||'closed']++;
   var d=el.closest('.day');
   if(d&&!d.querySelector('[data-live="pick"]:not([hidden]),[data-live="lw"]:not([hidden])'))d.hidden=true;
   gnote();
@@ -2746,6 +2746,10 @@ def _pick_card(p, cfg, today=None, mine=None, long_shot=False, weak=False, dropp
          f" data-kb='{kind_bar(kind_rec, weak)}'"
          + (" data-keepwhy='1'" if why else "")
          + (" data-act='1'" if action else "")
+         # Dec 31 (her "Yes to both"): which part of Bet now's line the card counts under, so the
+         # line can recount live when a card leaves (game started, past Max price).
+         + ((" data-ck='kept'" if _kept_after_start(p) else " data-ck='likely'") if kind == "likely"
+            else " data-ck='big'" if kind in ("pick", "small") else "")
          + (f" data-avail='{_avail_need(p, cfg)[0]:.0f}' data-need='{_avail_need(p, cfg)[1]}'"
             if dropped and _avail_need(p, cfg)[0] is not None else "")
          + f" data-start='{start_ms or ''}' data-oddsby='{odds_deadline_ms(p, cfg) or ''}'"
@@ -3264,7 +3268,7 @@ def render_closing(g):
     for k in sorted(cg, key=lambda k: order.index(k) if k in order else 9):
         d = cg[k]
         verdict, cls = closing_verdict(d)
-        h.append(f"<div><span><b>{E(d['name'])}</b><br><span class='muted'>beat the close {d['beat']} of "
+        h.append(f"<div><span><b>{E(d['name'])}</b><br><span class='muted'>beat the close {d['beat']:,} of "
                  f"{d['n']:,}, {_move_words(d['cents'])}</span></span><b class='{cls}'>{E(verdict)}</b></div>")
     h.append("</div><p class='muted'>The app checks at each update (hourly, every half hour 7 to 11 PM ET), so its last look can be up to an hour "
              "before the start. About 25 picks of a kind before this means much.</p>")
@@ -6299,13 +6303,16 @@ def render_picks(g, cfg, today):
                 if betnow.settings(cfg).get("max_price") else
                 "<b>No longer worth it</b>: if Kalshi's price moves so a pick no longer beats it, the pick moves "
                 "to Missed right away, and back here if the price comes back. ")
-             + ("<b>How many</b>: every pick that clears the bar shows, and each day has its own count. "
+             + ("<b>How many</b>: every pick with a bigger gain shows. Small-gain picks show the "
+                f"{int(((cfg.get('picks') or {}).get('likely') or {}).get('show', 8))} likeliest at a time. "
+                "When you bet one or its game starts, the next update puts the next likeliest in its place. "
+                "Each day has its own count. "
                 if betnow.strict(cfg) else
                 f"<b>How many</b>: regular picks always show. When a day has fewer than "
                 f"{int(((cfg.get('picks') or {}).get('smaller') or {}).get('aim', 12))}, thin-day picks the app "
                 "expects to make under 8¢ fill it up to that many, and ones you already bet count. Each day has its "
                 "own count. ")
-             + ("Small picks don't show on Bet now: Game day follows them under Watchlist / Practice, "
+             + ("Thin-day picks don't show on Bet now: Game day follows them under Watchlist / Practice, "
                 "practice only, apart from your bets and totals. " if betnow.strict(cfg) else "")
              + "<b>Phone alert</b>: each new Bet now pick you don't have yet sends one alert to the ntfy "
              "app, once the private topic is set up; a tap opens this page.</p>")
@@ -6345,7 +6352,7 @@ def render_picks(g, cfg, today):
             more_said = True
             line = more_note(plan, more, int(((cfg.get('picks') or {}).get('likely') or {}).get('show', 8)))
             if line:
-                h.append(f"<p class='sub morenote' data-pane='picks:now'>{E(line)}</p>")
+                h.append(f"<p class='sub morenote' data-pane='picks:now' data-more='{more}'>{E(line)}</p>")
         for v in ("now", "have", "skip"):
             h.append(f"<div class='sortable {cls_of[v]}' data-pane='picks:{v}'{'' if v == 'now' else ' hidden'}>")
             for p, k in sorted(groups[v], key=lambda c: pick_order(c[0], _game_start_ms(g, c[0]["ticker"]), now_ms)
@@ -6779,7 +6786,31 @@ function recount(g){var s=document.querySelector('.seg[data-seg="'+g+'"][data-li
 function days(){document.querySelectorAll('#picks .day').forEach(function(d){
  [['.nowc','notbet'],['.havec','bet']].forEach(function(x){var w=d.querySelector(x[0]),b=d.querySelector('.sortable.'+x[1]);
   if(w&&b){var n=b.querySelectorAll('[data-live]:not([hidden])'+(x[1]==='notbet'?':not(.pastmax)':'')).length;w.textContent=n;w.parentNode.hidden=!n;}});});}
-window.kwSeg=function(){days();document.querySelectorAll('.seg[data-seg]').forEach(function(s){
+/* Dec 31 (her "Yes to both"): Bet now's "Showing the 8 likeliest" line recounts live. When a card
+   leaves (its game started, it moved past its Max price, or it left for Missed), the line counts the
+   cards still showing and says what left; the next update fills the open places. */
+var MORE=null;
+function moreLine(){var m=document.querySelector('.morenote');if(!m)return;
+ if(!MORE){MORE={text:m.textContent,more:m.dataset.more,cards:[].slice.call(document.querySelectorAll('.sortable.notbet [data-ck],#picks [data-ck][data-parked="1"]'))};}
+ var on={likely:0,big:0,kept:0},st=0,pm=0,oth=0,lk=0;
+ MORE.cards.forEach(function(el){var box=el.parentElement,here=box&&box.classList.contains('notbet');
+  if(here&&!el.hidden&&!el.classList.contains('pastmax')){on[el.dataset.ck]++;return;}
+  if(el.dataset.ck==='likely')lk++;
+  if(here&&!el.hidden)pm++;else if(el.dataset.gw==='started')st++;else oth++;});
+ var left=st+pm+oth;if(!left){m.textContent=MORE.text;return;}
+ var parts=['the '+on.likely+' likeliest'];
+ if(on.big)parts.push(on.big+' with a bigger gain');
+ if(on.kept)parts.push(on.kept+' kept after '+(on.kept===1?'its game':'their games')+' started');
+ var show=parts.length===1?parts[0]:parts.slice(0,-1).join(', ')+' and '+parts[parts.length-1];
+ var why=[];
+ if(st)why.push(st+' left when '+(st===1?'its game':'their games')+' started');
+ if(pm)why.push(pm+' moved past '+(pm===1?'its':'their')+' Max price');
+ if(oth)why.push(oth+' left Bet now');
+ var w=why.length===1?why[0]:why.slice(0,-1).join(', ')+' and '+why[why.length-1];
+ var fill=lk?', and the next update fills '+(left===1?'its place':'their places'):'';
+ var n=+MORE.more;
+ m.textContent='Showing '+show+'. '+w+fill+'. '+n+' more passed but '+(n===1?"isn't":"aren't")+' shown.';}
+window.kwSeg=function(){days();moreLine();document.querySelectorAll('.seg[data-seg]').forEach(function(s){
  var g=s.dataset.seg,v=cur(g);if(v){recount(g);show(g,v);}});};
 document.querySelectorAll('.seg[data-seg] button').forEach(function(b){b.addEventListener('click',function(){
  show(b.closest('.seg').dataset.seg,b.dataset.v);if(window.kwSort)window.kwSort();});});

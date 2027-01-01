@@ -119,7 +119,7 @@ def lines(g, db=None):
 
 # Dec 16 (text audit, her yes): the words on the page, checked at every update. Old wording from
 # earlier designs kept coming back; this fails the check when any of it shows again.
-RETIRED = ("Your call", "more passed. Showing the", "Too new to judge", "Bet now kind", "practice kind", "Close to a verdict", "contract", "Last game day", "picks to go", "are in gray", "Picks from 8¢", "Bar raised", "lost money so far", "Behind lately",
+RETIRED = ("Your call", "more passed. Showing the", "every pick that clears the bar shows", "Small picks don't show on Bet now", "Too new to judge", "Bet now kind", "practice kind", "Close to a verdict", "contract", "Last game day", "picks to go", "are in gray", "Picks from 8¢", "Bar raised", "lost money so far", "Behind lately",
            "Yes prop picks are practice only", "hidden: practice only", "each hourly update",
            "new bets show at the next update", "Give it about", "checks once an hour", "about once an hour",
            "Today's practice-only picks", "+0.0¢", "−0.0¢", "-0.0¢", "Sports (single)",
