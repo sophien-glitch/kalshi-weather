@@ -19,15 +19,15 @@ def copy(name, q):
     cur = src.execute(q); cols = [d[0] for d in cur.description]
     dst.execute(f'CREATE TABLE "{name}" ({",".join(chr(34)+c+chr(34) for c in cols)})')
     dst.executemany(f'INSERT INTO "{name}" VALUES ({",".join("?"*len(cols))})', cur)
-for t in tabs:
+for t in (tabs if MODE == 'all' else []):
     if t not in BIG:
         copy(t, f'SELECT * FROM "{t}"')
-for name, q in json.load(open("audit_tmp/queries.json")).items():
+for name, q in (json.load(open("audit_tmp/queries.json")) if MODE == "all" else {}).items():
     copy(name, q)
 # The app's own page and counts, built on this throwaway copy. Nothing is published or saved back.
 import contextlib, io, traceback
 app = {}
-with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(open(os.devnull, 'w')):
     try:
         sys.path.insert(0, os.getcwd())
         import yaml
