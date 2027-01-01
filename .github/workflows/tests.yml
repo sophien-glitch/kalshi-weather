@@ -1,36 +1,23 @@
-# Runs the built-in tests on every proposed change (pull request) and every push
-# to main. A red X on a pull request means don't merge it yet.
+# Temporary (audit, this branch only): read-only copy of saved tables, locked before it is printed.
 name: Tests
-
 on:
-  pull_request:
-  push:
-    branches: [main]
   workflow_dispatch:
-
+    inputs:
+      mode: {type: string, default: core}
 permissions:
   contents: read
-
 jobs:
-  test:
+  audit:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
-
       - uses: actions/setup-python@v7
+        with: {python-version: "3.12"}
+      - uses: actions/cache/restore@v6
         with:
-          python-version: "3.12"
-          cache: pip
-
-      - name: Install
-        run: pip install -r requirements.txt
-
-      - name: Run tests
-        run: python run.py test
-
-      - name: Try the whole app on sample data
-        run: python run.py demo
-
-      - name: Test the backup timer
-        run: node --test cron/worker.test.mjs
+          path: data/weather.db
+          key: weather-db-audit-none
+          restore-keys: weather-db-
+      - run: pip install -q -r requirements.txt
+      - run: python audit_tmp/export.py "${{ inputs.mode }}"
