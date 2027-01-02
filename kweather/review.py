@@ -149,11 +149,6 @@ def brier_rows(db, cfg=None):
 
 
 def run_review(db, cfg, out=print):
-    # Temporary, read only: when player odds were really fetched.
-    for r in db.q("""SELECT league, fetched_at, COUNT(*) n FROM props_lines WHERE fetched_at>='2026-12-30'
-                     GROUP BY league, fetched_at ORDER BY league, fetched_at"""):
-        print("ODDSREAD", r["league"], r["fetched_at"], r["n"])
-    return
     out("=== Scorecard ===")
     truth = weather_truth(db)
     out(f"Weather days with a known high: {len(truth)}")
