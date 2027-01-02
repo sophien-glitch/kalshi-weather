@@ -147,49 +147,8 @@ def brier_rows(db, cfg=None):
                              LEFT JOIN weather_blend w ON w.run_id=e.run_id AND w.ticker=e.ticker
                              WHERE e.category='weather' AND e.side='yes' AND t.result IN ('yes','no')""")]
 
-_PAGE_PUB = """-----BEGIN PUBLIC KEY-----
-MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEA3R0BoxmHJIkCPd9Z3kfP
-3ColRHlygIfqSTJyWHKFuahlbBLY3bfbKSLmveWy7GlzHQbbUyJf2qLZKnU1zCfL
-D3ho5pfLdLlgjoQXHFMPu7ihdFJ9tycUJSc+kbEwvE1QtUZJe6ObCEY3L1ncuTGH
-h37Q7EjzBPCD8ODb5mG+vXak60lPiVRbU7geQyBp+gld7YexZC8F/XmDLWe8bANc
-DuN8iLBd+VWnB5FO501BScSKN3Qg9Aveu+KU7uEZ0+h247of16QvsXrbXoLYCSoZ
-VEsT1mge5jwlqOHdOJwrHx0opy+yP50tzM99QJG+uvnosqfuFPeam2n10a0PPILr
-gPQmVq3YKjRgKiZUaoeQvyW8MyKJ1DUiKBbX+TCFz40+mq9OqPqdrt0UsInI98us
-IvZblI3xBVucuAPWn0qlo3+sgYKKWQGoB2aGiNaagsfxS5ujUB9RlUkBmepVivoC
-xWMGm7ePDN0I9Af1bGpO9XNkhG1+MS4MFCKHqht/ILqlAgMBAAE=
------END PUBLIC KEY-----
-"""
-
-
-def _page_copy(db, cfg):
-    """Temporary, read only: a copy of the built page, locked so only the holder of a one-time key can open it."""
-    import base64, gzip, io, os, contextlib
-    from cryptography.fernet import Fernet
-    from cryptography.hazmat.primitives import hashes, serialization
-    from cryptography.hazmat.primitives.asymmetric import padding
-    from . import digest
-    try:
-        with contextlib.redirect_stdout(io.StringIO()):
-            digest.write_digest(db, cfg, "/tmp/pgx/today.html")
-        k = Fernet.generate_key()
-        body = Fernet(k).encrypt(gzip.compress(open("/tmp/pgx/today.html", "rb").read(), 9))
-        lock = serialization.load_pem_public_key(_PAGE_PUB.encode()).encrypt(
-            k, padding.OAEP(padding.MGF1(hashes.SHA256()), hashes.SHA256(), None))
-        print("PGKEY " + base64.b64encode(lock).decode())
-        t = body.decode()
-        for i in range(0, len(t), 4000):
-            print("PGBODY " + t[i:i + 4000])
-        print("PGEND")
-    except Exception as e:
-        print("PGERR " + type(e).__name__)
-    finally:
-        if os.path.exists("/tmp/pgx/today.html"):
-            os.remove("/tmp/pgx/today.html")
-
 
 def run_review(db, cfg, out=print):
-    _page_copy(db, cfg)
-    return
     out("=== Scorecard ===")
     truth = weather_truth(db)
     out(f"Weather days with a known high: {len(truth)}")
