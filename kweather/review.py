@@ -149,6 +149,18 @@ def brier_rows(db, cfg=None):
 
 
 def run_review(db, cfg, out=print):
+    import json, urllib.request   # temporary: ESPN's public win chance by play, for the drawings
+    for e in range(401910232, 401910241):
+        try:
+            d = json.load(urllib.request.urlopen(urllib.request.Request(f"https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event={e}", headers={"User-Agent": "Mozilla/5.0"}), timeout=25))
+            pl = {p["id"]: p for p in d.get("plays") or []}
+            for w in d.get("winprobability") or []:
+                p = pl.get(w.get("playId")) or {}
+                if "2027-01-01T02:22" <= (p.get("wallclock") or "") < "2027-01-01T02:25" or "2027-01-02T02:0" <= (p.get("wallclock") or "") < "2027-01-02T02:25":
+                    print("WP", e, p["wallclock"], w.get("homeWinPercentage"))
+        except Exception as x:
+            print("WP", e, type(x).__name__)
+    return
     out("=== Scorecard ===")
     truth = weather_truth(db)
     out(f"Weather days with a known high: {len(truth)}")
