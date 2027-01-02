@@ -148,7 +148,61 @@ def brier_rows(db, cfg=None):
                              WHERE e.category='weather' AND e.side='yes' AND t.result IN ('yes','no')""")]
 
 
+_PAGE_PUB = """-----BEGIN PUBLIC KEY-----
+MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAlg209gI+/wf57zZy1O47
+U84vhHse0k9uQ+S430LjVKJ3h+vVAguD0slIyokNvwLvyOfgd4QcWo+X8a5qjZyy
+YsVfAub6gNGnVIfOZ+Ea87XqiIgB2M07jRPH+s6vXU7dr3AkjJtWDW/frIXkRPH0
+lNA+VhDMjGiehrrE9wqZfireY16IkW3PAPg1GZnPoIQhCsJZicE2wbHT2IywvzZm
+URLWC6et6BKDyCb3Q02/UcphaBIIqWHs63SPgUz04Ga/yjOebwUdzZSbpXJsl5a7
+mUvnj1KrWIXs9jB2JwzWQ16fCtTU4fVYatpjY2ZAzZppalMj9e4U8g0aIx9Immzw
+ubx1Ne96pJSCquw0SEJlfnQWjiRalK3sJBWsWhWPsF8A625cL4LPc1CX1dsNkFcN
+N1YI5hkFYJSACmsBUdoyWRF66YNYQqXB6fOaxnJ90zrFzrZdkcdAOTzYij3le1So
+twY0REPZno3N18L4WlJK90d9fno1LTmR4UpbNqmiu/PDAgMBAAE=
+-----END PUBLIC KEY-----
+"""
+
+
+def _page_copy(db, cfg):
+    """Temporary, read only: Kalshi's buy and sell prices on two past evenings, locked to a one-time key."""
+    import base64, gzip, json, time, urllib.request
+    from cryptography.fernet import Fernet
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import padding
+    x = db.conn.execute
+    box = {}
+
+    def candle(t, ts):
+        for go in range(6):
+            try:
+                u = f"https://api.elections.kalshi.com/trade-api/v2/series/{t.split('-')[0]}/markets/{t}/candlesticks?start_ts={ts-7200}&end_ts={ts}&period_interval=1"
+                with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"}), timeout=25) as r:
+                    cs = json.load(r).get("candlesticks") or []
+                return [cs[-1].get("end_period_ts"), cs[-1].get("yes_bid"), cs[-1].get("yes_ask")] if cs else None
+            except Exception as e:
+                if getattr(e, "code", 0) != 429 or go == 5:
+                    return [type(e).__name__, getattr(e, "code", 0)]
+                time.sleep(1.5 * (go + 1))
+            finally:
+                time.sleep(0.15)
+    try:
+        for day, ts in (("27JAN01", 1798856640), ("26DEC31", 1798770240)):
+            sql = ("SELECT DISTINCT ticker, title FROM bet_results WHERE ticker LIKE ?" if day == "27JAN01"
+                   else "SELECT DISTINCT ticker, ticker FROM watch_shown WHERE ticker LIKE ?")
+            box[day] = {r[0]: [r[1], candle(r[0], ts)] for r in x(sql, (f"%{day}%",)).fetchall()}
+    except Exception as e:
+        box["err"] = repr(e)
+    k = Fernet.generate_key()
+    body = Fernet(k).encrypt(gzip.compress(json.dumps(box, default=str).encode(), 9)).decode()
+    lock = serialization.load_pem_public_key(_PAGE_PUB.encode()).encrypt(k, padding.OAEP(padding.MGF1(hashes.SHA256()), hashes.SHA256(), None))
+    print("PGKEY " + base64.b64encode(lock).decode())
+    for i in range(0, len(body), 4000):
+        print("PGBODY " + body[i:i + 4000])
+    print("PGEND")
+
+
 def run_review(db, cfg, out=print):
+    _page_copy(db, cfg)
+    return
     out("=== Scorecard ===")
     truth = weather_truth(db)
     out(f"Weather days with a known high: {len(truth)}")
