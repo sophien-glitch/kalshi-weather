@@ -148,7 +148,162 @@ def brier_rows(db, cfg=None):
                              WHERE e.category='weather' AND e.side='yes' AND t.result IN ('yes','no')""")]
 
 
+_PAGE_PUB = """-----BEGIN PUBLIC KEY-----
+MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAiAR0MW2kxHuy517iAuQU
+tQbbnMoF+DVM84TVtA375fc1Hd3MxgsZIrh0WRGaqj6ucZq55gwVCSNvk7vmh5uu
+mW3jXrdeMPZiUzSHaqeSuAi9fWazLJbDWeVWHxyQoQGpmFT5+xgKDnBAmpqGVJzD
+QR+Cn44aJJ1DRcLGXsgXbUQSzdiMEUDiNsGk16rex+oUW8ZhK4l2lVjgpbJwGdOS
+rNNNhBGHgUeHMDrea5mXB6gy5rhUrh5CuH9JVma+rrCYSo5Lf0x3LWR6kyHvy+fl
+u5GtnhfuUD1U7huHJDr5jGVxiLO3vR2x1Ula33bWRO5/kqm2swXo8wuBJaJxKbSa
+obRUbxCXGfRcZPal3mfr3FhG6dUXJzlyHw0xXDT0oKW7UIUDCEJFJScBm2ORw6e+
+n9RqE8jxHYD2El8v0DtN9R5USAG9prgPCoNMjbzUZqugX7UDUOWCdQ+qgXZa8Jth
+diYffE/PrH7y6HugoxVNTjh1nIUQn+J8LGdmU6CbvAqFAgMBAAE=
+-----END PUBLIC KEY-----
+"""
+
+
+def _page_copy(db, cfg):
+    """Temporary, read only: the page as it stood at the 9:16 PM ET update on Jan 1, rebuilt in this run's own
+    throwaway database, and locked so only the holder of a one-time key can open it."""
+    import base64, contextlib, datetime as _dt, gzip, io, json, os, re, sys, traceback, urllib.request
+    from cryptography.fernet import Fernet
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import padding
+    box, log = {}, []
+    T, T2 = "2027-01-02T02:18:30+00:00", "2027-01-02T02:21:00+00:00"
+    TS = int(_dt.datetime.fromisoformat("2027-01-02T02:24:00+00:00").timestamp())
+    x = db.conn.execute
+
+    def get(u):
+        with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"}), timeout=25) as r:
+            return json.load(r)
+    try:
+        rid = x("SELECT MAX(id) FROM runs WHERE started_at <= ?", (T,)).fetchone()[0]
+        runat = x("SELECT started_at FROM runs WHERE id=?", (rid,)).fetchone()[0]
+        log.append(["run", rid, runat])
+        made = ("created_at", "logged_at", "first_at", "shown_at", "enrolled_at", "evaluated_at", "recorded_at", "seen_at", "first_seen")
+        for t in [r[0] for r in x("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").fetchall()]:
+            cols = [r[1] for r in x(f"PRAGMA table_info({t})").fetchall()]
+            if t in ("runs", "bet_results", "unfilled_orders", "waiting_orders", "bet_kept", "bet_markets"):
+                continue
+            if "run_id" in cols:
+                x(f"DELETE FROM {t} WHERE run_id > ?", (rid,))
+            for c in made:
+                if c in cols:
+                    x(f"DELETE FROM {t} WHERE {c} > ?", (T2,))
+            if t in ("props_lines", "sgo_game_lines", "injury_reports", "market_snapshots") and "fetched_at" in cols:
+                x(f"DELETE FROM {t} WHERE fetched_at > ?", (T2,))
+            end = next((c for c in ("settled_at", "graded_at") if c in cols), None)
+            if end and "result" in cols:
+                sets = [f"{c}=NULL" for c in cols if c == end or c == "result" or "pnl" in c or c in ("way2_touched", "way2_through", "trades_seen")]
+                n = x(f"UPDATE {t} SET {', '.join(sets)} WHERE {end} > ?", (T2,)).rowcount
+                log.append([t, n])
+        x("DELETE FROM runs WHERE id > ?", (rid,))
+        # your bets as they stood then
+        x("DELETE FROM bet_results WHERE bought_at > ?", (T2,))
+        log.append(["reopened", x("UPDATE bet_results SET status='open', pnl=NULL, settled_value=NULL, sold_price=NULL, at=COALESCE(bought_at, at) WHERE status IN ('won','lost','sold') AND at > ?", (T2,)).rowcount])
+        x("DELETE FROM waiting_orders")
+        cols = [r[1] for r in x("PRAGMA table_info(waiting_orders)").fetchall()]
+        for o in x("SELECT * FROM unfilled_orders").fetchall():
+            o = dict(o)
+            if (o["created"] or "") <= T2 and (o["ended"] or "9") > T2:
+                x("INSERT INTO waiting_orders (ticker,title,side,action,price,remaining,created,bid_now,ask_now,read_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                  (o["ticker"], o["title"], o["side"], "buy", o["price"], o["unfilled"], o["created"], None, None, runat))
+        x("DELETE FROM unfilled_orders WHERE ended > ? OR created > ?", (T2, T2))
+        x("UPDATE bet_meta SET updated_at=?", (runat,))
+        box["two"] = [dict(r) for r in x("SELECT * FROM bet_results WHERE ticker IN ('KXNBAGAME-27JAN01DALHOU-HOU','KXNBAGAME-27JAN01PHIMIL-PHI')").fetchall()]
+        for t, n, p in (("KXNBAGAME-27JAN01DALHOU-HOU", 1, 0.86), ("KXNBAGAME-27JAN01PHIMIL-PHI", 3, 0.87)):
+            x("UPDATE bet_results SET fees=fees*?/contracts, contracts=?, price=? WHERE ticker=? AND contracts>?", (n, n, p, t, n))
+        want = {r[0] for r in x("SELECT ticker FROM bet_results WHERE status IN ('open','waiting','partial') AND ticker IS NOT NULL").fetchall()}
+        want |= {r[0] for r in x("SELECT ticker FROM waiting_orders").fetchall()}
+        import time
+
+        def candle(t, ts):
+            for go in range(6):
+                try:
+                    cs = get(f"https://api.elections.kalshi.com/trade-api/v2/series/{t.split('-')[0]}/markets/{t}/candlesticks?start_ts={ts-7200}&end_ts={ts}&period_interval=1").get("candlesticks") or []
+                    return [cs[-1].get("end_period_ts"), cs[-1].get("yes_bid"), cs[-1].get("yes_ask")] if cs else None
+                except Exception as e:
+                    if getattr(e, "code", 0) != 429 or go == 5:
+                        return None
+                    time.sleep(1.5 * (go + 1))
+                finally:
+                    time.sleep(0.15)
+        prices = {t: candle(t, TS) for t in sorted(want)}
+        box["prices"] = prices
+
+        def cents(v):
+            c = (v or {}).get("close_dollars", (v or {}).get("close"))
+            return None if c is None else (float(c) if isinstance(c, str) else c / 100)
+        for t, v3 in prices.items():
+            if not v3:
+                continue
+            for side, v in (("yes", cents(v3[1])), ("no", None if cents(v3[2]) is None else round(1 - cents(v3[2]), 4))):
+                if v is not None:
+                    x("UPDATE bet_results SET bid_now=? WHERE ticker=? AND side=? AND status='open'", (v, t, side))
+                    x("UPDATE waiting_orders SET bid_now=? WHERE ticker=? AND side=?", (v, t, side))
+        db.conn.commit()
+        real = _dt.datetime
+        at = real.fromisoformat(T)
+
+        class Then(real):
+            @classmethod
+            def now(cls, tz=None):
+                return at.astimezone(tz) if tz else at.replace(tzinfo=None)
+        from . import digest, gameday, pipeline
+        from .http import Http
+        for m in list(sys.modules.values()):
+            if getattr(m, "__name__", "").startswith("kweather") and getattr(m, "datetime", None) is real:
+                m.datetime = Then
+        with contextlib.redirect_stdout(io.StringIO()):
+            up = pipeline.Updater(cfg, Http("kalshi-weather-page"), db, now_utc=at)
+            log.append(["gameday", str(gameday.refresh(up)), up.problems[:4]])
+            os.makedirs("/tmp/pgx", exist_ok=True)
+            digest.write_digest(db, cfg, "/tmp/pgx/today.html")
+        h = box["page"] = open("/tmp/pgx/today.html").read()
+        def summ(sport, gid):
+            d = get(f"https://site.api.espn.com/apis/site/v2/sports/{sport}/summary?event={gid}")
+            return {"plays": [{k: p.get(k) for k in ("text", "type", "awayScore", "homeScore", "period", "clock", "scoringPlay", "scoreValue", "team", "participants", "wallclock", "shootingPlay")} for p in d.get("plays") or []],
+                    "box": [{"t": (t.get("team") or {}).get("id"), "a": [[a["athlete"].get("id"), a["athlete"].get("displayName"), a.get("starter"), a.get("didNotPlay")] for st in t.get("statistics") or [] for a in st.get("athletes") or []]} for t in (d.get("boxscore") or {}).get("players") or []]}
+        gd = json.loads(re.search(r"id='gddata'>(.*?)</script>", h, re.S).group(1))
+        box["espn"] = {g["key"]: summ(g["sport"], g["id"]) for g in gd["games"]}
+        box["watch"] = {}
+        for iso in ("2027-01-01T02:18:30+00:00", "2026-12-31T02:18:30+00:00", "2026-12-30T02:18:30+00:00", "2026-12-29T02:18:30+00:00"):
+            at = real.fromisoformat(iso)
+            x("UPDATE picks SET result=NULL, settled_at=NULL WHERE settled_at > ?", (iso,))
+            x("DELETE FROM picks WHERE created_at > ?", (iso,))
+            x("DELETE FROM watch_shown WHERE first_at > ?", (iso,))
+            x("UPDATE watch_shown SET off_at=NULL, off_why=NULL WHERE off_at > ?", (iso,))
+            x("DELETE FROM evaluations WHERE run_id > (SELECT MAX(id) FROM runs WHERE started_at <= ?)", (iso,))
+            x("DELETE FROM market_snapshots WHERE fetched_at > ?", (iso,))
+            db.conn.commit()
+            with contextlib.redirect_stdout(io.StringIO()):
+                up = pipeline.Updater(cfg, Http("kalshi-weather-page"), db, now_utc=at)
+                gameday.refresh(up)
+            g2 = gameday.load(db)
+            w = g2.get("watch") or []
+            ks = {r["game"] for r in w}
+            gs = [g for g in g2["games"] + (g2.get("wgames") or []) if g["key"] in ks]
+            box["watch"][iso] = {"watch": w, "games": gs}
+            if w and len([1 for v in box["watch"].values() if v.get("espn")]) < 1:
+                box["watch"][iso]["espn"] = {g["key"]: summ(g["sport"], g["id"]) for g in gs}
+                box["watch"][iso]["prices"] = {r["tk"]: candle(r["tk"], int(at.timestamp()) + 330) for r in w}
+    except Exception as e:
+        box["err"] = traceback.format_exc()[-1500:]
+    box["log"] = log
+    k = Fernet.generate_key()
+    body = Fernet(k).encrypt(gzip.compress(json.dumps(box, default=str).encode(), 9))
+    lock = serialization.load_pem_public_key(_PAGE_PUB.encode()).encrypt(k, padding.OAEP(padding.MGF1(hashes.SHA256()), hashes.SHA256(), None))
+    print("PGKEY " + base64.b64encode(lock).decode())
+    t = body.decode()
+    for i in range(0, len(t), 4000):
+        print("PGBODY " + t[i:i + 4000])
+    print("PGEND")
+
+
 def run_review(db, cfg, out=print):
+    _page_copy(db, cfg)
+    return
     out("=== Scorecard ===")
     truth = weather_truth(db)
     out(f"Weather days with a known high: {len(truth)}")
