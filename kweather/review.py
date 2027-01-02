@@ -147,80 +147,8 @@ def brier_rows(db, cfg=None):
                              LEFT JOIN weather_blend w ON w.run_id=e.run_id AND w.ticker=e.ticker
                              WHERE e.category='weather' AND e.side='yes' AND t.result IN ('yes','no')""")]
 
-_PAGE_PUB = """-----BEGIN PUBLIC KEY-----
-MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEA3R0BoxmHJIkCPd9Z3kfP
-3ColRHlygIfqSTJyWHKFuahlbBLY3bfbKSLmveWy7GlzHQbbUyJf2qLZKnU1zCfL
-D3ho5pfLdLlgjoQXHFMPu7ihdFJ9tycUJSc+kbEwvE1QtUZJe6ObCEY3L1ncuTGH
-h37Q7EjzBPCD8ODb5mG+vXak60lPiVRbU7geQyBp+gld7YexZC8F/XmDLWe8bANc
-DuN8iLBd+VWnB5FO501BScSKN3Qg9Aveu+KU7uEZ0+h247of16QvsXrbXoLYCSoZ
-VEsT1mge5jwlqOHdOJwrHx0opy+yP50tzM99QJG+uvnosqfuFPeam2n10a0PPILr
-gPQmVq3YKjRgKiZUaoeQvyW8MyKJ1DUiKBbX+TCFz40+mq9OqPqdrt0UsInI98us
-IvZblI3xBVucuAPWn0qlo3+sgYKKWQGoB2aGiNaagsfxS5ujUB9RlUkBmepVivoC
-xWMGm7ePDN0I9Af1bGpO9XNkhG1+MS4MFCKHqht/ILqlAgMBAAE=
------END PUBLIC KEY-----
-"""
-_NODE = r"""
-import { readFileSync, writeFileSync } from 'fs';
-const q = JSON.parse(readFileSync('/tmp/pgx/q.json', 'utf8'));
-const out = {};
-const run = async (file, qs) => {
-  const m = await import(file);
-  const r = await m.onRequestGet({ request: { url: 'https://x.invalid/?' + qs } });
-  return await r.json();
-};
-try { out.live = await run('/tmp/pgx/gameday.mjs', 'g=' + encodeURIComponent(q.g.join(','))); } catch (e) { out.liveErr = e.name; }
-try { out.prices = await run('/tmp/pgx/prices.mjs', 't=' + encodeURIComponent(q.t.join(','))); } catch (e) { out.pricesErr = e.name; }
-writeFileSync('/tmp/pgx/out.json', JSON.stringify(out));
-"""
-
-
-def _page_copy(db, cfg):
-    """Temporary, read only: a copy of the built page, locked so only the holder of a one-time key can open it."""
-    import base64, contextlib, gzip, io, json, re, shutil, subprocess
-    from cryptography.fernet import Fernet
-    from cryptography.hazmat.primitives import hashes, serialization
-    from cryptography.hazmat.primitives.asymmetric import padding
-    from . import digest
-    from .config import ROOT
-    box = {}
-    try:
-        import os
-        os.makedirs("/tmp/pgx", exist_ok=True)
-        with contextlib.redirect_stdout(io.StringIO()):
-            digest.write_digest(db, cfg, "/tmp/pgx/today.html")
-        h = box["page"] = open("/tmp/pgx/today.html").read()
-        gd = json.loads(re.search(r"id='gddata'>(.*?)</script>", h, re.S).group(1))
-        t = sorted(set(re.findall(r"KX[A-Z0-9][A-Z0-9._-]{5,120}", h)))[:200]
-        json.dump({"g": [x["key"] + "|" + x["date"] for x in gd["games"]], "t": t}, open("/tmp/pgx/q.json", "w"))
-        for n in ("gameday", "prices"):
-            shutil.copy(os.path.join(ROOT, "functions", "api", n + ".js"), "/tmp/pgx/" + n + ".mjs")
-        open("/tmp/pgx/go.mjs", "w").write(_NODE)
-        subprocess.run(["node", "/tmp/pgx/go.mjs"], capture_output=True, timeout=90)
-        if os.path.exists("/tmp/pgx/out.json"):
-            box["live"] = json.load(open("/tmp/pgx/out.json"))
-        # The noon list: this run's own throwaway copy of the database, wound back to the 12:16 PM update.
-        for sql in ("DELETE FROM runs WHERE started_at > '2027-01-01T17:40'",
-                    "DELETE FROM bet_results WHERE ticker LIKE '%27JAN01%'", "DELETE FROM waiting_orders"):
-            db.conn.execute(sql) if hasattr(db, "conn") else db.q(sql)
-        with contextlib.redirect_stdout(io.StringIO()):
-            digest.write_digest(db, cfg, "/tmp/pgx/noon.html")
-        box["noon"] = open("/tmp/pgx/noon.html").read()
-    except Exception as e:
-        box["err"] = type(e).__name__ + ": " + str(e)[:200]
-    k = Fernet.generate_key()
-    body = Fernet(k).encrypt(gzip.compress(json.dumps(box).encode(), 9))
-    lock = serialization.load_pem_public_key(_PAGE_PUB.encode()).encrypt(
-        k, padding.OAEP(padding.MGF1(hashes.SHA256()), hashes.SHA256(), None))
-    print("PGKEY " + base64.b64encode(lock).decode())
-    t = body.decode()
-    for i in range(0, len(t), 4000):
-        print("PGBODY " + t[i:i + 4000])
-    print("PGEND")
-
 
 def run_review(db, cfg, out=print):
-    _page_copy(db, cfg)
-    return
     out("=== Scorecard ===")
     truth = weather_truth(db)
     out(f"Weather days with a known high: {len(truth)}")
